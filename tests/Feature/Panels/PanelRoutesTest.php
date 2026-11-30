@@ -2,12 +2,18 @@
 
 namespace Panneau\Tests\Feature\Panels;
 
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Route;
 use LogicException;
 use Panneau\Http\Middleware\SetCurrentPanel;
+use Panneau\Navigation\Navigation;
+use Panneau\Navigation\Page;
 use Panneau\Panels\Panels;
+use Panneau\Resources\ResourceRegistry;
+use Panneau\Roles\RoleManager;
 use Panneau\Support\Facade as Panneau;
 use Panneau\Tests\Feature\Http\HttpTestCase;
+use RuntimeException;
 use TestApp\Panneau\Resources\RunsResource;
 
 /**
@@ -153,5 +159,57 @@ class PanelRoutesTest extends HttpTestCase
         $this->assertFalse($panels->default()->owns($routes->getByName('panneau.stats.api.definition')));
         $this->assertTrue($panels->default()->owns($routes->getByName('panneau.api.definition')));
         $this->assertFalse($panels->get('stats')->owns($routes->getByName('panneau.api.definition')));
+    }
+
+    public function test_the_default_panels_declarations_are_found_from_another_panel(): void
+    {
+        Panneau::pages([Page::make('admin-page', 'admin-page')]);
+        $panels = $this->app->make(Panels::class);
+        $registry = $this->app->make(ResourceRegistry::class);
+        $navigation = $this->app->make(Navigation::class);
+        $read = fn (): array => [
+            'posts' => Panneau::resource('posts') !== null,
+            'knows' => $this->app->make(RoleManager::class)->knows('posts.view'),
+            'pages' => array_keys($panels->resolve($panels->default(), Navigation::class)->declaredPages(null)),
+            'registry' => $panels->resolve($panels->default(), ResourceRegistry::class) === $registry,
+            'navigation' => $panels->resolve($panels->default(), Navigation::class) === $navigation,
+        ];
+        $expected = ['posts' => true, 'knows' => true, 'pages' => ['admin-page'], 'registry' => true, 'navigation' => true];
+
+        $this->assertSame($expected, $panels->using('stats', $read));
+
+        $this->statsRoutes();
+        Route::get('probe-in-stats', fn (): array => $read())->middleware('panneau.panel:stats');
+        $this->getJson('/probe-in-stats')->assertExactJson($expected);
+
+        // The same instances, before and after
+        $this->assertSame($registry, $this->app->make(ResourceRegistry::class));
+        $this->assertSame($navigation, $this->app->make(Navigation::class));
+        $this->assertSame($expected, $read());
+    }
+
+    public function test_a_streamed_response_of_another_panel_is_sent_in_that_panel(): void
+    {
+        Route::get('stats/export', fn (Panels $panels) => response()->stream(function () use ($panels): void {
+            echo $panels->current()->id.'|'.implode(',', array_map(fn ($resource): string => $resource->id(), app(ResourceRegistry::class)->all()));
+        }))->middleware('panneau.panel:stats');
+
+        $this->assertSame('stats|runs', $this->get('/stats/export')->streamedContent());
+        $this->assertSame('default', $this->app->make(Panels::class)->current()->id);
+    }
+
+    public function test_an_exception_of_another_panel_is_rendered_in_that_panel(): void
+    {
+        Route::get('stats/failure', function (): void {
+            throw new class extends RuntimeException
+            {
+                public function render(): Response
+                {
+                    return new Response(app(Panels::class)->current()->id, 500);
+                }
+            };
+        })->middleware('panneau.panel:stats');
+
+        $this->assertSame('stats', $this->get('/stats/failure')->getContent());
     }
 }

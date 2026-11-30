@@ -69,6 +69,7 @@ A per-panel service is resolved through the container, as before: `ResourceRegis
 - **The default panel's services are singletons of the container**, as they always were, built from the root's `panneau.resources`. `forgetInstance()`, `instance()` and the like work on them as before.
 - **Another panel's are built once, in that panel, and kept by `Panels`**, with that panel's `resources` for the registry. A service built in a panel gets that panel's registry: the stats panel's `Authorizer` checks the stats panel's resources.
 - **While another panel is current, the container gives its services.** `Panels::using()` sets the default panel's resolved services aside, makes the container resolve them again, and puts them back when the panel isn't current any more, in a `finally`. The middleware goes through `using()`.
+- **The default panel's services set aside are held by `Panels`**, not by the call of `using()` that set them aside. So the default panel, read from inside another panel (`Panneau::resource()`, `RoleManager`, `Panels::resolve($panels->default(), …)`), gets the same instances, with what the app declared on them in its providers, not new ones built from the config.
 - Code that holds a service for longer than a panel is current asks `Panels` for it instead (`Panels::resolve($panel, ResourceRegistry::class)`): `RoleManager`, a singleton, does.
 - Rejected: a binding that asks `Panels` on every `make()`, with no instance in the container. `forgetInstance()` would stop giving a new registry, as the tests of the package and maybe of projects expect, and `instance()` would stop replacing it. What would change our mind: a container that resolves bindings by scope, which Laravel's doesn't.
 
@@ -106,6 +107,8 @@ A per-panel service is resolved through the container, as before: `ResourceRegis
 
 - **The current panel is scoped**: Octane flushes scoped instances between requests, and the queue worker calls `forgetScopedInstances()` before each job. A job starts in the default panel.
 - **The middleware restores the panel it found**, in a `finally`, so that a process that serves several requests without flushing (tests, a worker that handles a request by hand) doesn't keep it either.
+- **What runs after the middleware.** An exception is rendered inside it, by the routing pipeline, so in the panel of the request. The body of a streamed response (`StreamedResponse`, an export) is written when the response is sent, after the middleware: the middleware wraps its callback in `Panels::using()`, so it is written in the panel too.
+- **Known limit: what runs once the response is sent** (`terminate()` of a middleware, `defer()`, a job dispatched `afterResponse()`) runs in the default panel. Code there that needs the panel of the request keeps its id and calls `Panels::using()`, as a queued job does.
 - **A queued job doesn't inherit the panel of the request that dispatched it.** A job that needs its panel carries the id and calls `Panels::using()`. Queued actions, which aren't built yet, will carry the id of their panel and run in it.
   - Rejected for now: carrying the panel in Laravel's `Context` facade, which travels with jobs. It would make every job run in a panel without saying so, and Panneau doesn't otherwise use that facade. What would change our mind: more than one kind of queued work that needs the panel.
 

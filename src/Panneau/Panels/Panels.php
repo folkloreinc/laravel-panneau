@@ -43,11 +43,20 @@ final class Panels
     private array $addresses = [];
 
     /**
-     * The services of each panel, by panel and by class.
+     * The services of each panel other than the default one, by panel and by class.
      *
      * @var array<string, array<class-string, object>>
      */
     private array $instances = [];
+
+    /**
+     * The default panel's services that the container had resolved, set aside while another
+     * panel is current, by class. Held here, not by the frame of `using()` that set them
+     * aside, so that a `using()` of the default panel inside another panel finds them.
+     *
+     * @var array<class-string, mixed>
+     */
+    private array $aside = [];
 
     /**
      * @param  array<class-string, (Closure(Container, Panel): object)|null>  $perPanel  The services that are per panel, each with the closure that builds it, or null for the container to build it
@@ -220,19 +229,43 @@ final class Panels
             }
         }
 
-        // The default panel's services are the container's: set them aside
-        $saved = $from->isDefault() ? $this->resolvedServices() : [];
-        $this->forgetServices();
+        $this->leave($from);
         $current->set($panel);
+        $this->enter($panel);
         try {
             return $callback($panel);
         } finally {
-            $this->forgetServices();
+            $this->leave($panel);
             $current->set($previous);
-            foreach ($saved as $class => $instance) {
-                $this->container->instance($class, $instance);
-            }
+            $this->enter($from);
         }
+    }
+
+    /**
+     * Before another panel becomes current: the default panel's services are the container's,
+     * and are set aside; another panel's are kept by `resolve()`.
+     */
+    private function leave(Panel $panel): void
+    {
+        if ($panel->isDefault()) {
+            $this->aside = $this->resolvedServices();
+        }
+        $this->forgetServices();
+    }
+
+    /**
+     * Once a panel is current: the default panel's services set aside go back to the container.
+     * Another panel's are given by the container's bindings when they are asked for.
+     */
+    private function enter(Panel $panel): void
+    {
+        if (! $panel->isDefault()) {
+            return;
+        }
+        foreach ($this->aside as $class => $instance) {
+            $this->container->instance($class, $instance);
+        }
+        $this->aside = [];
     }
 
     /**
