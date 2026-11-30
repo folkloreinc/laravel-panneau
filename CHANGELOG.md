@@ -6,6 +6,8 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
+- `docs/panels.md` shows how to give a panel a home: a dashboard with `Page::dashboard('home')`, the widgets of `Panneau::panel('stats')->dashboard()`, or a page of the project (#320).
+
 ## [5.0.0-alpha.33] - 2026-11-30
 
 Goes with `@panneau/*` `5.0.0-alpha.54`: the protocol doesn't change, so the API and the definition stay as they were, and the app needs no change to serve several panels.
