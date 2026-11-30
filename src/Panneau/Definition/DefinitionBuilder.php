@@ -112,8 +112,15 @@ final class DefinitionBuilder
             $definition['dashboard'] = ['widgets' => $widgets];
         }
         $definition['auth'] = $this->auth();
-        // Without it, the app doesn't call GET /search, which doesn't exist
-        $definition['search'] = ['enabled' => (bool) $this->panels->config('search.enabled', true)];
+        // Without it, the app doesn't call GET /search, which doesn't exist. Nor when no resource
+        // is in the global search, or the user can list none of those: it would find nothing
+        // (#319). Without a user, the abilities aren't the user's: the resources decide alone
+        $searchable = array_filter(
+            $definition['resources'],
+            fn (array $resource): bool => ($resource['features']['search'] ?? false) === true
+                && ($user === null || ($resource['abilities']['viewAny'] ?? false) === true),
+        );
+        $definition['search'] = ['enabled' => (bool) $this->panels->config('search.enabled', true) && $searchable !== []];
         // Direct uploads and the agents are the default panel's (decision 0033)
         if ($this->config->get('panneau.uploads.enabled') && $this->panels->current()->isDefault()) {
             // Direct uploads to the disk, as well as files sent through the API.
