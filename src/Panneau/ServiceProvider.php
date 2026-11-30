@@ -9,6 +9,7 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Auth\Access\Gate;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Cache\Repository as CacheRepository;
+use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Foundation\Http\Events\RequestHandled;
 use Illuminate\Http\Request;
@@ -44,6 +45,7 @@ use Panneau\Http\Middleware\ResolveContext;
 use Panneau\Http\Middleware\SetCurrentPanel;
 use Panneau\Navigation\Navigation;
 use Panneau\Panels\CurrentPanel;
+use Panneau\Panels\Panel;
 use Panneau\Panels\Panels;
 use Panneau\Repositories\RepositoryAdapters;
 use Panneau\Resources\ItemSerializer;
@@ -65,27 +67,34 @@ class ServiceProvider extends BaseServiceProvider
         $this->app->singleton('panneau', fn ($app) => new Panneau($app));
         $this->app->alias('panneau', Contracts\Panneau::class);
 
-        // The panels of the app, and the panel of the current request (decision 0033)
-        $this->app->singleton(Panels::class);
+        // The panels of the app, and the panel of the current request (decision 0033). The
+        // registries, and what holds one, are per panel: singletons of the container for the
+        // default panel, as before, and the current panel's while another one is current.
+        $perPanel = [
+            ResourceRegistry::class => function (Container $app, Panel $panel): ResourceRegistry {
+                $registry = new ResourceRegistry($app, $app->make(RepositoryAdapters::class));
+                $resources = $panel->config('resources', []);
+                $registry->register(is_array($resources) ? array_values($resources) : []);
+
+                return $registry;
+            },
+            Navigation::class => null,
+            Dashboard::class => null,
+            ContextRegistry::class => null,
+            ItemSerializer::class => null,
+            Authorizer::class => null,
+        ];
+        $this->app->singleton(Panels::class, fn ($app): Panels => new Panels($app, $app['config'], $perPanel));
         $this->app->scoped(CurrentPanel::class, fn (): CurrentPanel => new CurrentPanel);
+        foreach (array_keys($perPanel) as $class) {
+            $this->app->singleton($class, fn ($app): object => $app->make(Panels::class)->instance($class));
+        }
 
         $this->app->singleton(RepositoryAdapters::class);
-        $this->app->singleton(ResourceRegistry::class, function ($app): ResourceRegistry {
-            $registry = new ResourceRegistry($app, $app->make(RepositoryAdapters::class));
-            $resources = $app['config']->get('panneau.resources', []);
-            $registry->register(is_array($resources) ? array_values($resources) : []);
-
-            return $registry;
-        });
-        $this->app->singleton(Navigation::class);
-        $this->app->singleton(Dashboard::class);
-        $this->app->singleton(ContextRegistry::class);
         // The values of the current request, filled by the ResolveContext middleware
         $this->app->scoped(Context::class, fn (): Context => new Context);
-        // The fields and types of the resources, built once per request and locale (#234)
-        $this->app->scoped(RequestCache::class, fn ($app): RequestCache => new RequestCache(fn (): string => (string) $app->getLocale()));
-        $this->app->singleton(ItemSerializer::class);
-        $this->app->singleton(Authorizer::class);
+        // The fields and types of the resources, built once per request, panel and locale (#234)
+        $this->app->scoped(RequestCache::class, fn ($app): RequestCache => new RequestCache(fn (): string => $app->make(Panels::class)->current()->id.'|'.$app->getLocale()));
         $this->app->singletonIf(UploadStorage::class, S3UploadStorage::class);
         $this->app->singleton(Uploads::class);
         $this->app->singletonIf(EmbedResolver::class, OEmbedResolver::class);

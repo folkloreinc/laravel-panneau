@@ -4,6 +4,7 @@ namespace Panneau\Roles;
 
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Config\Repository as Config;
+use Panneau\Panels\Panels;
 use Panneau\Resources\RequestCache;
 use Panneau\Resources\Resource;
 use Panneau\Resources\ResourceRegistry;
@@ -25,7 +26,7 @@ final class RoleManager
     public function __construct(
         private readonly Config $config,
         private readonly RoleStore $store,
-        private readonly ResourceRegistry $resources,
+        private readonly Panels $panels,
     ) {}
 
     /**
@@ -144,8 +145,9 @@ final class RoleManager
     }
 
     /**
-     * Whether an ability is a permission of Panneau: `{resource}.{ability}` of a registered
-     * resource, the permission to assign roles, or a name of `permissions` or `grantable`.
+     * Whether an ability is a permission of Panneau: `{resource}.{ability}` of a resource
+     * registered in any panel (roles are the app's, decision 0033), the permission to assign
+     * roles, or a name of `permissions` or `grantable`.
      * The Gate leaves the others to the project's own gates and policies.
      */
     public function knows(string $ability): bool
@@ -154,8 +156,17 @@ final class RoleManager
             return true;
         }
         $dot = strpos($ability, '.');
+        if ($dot === false) {
+            return false;
+        }
+        $resource = substr($ability, 0, $dot);
+        foreach ($this->panels->all() as $panel) {
+            if ($this->panels->resolve($panel, ResourceRegistry::class)->find($resource) !== null) {
+                return true;
+            }
+        }
 
-        return $dot !== false && $this->resources->find(substr($ability, 0, $dot)) !== null;
+        return false;
     }
 
     /**

@@ -61,10 +61,16 @@ Rejected: a panel that starts from the package's defaults rather than the root's
 | `Context` | Per request (scoped), as today. A request is in one panel; the params checked are those of its panel's `ContextRegistry`. |
 | `RequestCache` | Per request (scoped), as today, keyed by panel as well as by locale, for a request that builds another panel's definition with `Panels::using()`. |
 | `RepositoryAdapters` | App-wide: adapters are about repositories. |
-| `RoleManager` | App-wide: roles are the app's. |
+| `RoleManager` | App-wide: roles are the app's. A permission `{resource}.{ability}` is one of Panneau's when the resource is in any panel. |
 | `Uploads` | App-wide, on the default panel only. |
 
-A per-panel binding is resolved through `Panels`: `ResourceRegistry::class` from the container is the current panel's, and `Panneau::panel('stats')` reaches the stats panel's directly. The default panel's registry is built from the root's `panneau.resources`, as today.
+A per-panel service is resolved through the container, as before: `ResourceRegistry::class` is the current panel's.
+
+- **The default panel's services are singletons of the container**, as they always were, built from the root's `panneau.resources`. `forgetInstance()`, `instance()` and the like work on them as before.
+- **Another panel's are built once, in that panel, and kept by `Panels`**, with that panel's `resources` for the registry. A service built in a panel gets that panel's registry: the stats panel's `Authorizer` checks the stats panel's resources.
+- **While another panel is current, the container gives its services.** `Panels::using()` sets the default panel's resolved services aside, makes the container resolve them again, and puts them back when the panel isn't current any more, in a `finally`. The middleware goes through `using()`.
+- Code that holds a service for longer than a panel is current asks `Panels` for it instead (`Panels::resolve($panel, ResourceRegistry::class)`): `RoleManager`, a singleton, does.
+- Rejected: a binding that asks `Panels` on every `make()`, with no instance in the container. `forgetInstance()` would stop giving a new registry, as the tests of the package and maybe of projects expect, and `instance()` would stop replacing it. What would change our mind: a container that resolves bindings by scope, which Laravel's doesn't.
 
 ### Route names
 
@@ -98,8 +104,8 @@ A per-panel binding is resolved through `Panels`: `ResourceRegistry::class` from
 ## Steps
 
 1. This decision.
-2. `Panels`, `Panel`, `CurrentPanel` and the middleware; every per-panel read of `panneau.*` in `src/` through the current panel. Another panel can be declared and configured, but its `Panneau` refuses to declare resources, pages, menus, dashboard, context or routes until steps 3 and 4, rather than declare them on the default panel.
-3. Per-panel registries: resources, pages, menus, dashboard, context, `Authorizer`, `ItemSerializer`, `RequestCache` keyed by panel.
+2. `Panels`, `Panel`, `CurrentPanel` and the middleware; every per-panel read of `panneau.*` in `src/` through the current panel.
+3. Per-panel registries: resources, pages, menus, dashboard, context, `Authorizer`, `ItemSerializer`, `RequestCache` keyed by panel. Until step 4, another panel's `Panneau` refuses to register routes, rather than register them for the default panel.
 4. Per-panel routes: path, domain, names.
 5. Per-panel authentication: guard, session keys, the gate, the roles module's `panels`.
 6. Contract tests with two panels, documentation, an alpha.

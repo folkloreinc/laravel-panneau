@@ -3,8 +3,8 @@
 namespace Panneau\Panels;
 
 use Closure;
+use Illuminate\Container\Container;
 use Illuminate\Contracts\Config\Repository as Config;
-use Illuminate\Contracts\Container\Container;
 use LogicException;
 
 /**
@@ -15,6 +15,11 @@ use LogicException;
  * Code that reads a key of the config that is per panel reads it here, with `config()`, rather
  * than from `config('panneau.*')`. A singleton: it keeps no state of the request, the current
  * panel is held by the scoped `CurrentPanel`.
+ *
+ * It also holds the services that are per panel, such as the registry of the resources. The
+ * default panel's are singletons of the container, as they always were. Another panel's are
+ * built once, in that panel, and kept here: while it is current, the container gives them, and
+ * the default panel's are set aside until it isn't.
  */
 final class Panels
 {
@@ -30,9 +35,20 @@ final class Panels
      */
     private array $panels = [];
 
+    /**
+     * The services of each panel, by panel and by class.
+     *
+     * @var array<string, array<class-string, object>>
+     */
+    private array $instances = [];
+
+    /**
+     * @param  array<class-string, (Closure(Container, Panel): object)|null>  $perPanel  The services that are per panel, each with the closure that builds it, or null for the container to build it
+     */
     public function __construct(
         private readonly Container $container,
         private readonly Config $config,
+        private readonly array $perPanel = [],
     ) {}
 
     /**
@@ -102,6 +118,56 @@ final class Panels
     }
 
     /**
+     * The current panel's service of a class that is per panel: what the container's binding of
+     * the class builds.
+     *
+     * @internal
+     *
+     * @template T of object
+     *
+     * @param  class-string<T>  $class
+     * @return T
+     */
+    public function instance(string $class): object
+    {
+        $panel = $this->current();
+
+        return $panel->isDefault() ? $this->build($panel, $class) : $this->resolve($panel, $class);
+    }
+
+    /**
+     * A panel's service of a class that is per panel, built once, in that panel.
+     *
+     * @template T of object
+     *
+     * @param  class-string<T>  $class
+     * @return T
+     */
+    public function resolve(Panel $panel, string $class): object
+    {
+        if (! array_key_exists($class, $this->perPanel)) {
+            throw new LogicException(sprintf('%s isn\'t a service of a panel.', $class));
+        }
+        if ($panel->isDefault() || $this->current()->id !== $panel->id) {
+            $instance = $this->using($panel, fn (): mixed => $this->container->make($class));
+        } else {
+            $instance = $this->instances[$panel->id][$class] ??= $this->build($panel, $class);
+        }
+        if (! $instance instanceof $class) {
+            throw new LogicException(sprintf('The %s of the panel "%s" is a %s.', $class, $panel->id, get_debug_type($instance)));
+        }
+
+        return $instance;
+    }
+
+    private function build(Panel $panel, string $class): object
+    {
+        $factory = $this->perPanel[$class] ?? null;
+
+        return $factory !== null ? $factory($this->container, $panel) : $this->container->build($class);
+    }
+
+    /**
      * Runs a closure in a panel, and makes the panel that was current before current again,
      * whatever happens.
      *
@@ -115,11 +181,56 @@ final class Panels
         $panel = $panel instanceof Panel ? $this->get($panel->id) : $this->get($panel);
         $current = $this->container->make(CurrentPanel::class);
         $previous = $current->get();
+        $from = $previous ?? $this->default();
+        if ($from->id === $panel->id) {
+            $current->set($panel);
+            try {
+                return $callback($panel);
+            } finally {
+                $current->set($previous);
+            }
+        }
+
+        // The default panel's services are the container's: set them aside
+        $saved = $from->isDefault() ? $this->resolvedServices() : [];
+        $this->forgetServices();
         $current->set($panel);
         try {
             return $callback($panel);
         } finally {
+            $this->forgetServices();
             $current->set($previous);
+            foreach ($saved as $class => $instance) {
+                $this->container->instance($class, $instance);
+            }
+        }
+    }
+
+    /**
+     * The services of the current panel that the container has resolved.
+     *
+     * @return array<class-string, mixed>
+     */
+    private function resolvedServices(): array
+    {
+        $services = [];
+        foreach (array_keys($this->perPanel) as $class) {
+            if ($this->container->resolved($class)) {
+                $services[$class] = $this->container->make($class);
+            }
+        }
+
+        return $services;
+    }
+
+    /**
+     * Makes the container resolve the services of a panel again, for the panel that becomes
+     * current.
+     */
+    private function forgetServices(): void
+    {
+        foreach (array_keys($this->perPanel) as $class) {
+            $this->container->forgetInstance($class);
         }
     }
 

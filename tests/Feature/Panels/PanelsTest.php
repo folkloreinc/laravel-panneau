@@ -5,13 +5,25 @@ namespace Panneau\Tests\Feature\Panels;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Support\Facades\Route;
 use LogicException;
+use Panneau\Auth\Authorizer;
+use Panneau\Context\ContextParam;
+use Panneau\Context\ContextRegistry;
+use Panneau\Dashboard\Dashboard;
 use Panneau\Definition\DefinitionBuilder;
+use Panneau\Navigation\Navigation;
+use Panneau\Navigation\Page;
 use Panneau\Panels\CurrentPanel;
 use Panneau\Panels\Panel;
 use Panneau\Panels\Panels;
+use Panneau\Resources\RequestCache;
+use Panneau\Resources\ResourceRegistry;
+use Panneau\Roles\RoleManager;
 use Panneau\Support\Facade as Panneau;
 use Panneau\Tests\TestCase;
 use RuntimeException;
+use TestApp\Panneau\Resources\ReportsResource;
+use TestApp\Panneau\Resources\RunsResource;
+use TestApp\Panneau\Resources\TagsResource;
 
 /**
  * Several panels per app (decision 0033, #316): the config of another panel, and the current
@@ -166,17 +178,11 @@ class PanelsTest extends TestCase
         $this->panels()->has('stats');
     }
 
-    public function test_another_panel_declares_nothing_until_its_registries_exist(): void
+    public function test_another_panel_has_no_routes_until_they_are_per_panel(): void
     {
         $stats = Panneau::panel('stats');
 
         foreach ([
-            fn () => $stats->resources([]),
-            fn () => $stats->pages([]),
-            fn () => $stats->menu('main', []),
-            fn () => $stats->dashboard([]),
-            fn () => $stats->context([]),
-            fn () => $stats->allowWithoutPolicies(),
             fn () => $stats->routes(),
             fn () => $stats->resourceRoutes(),
             fn () => $stats->uploadRoutes(),
@@ -184,11 +190,123 @@ class PanelsTest extends TestCase
         ] as $call) {
             try {
                 $call();
-                $this->fail('Another panel declared something.');
+                $this->fail('Another panel registered routes.');
             } catch (LogicException $exception) {
                 $this->assertStringContainsString("Panneau::panel('stats')", $exception->getMessage());
             }
         }
+    }
+
+    public function test_each_panel_has_its_own_resources(): void
+    {
+        $this->app['config']->set('panneau.panels', ['stats' => ['resources' => [ReportsResource::class]]]);
+        Panneau::resources([TagsResource::class]);
+        Panneau::panel('stats')->resources([RunsResource::class]);
+
+        $this->assertNotNull(Panneau::resource('tags'));
+        $this->assertNull(Panneau::resource('reports'));
+        $this->assertNull(Panneau::resource('runs'));
+        $stats = Panneau::panel('stats');
+        $this->assertNull($stats->resource('tags'));
+        $this->assertNotNull($stats->resource('reports'));
+        $this->assertNotNull($stats->resource('runs'));
+        $this->assertSame(['reports', 'runs'], $this->panels()->using('stats', fn (): array => array_map(
+            fn ($resource): string => $resource->id(),
+            $this->app->make(ResourceRegistry::class)->all(),
+        )));
+    }
+
+    public function test_each_panel_has_its_own_pages_menus_dashboard_and_context(): void
+    {
+        Panneau::pages([Page::make('admin-page', 'admin-page')]);
+        Panneau::menu('main', [['type' => 'link', 'label' => 'Site', 'url' => '/']]);
+        Panneau::context([ContextParam::make('season')->options(['2026' => 'Season 2026'])]);
+        $stats = Panneau::panel('stats');
+        $stats->pages([Page::make('stats-page', 'stats-page')]);
+
+        $this->assertSame(['admin-page'], array_keys($this->app->make(Navigation::class)->declaredPages(null)));
+        $this->assertSame(['main'], array_keys($this->app->make(Navigation::class)->menus()));
+        $this->assertTrue($this->app->make(ContextRegistry::class)->declared());
+        $this->panels()->using('stats', function (): void {
+            $this->assertSame(['stats-page'], array_keys($this->app->make(Navigation::class)->declaredPages(null)));
+            $this->assertSame([], $this->app->make(Navigation::class)->menus());
+            $this->assertFalse($this->app->make(ContextRegistry::class)->declared());
+            $this->assertNotSame($this->app->make(Dashboard::class), $this->panels()->resolve($this->panels()->default(), Dashboard::class));
+        });
+    }
+
+    public function test_allowing_resources_without_policies_is_per_panel(): void
+    {
+        Panneau::panel('stats')->allowWithoutPolicies();
+        $authorizer = fn (): Authorizer => $this->app->make(Authorizer::class);
+        $user = new GenericUser(['id' => 1]);
+        $tags = new TagsResource;
+
+        $this->assertFalse($authorizer()->allowsResource($user, $tags, 'viewAny'));
+        $this->assertTrue($this->panels()->using('stats', fn (): bool => $authorizer()->allowsResource($user, $tags, 'viewAny')));
+    }
+
+    public function test_the_default_panels_services_are_the_containers_and_come_back_after_another_panel(): void
+    {
+        $registry = $this->app->make(ResourceRegistry::class);
+        $this->app['config']->set('panneau.panels', ['stats' => []]);
+
+        $inStats = $this->panels()->using('stats', fn (): ResourceRegistry => $this->app->make(ResourceRegistry::class));
+
+        $this->assertNotSame($registry, $inStats);
+        $this->assertSame($registry, $this->app->make(ResourceRegistry::class));
+        $this->assertSame($inStats, $this->panels()->resolve($this->panels()->get('stats'), ResourceRegistry::class));
+        // Forgetting the instance still gives a new registry of the default panel, as it always did
+        $this->app->forgetInstance(ResourceRegistry::class);
+        $this->assertNotSame($registry, $this->app->make(ResourceRegistry::class));
+        $this->assertSame($inStats, $this->panels()->using('stats', fn (): ResourceRegistry => $this->app->make(ResourceRegistry::class)));
+    }
+
+    public function test_a_request_of_another_panel_gets_its_services_and_leaves_the_default_ones(): void
+    {
+        Panneau::resources([TagsResource::class]);
+        Panneau::panel('stats')->resources([RunsResource::class]);
+        $registry = $this->app->make(ResourceRegistry::class);
+        Route::get('stats-resources', fn (ResourceRegistry $resources): array => array_map(fn ($resource): string => $resource->id(), $resources->all()))
+            ->middleware('panneau.panel:stats');
+
+        $this->getJson('/stats-resources')->assertExactJson(['runs']);
+
+        $this->assertSame($registry, $this->app->make(ResourceRegistry::class));
+    }
+
+    public function test_the_definition_of_each_panel_has_its_own_resources(): void
+    {
+        Panneau::resources([TagsResource::class])->allowWithoutPolicies();
+        Panneau::panel('stats')->resources([RunsResource::class])->allowWithoutPolicies();
+        $user = new GenericUser(['id' => 1]);
+
+        $ids = fn (array $definition): array => array_column($definition['resources'], 'id');
+
+        $this->assertSame(['tags'], $ids(Panneau::definition($user)));
+        $this->assertSame(['runs'], $ids(Panneau::panel('stats')->definition($user)));
+    }
+
+    public function test_what_is_built_once_per_request_is_kept_per_panel(): void
+    {
+        $this->app['config']->set('panneau.panels', ['stats' => []]);
+        $cache = $this->app->make(RequestCache::class);
+        $owner = new TagsResource;
+
+        $this->assertSame('admin', $cache->remember($owner, 'fields', fn (): string => 'admin'));
+        $this->assertSame('stats', $this->panels()->using('stats', fn (): string => $cache->remember($owner, 'fields', fn (): string => 'stats')));
+        $this->assertSame('admin', $cache->remember($owner, 'fields', fn (): string => 'again'));
+    }
+
+    public function test_permissions_of_the_resources_of_every_panel_are_known_to_the_roles(): void
+    {
+        Panneau::resources([TagsResource::class]);
+        Panneau::panel('stats')->resources([RunsResource::class]);
+        $roles = $this->app->make(RoleManager::class);
+
+        $this->assertTrue($roles->knows('tags.view'));
+        $this->assertTrue($roles->knows('runs.view'));
+        $this->assertFalse($roles->knows('reports.view'));
     }
 
     public function test_using_runs_in_a_panel_and_restores_the_previous_one(): void

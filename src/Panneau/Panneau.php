@@ -97,8 +97,7 @@ class Panneau implements PanneauContract
 
     public function resources(array $resources): static
     {
-        $this->declaresOnTheDefaultPanel(__FUNCTION__);
-        $this->container->make(ResourceRegistry::class)->register($resources);
+        $this->inPanel(fn () => $this->container->make(ResourceRegistry::class)->register($resources));
 
         return $this;
     }
@@ -110,24 +109,21 @@ class Panneau implements PanneauContract
 
     public function pages(array|Closure $pages): static
     {
-        $this->declaresOnTheDefaultPanel(__FUNCTION__);
-        $this->container->make(Navigation::class)->addPages($pages);
+        $this->inPanel(fn () => $this->container->make(Navigation::class)->addPages($pages));
 
         return $this;
     }
 
     public function menu(string $name, array|Closure $items): static
     {
-        $this->declaresOnTheDefaultPanel(__FUNCTION__);
-        $this->container->make(Navigation::class)->setMenu($name, $items);
+        $this->inPanel(fn () => $this->container->make(Navigation::class)->setMenu($name, $items));
 
         return $this;
     }
 
     public function dashboard(array|Closure $widgets): static
     {
-        $this->declaresOnTheDefaultPanel(__FUNCTION__);
-        $this->container->make(Dashboard::class)->setWidgets($widgets);
+        $this->inPanel(fn () => $this->container->make(Dashboard::class)->setWidgets($widgets));
 
         return $this;
     }
@@ -137,8 +133,7 @@ class Panneau implements PanneauContract
      */
     public function context(array|Closure $params): static
     {
-        $this->declaresOnTheDefaultPanel(__FUNCTION__);
-        $this->container->make(ContextRegistry::class)->declare($params);
+        $this->inPanel(fn () => $this->container->make(ContextRegistry::class)->declare($params));
 
         return $this;
     }
@@ -152,8 +147,7 @@ class Panneau implements PanneauContract
 
     public function allowWithoutPolicies(bool $allow = true): static
     {
-        $this->declaresOnTheDefaultPanel(__FUNCTION__);
-        $this->container->make(Authorizer::class)->allowWithoutPolicies($allow);
+        $this->inPanel(fn () => $this->container->make(Authorizer::class)->allowWithoutPolicies($allow));
 
         return $this;
     }
@@ -527,14 +521,14 @@ class Panneau implements PanneauContract
     }
 
     /**
-     * Until the registries and the routes are per panel (#316, steps 3 and 4), another panel
-     * declares nothing, rather than declare it on the default panel. The MCP server and the
-     * uploads stay on the default panel in the first version (decision 0033).
+     * Until the routes are per panel (#316, step 4), another panel registers none, rather than
+     * register them for the default panel. The MCP server and the uploads stay on the default
+     * panel in the first version (decision 0033).
      */
     private function declaresOnTheDefaultPanel(string $method): void
     {
         if ($this->panel !== Panel::DEFAULT) {
-            throw new LogicException(sprintf('Panneau::panel(\'%s\')->%s() isn\'t supported yet: only the default panel declares resources, pages, menus, a dashboard, a context and routes.', $this->panel, $method));
+            throw new LogicException(sprintf('Panneau::panel(\'%s\')->%s() isn\'t supported yet: only the default panel has routes.', $this->panel, $method));
         }
     }
 
