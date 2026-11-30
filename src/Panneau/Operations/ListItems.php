@@ -4,11 +4,11 @@ namespace Panneau\Operations;
 
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Auth\Authenticatable;
-use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Http\Request;
 use Panneau\Auth\Authorizer;
 use Panneau\Contracts\Repositories\CursorPaginated;
 use Panneau\Media\MediaReferences;
+use Panneau\Panels\Panels;
 use Panneau\Query\ResourceQuery;
 use Panneau\Resources\ItemSerializer;
 use Panneau\Resources\Resource;
@@ -26,7 +26,7 @@ final class ListItems
         private readonly ResourceRegistry $resources,
         private readonly Authorizer $authorizer,
         private readonly ItemSerializer $serializer,
-        private readonly Config $config,
+        private readonly Panels $panels,
     ) {}
 
     /**
@@ -51,8 +51,8 @@ final class ListItems
             $parameters,
             $this->resources->queryOptions(
                 $resource,
-                (int) $this->config->get('panneau.list.per_page', 20),
-                (int) $this->config->get('panneau.list.max_per_page', 100),
+                (int) $this->panels->config('list.per_page', 20),
+                (int) $this->panels->config('list.max_per_page', 100),
             ),
             $resource->repositoryScope($request),
         );

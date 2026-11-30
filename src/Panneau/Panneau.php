@@ -3,6 +3,7 @@
 namespace Panneau;
 
 use Closure;
+use Illuminate\Container\Container as LaravelContainer;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Contracts\Container\Container;
@@ -16,6 +17,7 @@ use Illuminate\Routing\Router;
 use InvalidArgumentException;
 use Laravel\Mcp\Facades\Mcp;
 use Laravel\Mcp\Server as McpServer;
+use Laravel\Passkeys\Passkeys as LaravelPasskeys;
 use Laravel\Passport\Passport;
 use LogicException;
 use Panneau\Agents\FileUpload;
@@ -60,6 +62,8 @@ use Panneau\Http\Middleware\RenderProblems;
 use Panneau\Http\Middleware\RequirePassword;
 use Panneau\Http\Middleware\ResolveContext;
 use Panneau\Navigation\Navigation;
+use Panneau\Panels\Panel;
+use Panneau\Panels\Panels;
 use Panneau\Repositories\RepositoryAdapters;
 use Panneau\Resources\Resource;
 use Panneau\Resources\ResourceRegistry;
@@ -72,37 +76,62 @@ class Panneau implements PanneauContract
      */
     private const RESOURCE_ROUTES = ['index', 'store', 'show', 'update', 'destroy', 'duplicate', 'actions', 'check', 'aggregate'];
 
-    public function __construct(private readonly Container $container) {}
+    /**
+     * @param  string  $panel  The panel this instance declares (decision 0033). The facade,
+     *                         and every instance the container gives, is the default panel's.
+     */
+    public function __construct(private readonly string $panel = Panel::DEFAULT) {}
+
+    /**
+     * The current container: Octane serves each request from a clone of the app (decision
+     * 0033).
+     */
+    private function container(): Container
+    {
+        return LaravelContainer::getInstance();
+    }
+
+    public function panel(string $id): PanneauContract
+    {
+        $this->container()->make(Panels::class)->declare($id);
+
+        return $id === $this->panel ? $this : new self($id);
+    }
+
+    public function current(): PanneauContract
+    {
+        return $this->panel($this->container()->make(Panels::class)->current()->id);
+    }
 
     public function resources(array $resources): static
     {
-        $this->container->make(ResourceRegistry::class)->register($resources);
+        $this->inPanel(fn () => $this->container()->make(ResourceRegistry::class)->register($resources));
 
         return $this;
     }
 
     public function resource(string $id): ?Resource
     {
-        return $this->container->make(ResourceRegistry::class)->find($id);
+        return $this->inPanel(fn (): ?Resource => $this->container()->make(ResourceRegistry::class)->find($id));
     }
 
     public function pages(array|Closure $pages): static
     {
-        $this->container->make(Navigation::class)->addPages($pages);
+        $this->inPanel(fn () => $this->container()->make(Navigation::class)->addPages($pages));
 
         return $this;
     }
 
     public function menu(string $name, array|Closure $items): static
     {
-        $this->container->make(Navigation::class)->setMenu($name, $items);
+        $this->inPanel(fn () => $this->container()->make(Navigation::class)->setMenu($name, $items));
 
         return $this;
     }
 
     public function dashboard(array|Closure $widgets): static
     {
-        $this->container->make(Dashboard::class)->setWidgets($widgets);
+        $this->inPanel(fn () => $this->container()->make(Dashboard::class)->setWidgets($widgets));
 
         return $this;
     }
@@ -112,50 +141,64 @@ class Panneau implements PanneauContract
      */
     public function context(array|Closure $params): static
     {
-        $this->container->make(ContextRegistry::class)->declare($params);
+        $this->inPanel(fn () => $this->container()->make(ContextRegistry::class)->declare($params));
 
         return $this;
     }
 
     public function repositoryAdapter(string $contract, string|Closure $adapter): static
     {
-        $this->container->make(RepositoryAdapters::class)->register($contract, $adapter);
+        $this->container()->make(RepositoryAdapters::class)->register($contract, $adapter);
 
         return $this;
     }
 
     public function allowWithoutPolicies(bool $allow = true): static
     {
-        $this->container->make(Authorizer::class)->allowWithoutPolicies($allow);
+        $this->inPanel(fn () => $this->container()->make(Authorizer::class)->allowWithoutPolicies($allow));
 
         return $this;
     }
 
     public function routes(bool $app = true): void
     {
-        $config = $this->container->make(Config::class);
-        $router = $this->container->make(Router::class);
-        $middleware = $config->get('panneau.middleware', ['web', 'panneau.auth']);
+        $this->inPanel(fn () => $this->registerRoutes($app));
+    }
+
+    /**
+     * The routes of the panel of this instance, which is current: its path and domain, its
+     * names (`panneau.*` for the default panel, `panneau.<id>.*` for another one), and, for
+     * another panel, the middleware that makes it current, first.
+     */
+    private function registerRoutes(bool $app): void
+    {
+        $panels = $this->container()->make(Panels::class);
+        $panel = $panels->get($this->panel);
+        $router = $this->container()->make(Router::class);
+        $middleware = $panel->config('middleware', ['web', 'panneau.auth']);
         $middleware = is_array($middleware) ? $middleware : [];
-        $domain = $config->get('panneau.domain');
+        $domain = $panel->config('domain');
         $group = array_filter([
-            'prefix' => trim((string) $config->get('panneau.path', 'panneau'), '/'),
+            'prefix' => trim((string) $panel->config('path', 'panneau'), '/'),
             'domain' => is_string($domain) ? $domain : null,
-            'as' => 'panneau.',
+            'as' => $panel->routeName(''),
         ]);
+        $panels->claimAddress($panel, $group['domain'] ?? null, trim(trim($router->getLastGroupPrefix(), '/').'/'.($group['prefix'] ?? ''), '/'));
 
         $before = $router->getRoutes()->getRoutes();
         // The prefix of the caller's group, such as `tenants/{tenant}`
         $outerPrefix = trim($router->getLastGroupPrefix(), '/');
 
-        $search = (bool) $config->get('panneau.search.enabled', true);
-        $embeds = (bool) $config->get('panneau.embeds.enabled', true);
-        $auth = $this->container->make(DefinitionBuilder::class)->auth();
-        $locales = $this->container->make(InterfaceLocales::class)->all() !== [];
+        $search = (bool) $panel->config('search.enabled', true);
+        $embeds = (bool) $panel->config('embeds.enabled', true);
+        $auth = $this->container()->make(DefinitionBuilder::class)->auth();
+        $locales = $this->container()->make(InterfaceLocales::class)->all() !== [];
         // The language of the interface the user chose, after the session and the authentication
         $middleware[] = ApplyInterfaceLocale::class;
 
-        $router->group([...$group, 'middleware' => [RenderProblems::class, ...$middleware]], function (Router $router) use ($search, $embeds, $auth, $locales): void {
+        // Another panel is made current before anything reads its config
+        $first = $panel->isDefault() ? [] : [$panel->middleware()];
+        $router->group([...$group, 'middleware' => [...$first, RenderProblems::class, ...$middleware]], function (Router $router) use ($search, $embeds, $auth, $locales): void {
             // The context after the authentication: values are checked for the user
             $router->prefix('api')->as('api.')->middleware(ResolveContext::class)->group(function (Router $router) use ($search, $embeds, $auth, $locales): void {
                 if ($auth['mode'] === 'panneau') {
@@ -179,7 +222,10 @@ class Panneau implements PanneauContract
                         ->name('embeds');
                 }
                 $this->registerResourceRoutes($router, null, self::RESOURCE_ROUTES);
-                $this->registerUploadRoutes($router);
+                // Direct uploads are the default panel's (decision 0033)
+                if ($this->panel === Panel::DEFAULT) {
+                    $this->registerUploadRoutes($router);
+                }
             });
         });
 
@@ -187,17 +233,21 @@ class Panneau implements PanneauContract
             // The page of the app, for every path the app routes on the client. Registered last,
             // without RenderProblems: guests are redirected (or get the login page of the app, in
             // the `panneau` auth mode) and errors are the app's error pages.
-            $router->group([...$group, 'middleware' => $middleware], function (Router $router): void {
+            $router->group([...$group, 'middleware' => [...$first, ...$middleware]], function (Router $router): void {
                 $router->get('{path?}', AppController::class)->where('path', '(?!api(?:/|$)).*')->name('app');
             });
         }
 
+        $this->putPanelFirst($router, $before, $panel);
         $this->moveSiteRoutesAfter($router, $before, trim($outerPrefix.'/'.($group['prefix'] ?? ''), '/'));
     }
 
     public function mcpRoutes(): void
     {
-        $config = $this->container->make(Config::class);
+        $this->declaresOnTheDefaultPanel(__FUNCTION__);
+        $config = $this->container()->make(Config::class);
+        // The MCP server is the default panel's (decision 0033)
+        $panel = $this->container()->make(Panels::class)->default();
         if ($config->get('panneau.agents.mcp.enabled') !== true) {
             return;
         }
@@ -209,10 +259,10 @@ class Panneau implements PanneauContract
             throw new LogicException('panneau.agents.tools is empty: the MCP server would serve no tools. Remove the key from config/panneau.php to get the tools of Panneau, or list the tools.');
         }
         $guard = $config->get('panneau.agents.mcp.guard');
-        $domain = $config->get('panneau.domain');
-        $prefix = trim((string) $config->get('panneau.path', 'panneau'), '/').'/'.trim((string) $config->get('panneau.agents.mcp.path', 'mcp'), '/');
+        $domain = $panel->config('domain');
+        $prefix = trim((string) $panel->config('path', 'panneau'), '/').'/'.trim((string) $config->get('panneau.agents.mcp.path', 'mcp'), '/');
 
-        $this->container->make(Router::class)->group(array_filter([
+        $this->container()->make(Router::class)->group(array_filter([
             'prefix' => trim($prefix, '/'),
             'domain' => is_string($domain) ? $domain : null,
             'middleware' => [
@@ -231,7 +281,7 @@ class Panneau implements PanneauContract
 
         // Where an agent sends a file (decision 0032): no token, the signed URL of `upload_file`
         // says who uploads, in which library and in which context
-        $this->container->make(Router::class)->group(array_filter([
+        $this->container()->make(Router::class)->group(array_filter([
             'prefix' => trim($prefix, '/'),
             'domain' => is_string($domain) ? $domain : null,
             'middleware' => [
@@ -250,7 +300,7 @@ class Panneau implements PanneauContract
                 throw new LogicException('OAuth for the MCP server of the agents needs laravel/passport: composer require laravel/passport');
             }
             OAuth::check($config);
-            OAuth::routes($this->container->make(Router::class), $this->container->make(Application::class));
+            OAuth::routes($this->container()->make(Router::class), $this->container()->make(Application::class));
         }
     }
 
@@ -278,7 +328,7 @@ class Panneau implements PanneauContract
         $router->put('account/password', [AccountController::class, 'password'])
             ->withoutMiddleware(ResolveContext::class)->middleware($throttle)->name('account.password');
         // The connections of the account to the MCP server (decision 0029)
-        if ($this->container->make(Config::class)->get('panneau.agents.mcp.enabled') === true) {
+        if ($this->panel === Panel::DEFAULT && $this->container()->make(Config::class)->get('panneau.agents.mcp.enabled') === true) {
             $router->prefix('account/connections')->as('account.connections')->withoutMiddleware(ResolveContext::class)->group(function (Router $router): void {
                 $router->get('', [ConnectionController::class, 'index']);
                 $router->post('tokens', [ConnectionController::class, 'store'])->middleware(RequirePassword::class)->name('.tokens.store');
@@ -294,6 +344,7 @@ class Panneau implements PanneauContract
                 ->withoutMiddleware($outside)->name('auth.providers.callback');
         }
         if (($auth['passkeys'] ?? false) === true) {
+            $this->checkPasskeysOfThePanel();
             $router->post('auth/passkeys/options', [PasskeyController::class, 'loginOptions'])
                 ->withoutMiddleware($outside)->middleware($throttle)->name('auth.passkeys.options');
             $router->post('auth/passkeys/login', [PasskeyController::class, 'login'])
@@ -327,6 +378,35 @@ class Panneau implements PanneauContract
                 ->withoutMiddleware($outside)->middleware($throttle)->name('auth.email.verification');
             $router->post('auth/email/verify', [EmailVerificationController::class, 'verify'])
                 ->withoutMiddleware($outside)->middleware($throttle)->name('auth.email.verify');
+        }
+    }
+
+    /**
+     * A passkey keeps the id of a user of the user model of laravel/passkeys, and the login finds
+     * it among the users of the panel's guard. Another panel with passkeys must have a guard of
+     * that model, or a passkey would log in the user of the same id in another table (decision
+     * 0033). The default panel is left as it was.
+     */
+    private function checkPasskeysOfThePanel(): void
+    {
+        if ($this->panel === Panel::DEFAULT) {
+            return;
+        }
+        $config = $this->container()->make(Config::class);
+        $panel = $this->container()->make(Panels::class)->get($this->panel);
+        $guard = $panel->config('auth.guard') ?? $config->get('auth.defaults.guard');
+        $provider = $config->get('auth.guards.'.(is_string($guard) ? $guard : '').'.provider');
+        $settings = $config->get('auth.providers.'.(is_string($provider) ? $provider : ''));
+        $model = is_array($settings) && ($settings['driver'] ?? null) === 'eloquent' ? ($settings['model'] ?? null) : null;
+        $passkeysModel = class_exists(LaravelPasskeys::class) ? LaravelPasskeys::userModel() : null;
+        if (! is_string($model) || $passkeysModel === null || ! is_a($model, $passkeysModel, true)) {
+            throw new LogicException(sprintf(
+                'The panel "%s" has passkeys, but the users of its guard "%s" are %s, not the user model of laravel/passkeys (%s): a passkey would log in the user of the same id in another table. Give the panel a guard on %4$s, or turn its passkeys off.',
+                $this->panel,
+                is_string($guard) ? $guard : '',
+                is_string($model) ? $model : 'not an Eloquent model',
+                $passkeysModel ?? 'none',
+            ));
         }
     }
 
@@ -369,6 +449,7 @@ class Panneau implements PanneauContract
 
     public function uploadRoutes(): void
     {
+        $this->declaresOnTheDefaultPanel(__FUNCTION__);
         $this->apiGroup(fn (Router $router) => $this->registerUploadRoutes($router));
     }
 
@@ -391,18 +472,51 @@ class Panneau implements PanneauContract
     }
 
     /**
-     * A group of API routes in the caller's group, named `panneau.api.*`, with their errors
-     * rendered as problems, and the current context, after the middleware of the caller's
-     * group (which authenticates).
+     * A group of API routes in the caller's group, named `panneau.api.*` (`panneau.<id>.api.*`
+     * for another panel), with their errors rendered as problems, and the current context, after
+     * the middleware of the caller's group (which authenticates). Another panel is made current
+     * first.
      *
      * @param  Closure(Router): void  $routes
      */
     private function apiGroup(Closure $routes): void
     {
-        $this->container->make(Router::class)->group(
-            ['as' => 'panneau.api.', 'middleware' => [RenderProblems::class, ResolveContext::class]],
+        $panel = $this->container()->make(Panels::class)->get($this->panel);
+        $router = $this->container()->make(Router::class);
+        $before = $router->getRoutes()->getRoutes();
+        $router->group(
+            [
+                'as' => $panel->routeName('api.'),
+                'middleware' => [...($panel->isDefault() ? [] : [$panel->middleware()]), RenderProblems::class, ResolveContext::class],
+            ],
             $routes,
         );
+        $this->putPanelFirst($router, $before, $panel);
+    }
+
+    /**
+     * Makes the middleware that makes another panel current the first one of the routes
+     * registered since `$before`, before the middleware of the caller's groups: a
+     * `panneau.auth` of the caller must ask the door of this panel, with its guard (decision
+     * 0033).
+     *
+     * @param  list<Route>  $before
+     */
+    private function putPanelFirst(Router $router, array $before, Panel $panel): void
+    {
+        if ($panel->isDefault()) {
+            return;
+        }
+        $known = array_flip(array_map(spl_object_id(...), $before));
+        foreach ($router->getRoutes()->getRoutes() as $route) {
+            if (isset($known[spl_object_id($route)])) {
+                continue;
+            }
+            $action = $route->getAction();
+            $middleware = is_array($action['middleware'] ?? null) ? $action['middleware'] : (isset($action['middleware']) ? [$action['middleware']] : []);
+            $action['middleware'] = [$panel->middleware(), ...array_values(array_filter($middleware, fn (mixed $name): bool => $name !== $panel->middleware()))];
+            $route->setAction($action);
+        }
     }
 
     /**
@@ -438,7 +552,7 @@ class Panneau implements PanneauContract
 
     private function registerUploadRoutes(Router $router): void
     {
-        if (! $this->container->make(Uploads::class)->enabled()) {
+        if (! $this->container()->make(Uploads::class)->enabled()) {
             return;
         }
         $router->post('uploads/sign', [UploadController::class, 'sign'])->name('uploads.sign');
@@ -447,9 +561,16 @@ class Panneau implements PanneauContract
 
     public function bootConfig(?Authenticatable $user = null, bool $withDefinition = true, ?string $path = null): array
     {
-        $config = $this->container->make(Config::class);
-        $definition = $this->container->make(DefinitionBuilder::class);
-        $basePath = trim((string) $config->get('panneau.path', 'panneau'), '/');
+        return $this->inPanel(fn (): array => $this->buildBootConfig($user, $withDefinition, $path));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildBootConfig(?Authenticatable $user, bool $withDefinition, ?string $path): array
+    {
+        $definition = $this->container()->make(DefinitionBuilder::class);
+        $basePath = trim((string) $this->container()->make(Panels::class)->config('path', 'panneau'), '/');
         // Before the definition, for the login page of the app
         $auth = $definition->auth();
         if ($withDefinition) {
@@ -460,7 +581,7 @@ class Panneau implements PanneauContract
             'protocol' => DefinitionBuilder::PROTOCOL_VERSION,
             'apiBaseUrl' => $definition->apiBaseUrl(),
             'basePath' => '/'.$basePath,
-            'locale' => $this->container->make(Application::class)->getLocale(),
+            'locale' => $this->container()->make(Application::class)->getLocale(),
             'definition' => $withDefinition ? $definition->build($user) : null,
             'auth' => $auth,
             'loginUrl' => $auth['loginUrl'],
@@ -469,7 +590,32 @@ class Panneau implements PanneauContract
 
     public function definition(?Authenticatable $user = null): array
     {
-        return $this->container->make(DefinitionBuilder::class)->build($user);
+        return $this->inPanel(fn (): array => $this->container()->make(DefinitionBuilder::class)->build($user));
+    }
+
+    /**
+     * Runs a closure in the panel of this instance: an instance answers for its own panel,
+     * whichever panel is current (decision 0033).
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $callback
+     * @return T
+     */
+    private function inPanel(Closure $callback): mixed
+    {
+        return $this->container()->make(Panels::class)->using($this->panel, fn () => $callback());
+    }
+
+    /**
+     * The MCP server and the uploads stay on the default panel in the first version (decision
+     * 0033).
+     */
+    private function declaresOnTheDefaultPanel(string $method): void
+    {
+        if ($this->panel !== Panel::DEFAULT) {
+            throw new LogicException(sprintf('Panneau::panel(\'%s\')->%s() isn\'t supported: the MCP server and direct uploads are the default panel\'s.', $this->panel, $method));
+        }
     }
 
     /**
@@ -480,15 +626,15 @@ class Panneau implements PanneauContract
      */
     private function resolvePathContext(?Authenticatable $user, ?string $path): bool
     {
-        $registry = $this->container->make(ContextRegistry::class);
+        $registry = $this->container()->make(ContextRegistry::class);
         if (! $registry->declared()) {
             return true;
         }
         try {
-            $this->container->make(ContextResolver::class)->resolve(
+            $this->container()->make(ContextResolver::class)->resolve(
                 ContextResolver::parsePath($path ?? '', $registry->params($user)),
                 $user,
-                $this->container->make(Request::class),
+                $this->container()->make(Request::class),
             );
         } catch (ContextRefusedException) {
             return false;

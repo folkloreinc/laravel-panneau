@@ -9,6 +9,7 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Auth\Access\Gate;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Cache\Repository as CacheRepository;
+use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Foundation\Http\Events\RequestHandled;
 use Illuminate\Http\Request;
@@ -41,7 +42,10 @@ use Panneau\Http\Middleware\ApplyInterfaceLocale;
 use Panneau\Http\Middleware\Authenticate;
 use Panneau\Http\Middleware\AuthorizeAgents;
 use Panneau\Http\Middleware\ResolveContext;
+use Panneau\Http\Middleware\SetCurrentPanel;
 use Panneau\Navigation\Navigation;
+use Panneau\Panels\Panel;
+use Panneau\Panels\Panels;
 use Panneau\Repositories\RepositoryAdapters;
 use Panneau\Resources\ItemSerializer;
 use Panneau\Resources\RequestCache;
@@ -59,26 +63,36 @@ class ServiceProvider extends BaseServiceProvider
     {
         $this->mergeConfig();
 
-        $this->app->singleton('panneau', fn ($app) => new Panneau($app));
+        $this->app->singleton('panneau', fn (): Panneau => new Panneau);
         $this->app->alias('panneau', Contracts\Panneau::class);
 
-        $this->app->singleton(RepositoryAdapters::class);
-        $this->app->singleton(ResourceRegistry::class, function ($app): ResourceRegistry {
-            $registry = new ResourceRegistry($app, $app->make(RepositoryAdapters::class));
-            $resources = $app['config']->get('panneau.resources', []);
-            $registry->register(is_array($resources) ? array_values($resources) : []);
+        // The panels of the app, and the panel of the current request (decision 0033). The
+        // registries, and what holds one, are per panel: singletons of the container for the
+        // default panel, as before, and the current panel's while another one is current.
+        $perPanel = [
+            ResourceRegistry::class => function (Container $app, Panel $panel): ResourceRegistry {
+                $registry = new ResourceRegistry($app, $app->make(RepositoryAdapters::class));
+                $resources = $panel->config('resources', []);
+                $registry->register(is_array($resources) ? array_values($resources) : []);
 
-            return $registry;
-        });
-        $this->app->singleton(Navigation::class);
-        $this->app->singleton(Dashboard::class);
-        $this->app->singleton(ContextRegistry::class);
+                return $registry;
+            },
+            Navigation::class => null,
+            Dashboard::class => null,
+            ContextRegistry::class => null,
+            ItemSerializer::class => null,
+            Authorizer::class => null,
+        ];
+        $this->app->singleton(Panels::class, fn (): Panels => new Panels($perPanel));
+        foreach (array_keys($perPanel) as $class) {
+            $this->app->singleton($class, fn ($app): object => $app->make(Panels::class)->instance($class));
+        }
+
+        $this->app->singleton(RepositoryAdapters::class);
         // The values of the current request, filled by the ResolveContext middleware
         $this->app->scoped(Context::class, fn (): Context => new Context);
-        // The fields and types of the resources, built once per request and locale (#234)
-        $this->app->scoped(RequestCache::class, fn ($app): RequestCache => new RequestCache(fn (): string => (string) $app->getLocale()));
-        $this->app->singleton(ItemSerializer::class);
-        $this->app->singleton(Authorizer::class);
+        // The fields and types of the resources, built once per request, panel and locale (#234)
+        $this->app->scoped(RequestCache::class, fn ($app): RequestCache => new RequestCache(fn (): string => $app->make(Panels::class)->current()->id.'|'.$app->getLocale()));
         $this->app->singletonIf(UploadStorage::class, S3UploadStorage::class);
         $this->app->singleton(Uploads::class);
         $this->app->singletonIf(EmbedResolver::class, OEmbedResolver::class);
@@ -107,6 +121,7 @@ class ServiceProvider extends BaseServiceProvider
         $this->app->make(Router::class)->aliasMiddleware('panneau.context', ResolveContext::class);
         $this->app->make(Router::class)->aliasMiddleware('panneau.interface-locale', ApplyInterfaceLocale::class);
         $this->app->make(Router::class)->aliasMiddleware('panneau.agents', AuthorizeAgents::class);
+        $this->app->make(Router::class)->aliasMiddleware('panneau.panel', SetCurrentPanel::class);
         // Fields can depend on the user: build them again for the next request, or another user
         $this->app->make(Dispatcher::class)->listen([RequestHandled::class, Authenticated::class, Logout::class], function (): void {
             if ($this->app->resolved(RequestCache::class)) {
@@ -116,12 +131,12 @@ class ServiceProvider extends BaseServiceProvider
         // Defined when the rate limiter is first resolved: a limiter of the same name that the
         // project defines in its own provider replaces it.
         $this->callAfterResolving(RateLimiter::class, function (RateLimiter $limiter): void {
-            $limiter->for(SearchController::RATE_LIMITER, fn (Request $request): Limit => $this->perMinute($request, 'panneau.search.rate_limit'));
-            $limiter->for(EmbedController::RATE_LIMITER, fn (Request $request): Limit => $this->perMinute($request, 'panneau.embeds.rate_limit'));
-            $limiter->for(AggregateController::RATE_LIMITER, fn (Request $request): Limit => $this->perMinute($request, 'panneau.aggregates.rate_limit'));
-            $limiter->for(AuthorizeAgents::RATE_LIMITER, fn (Request $request): Limit => $this->perMinute($request, 'panneau.agents.rate_limit'));
+            $limiter->for(SearchController::RATE_LIMITER, fn (Request $request): Limit => $this->perMinute($request, 'search.rate_limit'));
+            $limiter->for(EmbedController::RATE_LIMITER, fn (Request $request): Limit => $this->perMinute($request, 'embeds.rate_limit'));
+            $limiter->for(AggregateController::RATE_LIMITER, fn (Request $request): Limit => $this->perMinute($request, 'aggregates.rate_limit'));
+            $limiter->for(AuthorizeAgents::RATE_LIMITER, fn (Request $request): Limit => $this->perMinute($request, 'agents.rate_limit'));
             // Each route of the auth has its own budget
-            $limiter->for(PasswordResetController::RATE_LIMITER, fn (Request $request): Limit => $this->perMinute($request, 'panneau.auth.rate_limit', perRoute: true));
+            $limiter->for(PasswordResetController::RATE_LIMITER, fn (Request $request): Limit => $this->perMinute($request, 'auth.rate_limit', perRoute: true));
         });
 
         // OAuth for the MCP server (decision 0028), once the project's providers have set theirs
@@ -189,34 +204,53 @@ class ServiceProvider extends BaseServiceProvider
     }
 
     /**
-     * The Gate answers the permissions of Panneau, and lets users with a role in, unless the
-     * project defines `viewPanneau` itself.
+     * The Gate answers the permissions of Panneau, and lets users in a panel when one of their
+     * roles opens it, unless the project defines the ability of that panel itself: `viewPanneau`
+     * for the default panel, `viewPanneau:{id}` for another one (decision 0033). A role without
+     * `panels` opens the default panel only.
      */
     private function bootRoles(): void
     {
         $this->callAfterResolving(Gate::class, function (Gate $gate): void {
             $gate->before(fn (?Authenticatable $user, string $ability): ?bool => $this->app->make(RoleManager::class)->before($user, $ability));
             if (! $gate->has('viewPanneau')) {
-                $gate->define('viewPanneau', fn (Authenticatable $user): bool => $this->app->make(RoleManager::class)->rolesOf($user) !== []);
+                $gate->define('viewPanneau', fn (Authenticatable $user): bool => $this->app->make(RoleManager::class)->opens($user, $this->app->make(Panels::class)->default()));
             }
+            // Other panels are declared until the app boots: their abilities are answered when asked
+            $gate->before(function (?Authenticatable $user, string $ability) use ($gate): ?bool {
+                if ($user === null || $ability === 'viewPanneau' || $gate->has($ability)) {
+                    return null;
+                }
+                foreach ($this->app->make(Panels::class)->all() as $panel) {
+                    if (! $panel->isDefault() && $panel->gate() === $ability) {
+                        return $this->app->make(RoleManager::class)->opens($user, $panel) ? true : null;
+                    }
+                }
+
+                return null;
+            });
         });
     }
 
     /**
-     * A limit of requests per minute from a config key, for each user, or each IP address
-     * without one: the global search (`panneau.search.rate_limit`), embeds
-     * (`panneau.embeds.rate_limit`), the agents (`panneau.agents.rate_limit`), and the password reset and the email verification
-     * (`panneau.auth.rate_limit`, per route).
+     * A limit of requests per minute from a key of the current panel's config, for each user,
+     * or each IP address without one: the global search (`search.rate_limit`), embeds
+     * (`embeds.rate_limit`), aggregates (`aggregates.rate_limit`), the agents
+     * (`agents.rate_limit`, app-wide), and the password reset and the email verification
+     * (`auth.rate_limit`, per route).
      */
     private function perMinute(Request $request, string $key, bool $perRoute = false): Limit
     {
-        $perMinute = $this->app['config']->get($key);
+        $perMinute = $this->app->make(Panels::class)->config($key);
         if (! is_numeric($perMinute) || (int) $perMinute <= 0) {
             return Limit::none();
         }
         $user = $request->user();
 
         $by = $user !== null ? 'user:'.$user->getAuthIdentifier() : 'ip:'.$request->ip();
+        // Another panel counts apart (decision 0033); the default panel's keys are as they were
+        $panel = $this->app->make(Panels::class)->current();
+        $by = $panel->isDefault() ? $by : 'panel:'.$panel->id.'|'.$by;
 
         return Limit::perMinute((int) $perMinute)->by($perRoute ? $request->route()?->getName().'|'.$by : $by);
     }

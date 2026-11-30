@@ -3,11 +3,11 @@
 namespace Panneau\Embeds;
 
 use Illuminate\Contracts\Cache\Repository as Cache;
-use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory as Http;
 use Illuminate\Support\Str;
 use Panneau\Contracts\EmbedResolver;
+use Panneau\Panels\Panels;
 
 /**
  * Resolves URLs through the oEmbed endpoints of known providers (`panneau.embeds.providers`).
@@ -23,7 +23,7 @@ final class OEmbedResolver implements EmbedResolver
     public function __construct(
         private readonly Http $http,
         private readonly Cache $cache,
-        private readonly Config $config,
+        private readonly Panels $panels,
     ) {}
 
     public function resolve(string $url): ?array
@@ -32,7 +32,9 @@ final class OEmbedResolver implements EmbedResolver
         if ($provider === null) {
             return null;
         }
-        $key = 'panneau:embeds:'.hash('sha256', $url);
+        // Another panel, whose embeds can be set otherwise, caches apart (decision 0033)
+        $panel = $this->panels->current();
+        $key = 'panneau:embeds:'.($panel->isDefault() ? '' : $panel->id.':').hash('sha256', $url);
         $cached = $this->cache->get($key);
         if (is_array($cached)) {
             /** @var array<string, mixed> $cached */
@@ -41,7 +43,7 @@ final class OEmbedResolver implements EmbedResolver
 
         try {
             $response = $this->http
-                ->timeout((int) $this->config->get('panneau.embeds.timeout', 5))
+                ->timeout((int) $this->panels->config('embeds.timeout', 5))
                 ->acceptJson()
                 ->get($provider['endpoint'], ['url' => $url, 'format' => 'json']);
         } catch (ConnectionException) {
@@ -53,7 +55,7 @@ final class OEmbedResolver implements EmbedResolver
         }
 
         $value = self::toValue($url, $data, $provider);
-        $ttl = $this->config->get('panneau.embeds.cache_ttl', 86400);
+        $ttl = $this->panels->config('embeds.cache_ttl', 86400);
         if (is_numeric($ttl) && (int) $ttl > 0) {
             $this->cache->put($key, $value, (int) $ttl);
         }
@@ -68,7 +70,7 @@ final class OEmbedResolver implements EmbedResolver
      */
     private function provider(string $url): ?array
     {
-        $providers = $this->config->get('panneau.embeds.providers', []);
+        $providers = $this->panels->config('embeds.providers', []);
         foreach (is_array($providers) ? $providers : [] as $provider) {
             if (! is_array($provider) || ! is_string($provider['endpoint'] ?? null)) {
                 continue;

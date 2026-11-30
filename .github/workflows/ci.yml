@@ -196,6 +196,11 @@ jobs:
             - name: Run the conformance kit
               run: node tests/conformance/run.mjs build/conformance.mjs http://127.0.0.1:8000/panneau/api
 
+            # A second panel of the same app (decision 0033): the same checks, but the agents and
+            # the uploads are the default panel's
+            - name: Run the conformance kit on a second panel
+              run: node tests/conformance/run.mjs build/conformance.mjs http://127.0.0.1:8000/second/api --allow-skipped=account.connections,uploads.sign --expect-name=Second
+
             - name: Show the server log
               if: failure()
               run: cat build/serve.log

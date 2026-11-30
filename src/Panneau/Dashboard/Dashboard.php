@@ -18,6 +18,7 @@ use Panneau\Exceptions\WidgetDataException;
 use Panneau\Lists\Filters\Filter;
 use Panneau\Navigation\Navigation;
 use Panneau\Navigation\Page;
+use Panneau\Panels\Panels;
 use Panneau\Resources\Resource;
 use Panneau\Resources\ResourceRegistry;
 
@@ -554,7 +555,11 @@ final class Dashboard
         $locale = $this->container->make(Application::class)->getLocale();
         $context = $this->container->bound(Context::class) ? $this->container->make(Context::class)->all() : [];
 
-        return 'panneau:dashboard:'.sha1((string) json_encode([
+        // Another panel's widgets are cached apart: two panels can have widgets of the same id
+        // (decision 0033). The default panel's keys are as they were
+        $panel = $this->container->make(Panels::class)->current();
+
+        return 'panneau:dashboard:'.($panel->isDefault() ? '' : $panel->id.':').sha1((string) json_encode([
             $widget->id(),
             $user?->getAuthIdentifier(),
             $locale,

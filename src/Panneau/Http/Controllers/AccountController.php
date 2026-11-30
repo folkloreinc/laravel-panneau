@@ -3,7 +3,6 @@
 namespace Panneau\Http\Controllers;
 
 use Illuminate\Contracts\Auth\Authenticatable;
-use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Auth\User;
@@ -18,6 +17,7 @@ use Panneau\Auth\PasswordConfirmation;
 use Panneau\Auth\UpdateUserPassword;
 use Panneau\Auth\UpdateUserProfileInformation;
 use Panneau\Definition\DefinitionBuilder;
+use Panneau\Panels\Panels;
 
 /**
  * The account of the current user in the `panneau` auth mode (panneau-js decision 0050):
@@ -30,7 +30,7 @@ use Panneau\Definition\DefinitionBuilder;
 final class AccountController
 {
     public function __construct(
-        private readonly Config $config,
+        private readonly Panels $panels,
         private readonly Container $container,
         private readonly DefinitionBuilder $definition,
         private readonly PasswordConfirmation $confirmation,
@@ -118,7 +118,7 @@ final class AccountController
      */
     private function action(string $key, string $default, string $contract): object
     {
-        $class = $this->config->get('panneau.auth.'.$key, $default);
+        $class = $this->panels->config('auth.'.$key, $default);
         $action = $this->container->make(is_string($class) ? $class : $default);
         if (! $action instanceof $contract) {
             throw new LogicException(sprintf('panneau.auth.%s must implement %s.', $key, $contract));

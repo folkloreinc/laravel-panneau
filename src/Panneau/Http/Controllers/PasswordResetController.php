@@ -9,7 +9,6 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\CanResetPassword;
 use Illuminate\Contracts\Auth\PasswordBroker;
 use Illuminate\Contracts\Auth\PasswordBrokerFactory;
-use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Events\Dispatcher as Events;
 use Illuminate\Contracts\Notifications\Dispatcher as Notifications;
@@ -23,6 +22,7 @@ use LogicException;
 use Panneau\Auth\AuthPages;
 use Panneau\Auth\Notifications\ResetPassword;
 use Panneau\Auth\ResetUserPassword;
+use Panneau\Panels\Panels;
 
 /**
  * `POST /auth/password/forgot` and `POST /auth/password/reset` of the `panneau` auth mode, with
@@ -46,7 +46,7 @@ final class PasswordResetController
     public function __construct(
         private readonly PasswordBrokerFactory $passwords,
         private readonly Gate $gate,
-        private readonly Config $config,
+        private readonly Panels $panels,
         private readonly Container $container,
         private readonly Notifications $notifications,
         private readonly Events $events,
@@ -59,7 +59,7 @@ final class PasswordResetController
 
         // Unknown addresses, users the gate refuses and links sent too recently get the same answer
         $this->broker()->sendResetLink(['email' => $email], function (CanResetPassword $user, string $token): string {
-            if ($user instanceof Authenticatable && $this->gate->forUser($user)->allows('viewPanneau')) {
+            if ($user instanceof Authenticatable && $this->gate->forUser($user)->allows($this->panels->current()->gate())) {
                 $this->notifications->send($user, new ResetPassword($token, $this->pages->url(AuthPages::RESET_PASSWORD, [
                     'token' => $token,
                     'email' => $user->getEmailForPasswordReset(),
@@ -86,7 +86,7 @@ final class PasswordResetController
         ];
 
         $status = $this->broker()->reset($credentials, function (CanResetPassword $user, string $password): void {
-            if (! $user instanceof Authenticatable || $this->gate->forUser($user)->denies('viewPanneau')) {
+            if (! $user instanceof Authenticatable || $this->gate->forUser($user)->denies($this->panels->current()->gate())) {
                 throw ValidationException::withMessages(['email' => trans(PasswordBroker::INVALID_TOKEN)]);
             }
             // The app checked the confirmation: the rules of Fortify's actions ask for it
@@ -114,7 +114,7 @@ final class PasswordResetController
 
     private function broker(): BasePasswordBroker
     {
-        $name = $this->config->get('panneau.auth.passwords');
+        $name = $this->panels->config('auth.passwords');
         $broker = $this->passwords->broker(is_string($name) ? $name : null);
         if (! $broker instanceof BasePasswordBroker) {
             throw new LogicException('The password reset of Panneau needs a broker of the framework.');
@@ -125,7 +125,7 @@ final class PasswordResetController
 
     private function action(): ResetsUserPasswords
     {
-        $class = $this->config->get('panneau.auth.reset_password_using', ResetUserPassword::class);
+        $class = $this->panels->config('auth.reset_password_using', ResetUserPassword::class);
         $action = $this->container->make(is_string($class) ? $class : ResetUserPassword::class);
         if (! $action instanceof ResetsUserPasswords) {
             throw new LogicException(sprintf('panneau.auth.reset_password_using must implement %s.', ResetsUserPasswords::class));

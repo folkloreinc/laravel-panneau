@@ -7,7 +7,6 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Contracts\Auth\Access\Gate;
 use Illuminate\Contracts\Auth\Factory as Auth;
-use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Http\Request;
 use Panneau\Auth\EmailVerification;
 use Panneau\Auth\TwoFactor;
@@ -15,6 +14,7 @@ use Panneau\Definition\DefinitionBuilder;
 use Panneau\Exceptions\EmailUnverifiedException;
 use Panneau\Exceptions\TwoFactorRequiredException;
 use Panneau\Http\Controllers\AppController;
+use Panneau\Panels\Panels;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -37,7 +37,7 @@ final class Authenticate
     public function __construct(
         private readonly Auth $auth,
         private readonly Gate $gate,
-        private readonly Config $config,
+        private readonly Panels $panels,
         private readonly DefinitionBuilder $definition,
         private readonly EmailVerification $verification,
         private readonly TwoFactor $twoFactor,
@@ -45,7 +45,7 @@ final class Authenticate
 
     public function handle(Request $request, Closure $next): Response
     {
-        $guard = $this->config->get('panneau.auth.guard');
+        $guard = $this->panels->config('auth.guard');
         $guard = is_string($guard) ? $guard : null;
         if ($this->auth->guard($guard)->guest()) {
             if ($this->servesGuests($request)) {
@@ -62,14 +62,14 @@ final class Authenticate
         }
 
         $user = $this->auth->guard($guard)->user();
-        if ($this->gate->forUser($user)->denies('viewPanneau')) {
+        if ($this->gate->forUser($user)->denies($this->panels->current()->gate())) {
             throw new AuthorizationException;
         }
         if ($this->verification->mustVerify($user) && ! $this->servesGuests($request)) {
             throw new EmailUnverifiedException;
         }
         // The routes of the account's two-factor authentication set it up
-        if ($this->twoFactor->mustSetUp($user) && ! $this->servesGuests($request) && ! $request->routeIs('panneau.api.account.two-factor*')) {
+        if ($this->twoFactor->mustSetUp($user) && ! $this->servesGuests($request) && ! $request->routeIs($this->panels->current()->routeName('api.account.two-factor').'*')) {
             throw new TwoFactorRequiredException;
         }
 

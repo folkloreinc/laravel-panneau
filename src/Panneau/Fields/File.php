@@ -15,6 +15,7 @@ use Panneau\Fields\Files\FileRemovals;
 use Panneau\Forms\RuleSet;
 use Panneau\Forms\SaveContext;
 use Panneau\Forms\ValidationContext;
+use Panneau\Panels\Panels;
 use Panneau\Uploads\Upload;
 use RuntimeException;
 
@@ -199,7 +200,7 @@ class File extends Field
                 return $disk->url($file['path']);
             }
             if ($disk->providesTemporaryUrls()) {
-                $ttl = config('panneau.files.url_ttl');
+                $ttl = app(Panels::class)->config('files.url_ttl');
                 $ttl = is_numeric($ttl) ? max(1, (int) $ttl) : 3600;
 
                 return $disk->temporaryUrl($file['path'], Carbon::now()->addSeconds($ttl));

@@ -6,7 +6,6 @@ use Illuminate\Auth\SessionGuard;
 use Illuminate\Contracts\Auth\Access\Gate;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\Factory as Auth;
-use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -18,6 +17,7 @@ use LogicException;
 use Panneau\Auth\Passkeys;
 use Panneau\Auth\PasswordConfirmation;
 use Panneau\Definition\DefinitionBuilder;
+use Panneau\Panels\Panels;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -38,7 +38,7 @@ final class PasskeyController
     public function __construct(
         private readonly Auth $auth,
         private readonly Gate $gate,
-        private readonly Config $config,
+        private readonly Panels $panels,
         private readonly Passkeys $passkeys,
         private readonly PasswordConfirmation $confirmation,
         private readonly DefinitionBuilder $definition,
@@ -48,7 +48,7 @@ final class PasskeyController
     {
         $options = $this->passkeys->loginOptions();
         if ($request->hasSession()) {
-            $request->session()->put(self::LOGIN_OPTIONS, $options['serialized']);
+            $request->session()->put($this->panels->current()->sessionKey(self::LOGIN_OPTIONS), $options['serialized']);
         }
 
         return new JsonResponse(['options' => $options['browser']]);
@@ -57,7 +57,7 @@ final class PasskeyController
     public function login(Request $request): JsonResponse
     {
         $input = $request->validate(['credential' => ['required', 'array'], 'remember' => ['sometimes', 'boolean']]);
-        $options = $request->hasSession() ? $request->session()->pull(self::LOGIN_OPTIONS) : null;
+        $options = $request->hasSession() ? $request->session()->pull($this->panels->current()->sessionKey(self::LOGIN_OPTIONS)) : null;
         if (! is_string($options)) {
             throw InvalidPasskeyException::make('The login has expired. Try again.');
         }
@@ -66,7 +66,7 @@ final class PasskeyController
         // The user of the guard, which may not be the user model of laravel/passkeys
         $guard = $this->guard();
         $user = $guard->getProvider()->retrieveById($passkey->getAttribute('user_id'));
-        if ($user === null || $this->gate->forUser($user)->denies('viewPanneau')) {
+        if ($user === null || $this->gate->forUser($user)->denies($this->panels->current()->gate())) {
             throw InvalidPasskeyException::make('Unable to sign in with this account.');
         }
         $guard->login($user, ($input['remember'] ?? false) === true);
@@ -93,7 +93,7 @@ final class PasskeyController
         $user = $this->passkeyUser($request);
         $options = $this->passkeys->registrationOptions($user);
         if ($request->hasSession()) {
-            $request->session()->put(self::REGISTRATION_OPTIONS, $options['serialized']);
+            $request->session()->put($this->panels->current()->sessionKey(self::REGISTRATION_OPTIONS), $options['serialized']);
         }
 
         return new JsonResponse(['options' => $options['browser']]);
@@ -103,7 +103,7 @@ final class PasskeyController
     {
         $input = $request->validate(['name' => ['required', 'string', 'max:255'], 'credential' => ['required', 'array']]);
         $user = $this->passkeyUser($request);
-        $options = $request->hasSession() ? $request->session()->pull(self::REGISTRATION_OPTIONS) : null;
+        $options = $request->hasSession() ? $request->session()->pull($this->panels->current()->sessionKey(self::REGISTRATION_OPTIONS)) : null;
         if (! is_string($options)) {
             throw InvalidPasskeyException::make('The registration has expired. Try again.');
         }
@@ -162,7 +162,7 @@ final class PasskeyController
 
     private function guard(): SessionGuard
     {
-        $name = $this->config->get('panneau.auth.guard');
+        $name = $this->panels->config('auth.guard');
         $guard = $this->auth->guard(is_string($name) ? $name : null);
         if (! $guard instanceof SessionGuard) {
             throw new LogicException('Passkeys need a session guard: set panneau.auth.guard to one.');

@@ -13,6 +13,7 @@ use Laravel\Passport\Passport;
 use LogicException;
 use Panneau\Http\Middleware\ApplyInterfaceLocale;
 use Panneau\Http\Middleware\AuthorizeAgents;
+use Panneau\Panels\Panel;
 
 /**
  * OAuth for the MCP server, with laravel/passport and the routes of laravel/mcp (decision 0028).
@@ -83,7 +84,8 @@ final class OAuth
         }
 
         $default = $config->get('auth.defaults.guard');
-        $panneau = $config->get('panneau.auth.guard') ?? $default;
+        // The users of the default panel, whose MCP server it is (decision 0033)
+        $panneau = (new Panel(Panel::DEFAULT, $config))->config('auth.guard') ?? $default;
         $passport = $config->get('passport.guard') ?? $default;
         if ($panneau !== $passport) {
             throw new LogicException(sprintf(

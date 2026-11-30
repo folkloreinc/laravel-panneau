@@ -13,6 +13,7 @@ use Panneau\Auth\TwoFactor;
 use Panneau\Context\ContextParam;
 use Panneau\Context\ContextRegistry;
 use Panneau\Http\Middleware\AuthorizeAgents;
+use Panneau\Panels\Panels;
 
 /**
  * Creates a personal token of a user for the MCP server of the agents (decision 0025), with
@@ -40,6 +41,8 @@ final class AgentTokenCommand extends Command
     public function handle(AuthManager $auth, ContextRegistry $context, EmailVerification $verification, TwoFactor $twoFactor, Connections $connections): int
     {
         $config = $this->laravel['config'];
+        // The MCP server is the default panel's (decision 0033)
+        $panel = $this->laravel->make(Panels::class)->default();
         try {
             $expiresAt = $connections->expiry($this->option('days'));
         } catch (InvalidArgumentException $exception) {
@@ -47,7 +50,7 @@ final class AgentTokenCommand extends Command
 
             return self::FAILURE;
         }
-        $guard = $config->get('panneau.auth.guard');
+        $guard = $panel->config('auth.guard');
         $provider = $auth->createUserProvider($config->get('auth.guards.'.(is_string($guard) ? $guard : $auth->getDefaultDriver()).'.provider'));
         $id = (string) $this->argument('user');
         $user = $provider === null ? null : (str_contains($id, '@')
@@ -77,7 +80,7 @@ final class AgentTokenCommand extends Command
         }
         $abilities = $token->connection->write ? [AuthorizeAgents::USE, AuthorizeAgents::WRITE] : [AuthorizeAgents::USE];
 
-        $path = trim((string) $config->get('panneau.path', 'panneau'), '/').'/'.trim((string) $config->get('panneau.agents.mcp.path', 'mcp'), '/');
+        $path = trim((string) $panel->config('path', 'panneau'), '/').'/'.trim((string) $config->get('panneau.agents.mcp.path', 'mcp'), '/');
         $this->components->info('The token is shown once: keep it now.');
         $this->components->twoColumnDetail('Server', url($path));
         if ($context->declared()) {

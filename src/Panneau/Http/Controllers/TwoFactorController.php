@@ -5,7 +5,6 @@ namespace Panneau\Http\Controllers;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\Factory as Auth;
-use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
@@ -22,6 +21,7 @@ use LogicException;
 use Panneau\Auth\PasswordConfirmation;
 use Panneau\Auth\TwoFactor;
 use Panneau\Definition\DefinitionBuilder;
+use Panneau\Panels\Panels;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 /**
@@ -44,7 +44,7 @@ final class TwoFactorController
 
     public function __construct(
         private readonly Auth $auth,
-        private readonly Config $config,
+        private readonly Panels $panels,
         private readonly Container $container,
         private readonly TwoFactor $twoFactor,
         private readonly TwoFactorAuthenticationProvider $provider,
@@ -58,7 +58,7 @@ final class TwoFactorController
             'code' => ['required_without:recoveryCode', 'nullable', 'string'],
             'recoveryCode' => ['required_without:code', 'nullable', 'string'],
         ]);
-        $pending = $request->hasSession() ? $request->session()->get(self::PENDING_LOGIN) : null;
+        $pending = $request->hasSession() ? $request->session()->get($this->panels->current()->sessionKey(self::PENDING_LOGIN)) : null;
         $guard = is_array($pending) && isset($pending['id']) ? $this->guard() : null;
         $user = $guard?->getProvider()->retrieveById($pending['id']);
         if (! $user instanceof Model || $this->twoFactor->status($user) !== 'enabled') {
@@ -75,7 +75,7 @@ final class TwoFactorController
             throw ValidationException::withMessages(['code' => __('The provided two factor authentication code was invalid.')]);
         }
 
-        $request->session()->forget(self::PENDING_LOGIN);
+        $request->session()->forget($this->panels->current()->sessionKey(self::PENDING_LOGIN));
         /** @var SessionGuard $guard */
         $guard->login($user, ($pending['remember'] ?? false) === true);
         $request->session()->regenerate();
@@ -166,7 +166,7 @@ final class TwoFactorController
 
     private function guard(): SessionGuard
     {
-        $name = $this->config->get('panneau.auth.guard');
+        $name = $this->panels->config('auth.guard');
         $guard = $this->auth->guard(is_string($name) ? $name : null);
         if (! $guard instanceof SessionGuard) {
             throw new LogicException('Two-factor authentication needs a session guard: set panneau.auth.guard to one.');

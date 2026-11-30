@@ -7,6 +7,7 @@ use Illuminate\Contracts\Validation\Factory as ValidatorFactory;
 use Panneau\Agents\ToolCall;
 use Panneau\Operations\ListItems;
 use Panneau\Operations\Search;
+use Panneau\Panels\Panels;
 use Panneau\Resources\Resource;
 use Panneau\Resources\ResourceRegistry;
 use Panneau\Search\SearchQuery;
@@ -31,6 +32,7 @@ final class FindItems extends BaseTool
         private readonly ListItems $listItems,
         private readonly Search $search,
         private readonly ResourceRegistry $resources,
+        private readonly Panels $panels,
     ) {
         parent::__construct($validator, $config);
     }
@@ -134,7 +136,7 @@ final class FindItems extends BaseTool
 
         $parameters = array_intersect_key($arguments, array_flip(['filter', 'sort', 'q', 'page', 'cursor']));
         $parameters['perPage'] = $arguments['perPage']
-            ?? min((int) $this->config->get('panneau.list.per_page', 20), self::MAX_PER_PAGE);
+            ?? min((int) $this->panels->default()->config('list.per_page', 20), self::MAX_PER_PAGE);
         $resource = $this->resources->find($arguments['resource']);
         $fields = $arguments['fields'] ?? ($resource !== null ? $this->columnFields($resource) : null);
         if ($fields !== null) {

@@ -41,6 +41,7 @@ use Panneau\Exceptions\TooManyItemsToAggregateException;
 use Panneau\Fields\DateRange;
 use Panneau\Fields\Field;
 use Panneau\Fields\Money;
+use Panneau\Panels\Panels;
 use Panneau\Query\CursorPage;
 use Panneau\Query\ResourceQuery;
 use Panneau\Query\SearchTerms;
@@ -354,13 +355,14 @@ class EloquentRepository implements Aggregates, ChunkedQuery, CursorPaginated, D
     }
 
     /**
-     * The most rows that an aggregate computed in PHP reads: `panneau.aggregates.max_in_memory`.
+     * The most rows that an aggregate computed in PHP reads: `aggregates.max_in_memory` of the
+     * current panel (`panneau.aggregates.max_in_memory` for the default one).
      * Over it, `aggregate()` throws a `TooManyItemsToAggregateException` before reading them.
      * Null: no limit.
      */
     protected function maxAggregatedInMemory(): ?int
     {
-        $max = config('panneau.aggregates.max_in_memory');
+        $max = app(Panels::class)->config('aggregates.max_in_memory');
 
         return is_numeric($max) && (int) $max > 0 ? (int) $max : null;
     }

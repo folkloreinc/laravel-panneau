@@ -7,7 +7,7 @@ use Illuminate\Http\RedirectResponse;
 /**
  * Redirections of the routes that the app reaches with a full navigation, such as the login with
  * a provider or a switch of language: back to `next`, a local path under the path of the app, or
- * to the app. The class has the config as `$this->config`.
+ * to the app. The class has the panels as `$this->panels`.
  *
  * @internal
  */
@@ -34,6 +34,6 @@ trait RedirectsToTheApp
 
     private function appPath(): string
     {
-        return '/'.trim((string) $this->config->get('panneau.path', 'panneau'), '/');
+        return '/'.trim((string) $this->panels->config('path', 'panneau'), '/');
     }
 }

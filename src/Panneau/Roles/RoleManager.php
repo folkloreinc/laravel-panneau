@@ -4,6 +4,9 @@ namespace Panneau\Roles;
 
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Config\Repository as Config;
+use LogicException;
+use Panneau\Panels\Panel;
+use Panneau\Panels\Panels;
 use Panneau\Resources\RequestCache;
 use Panneau\Resources\Resource;
 use Panneau\Resources\ResourceRegistry;
@@ -25,13 +28,13 @@ final class RoleManager
     public function __construct(
         private readonly Config $config,
         private readonly RoleStore $store,
-        private readonly ResourceRegistry $resources,
+        private readonly Panels $panels,
     ) {}
 
     /**
      * The roles of config, by id.
      *
-     * @return array<string, array{label: string, permissions: list<string>, owned: bool, twoFactor: bool}>
+     * @return array<string, array{label: string, permissions: list<string>, owned: bool, twoFactor: bool, panels: list<string>}>
      */
     public function roles(): array
     {
@@ -40,15 +43,60 @@ final class RoleManager
         foreach (is_array($configured) ? $configured : [] as $id => $role) {
             $role = is_array($role) ? $role : [];
             $permissions = is_array($role['permissions'] ?? null) ? $role['permissions'] : [];
+            $panels = $this->panelsOf((string) $id, $role);
             $roles[(string) $id] = [
                 'label' => is_string($role['label'] ?? null) ? $role['label'] : (string) $id,
                 'permissions' => array_values(array_map(strval(...), array_filter($permissions, is_string(...)))),
                 'owned' => ($role['owned'] ?? false) === true,
                 'twoFactor' => ($role['two_factor'] ?? false) === true,
+                'panels' => $panels,
             ];
         }
 
         return $roles;
+    }
+
+    /**
+     * The panels a role opens: those of its `panels`, the default panel without it. Anything
+     * else is an error rather than the default panel, which would open the admin to a role
+     * made for another panel.
+     *
+     * @param  array<mixed>  $role
+     * @return list<string>
+     */
+    private function panelsOf(string $id, array $role): array
+    {
+        if (! array_key_exists('panels', $role)) {
+            return [Panel::DEFAULT];
+        }
+        $panels = $role['panels'];
+        if (! is_array($panels) || ! array_is_list($panels) || array_filter($panels, fn (mixed $panel): bool => ! is_string($panel)) !== []) {
+            throw new LogicException(sprintf('panneau.roles.roles.%s.panels must be a list of ids of panels, such as [\'stats\'].', $id));
+        }
+        foreach ($panels as $panel) {
+            if (! $this->panels->has($panel)) {
+                throw new LogicException(sprintf('panneau.roles.roles.%s.panels names the panel "%s", which isn\'t declared.', $id, $panel));
+            }
+        }
+
+        /** @var list<string> $panels */
+        return $panels;
+    }
+
+    /**
+     * Whether a role of the user opens a panel (decision 0033): a role lists the panels it opens
+     * in `panels`, and a role without `panels` opens the default panel only.
+     */
+    public function opens(?Authenticatable $user, Panel $panel): bool
+    {
+        $roles = $this->roles();
+        foreach ($this->rolesOf($user) as $role) {
+            if (in_array($panel->id, $roles[$role]['panels'] ?? [], true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -144,8 +192,9 @@ final class RoleManager
     }
 
     /**
-     * Whether an ability is a permission of Panneau: `{resource}.{ability}` of a registered
-     * resource, the permission to assign roles, or a name of `permissions` or `grantable`.
+     * Whether an ability is a permission of Panneau: `{resource}.{ability}` of a resource
+     * registered in any panel (roles are the app's, decision 0033), the permission to assign
+     * roles, or a name of `permissions` or `grantable`.
      * The Gate leaves the others to the project's own gates and policies.
      */
     public function knows(string $ability): bool
@@ -154,8 +203,17 @@ final class RoleManager
             return true;
         }
         $dot = strpos($ability, '.');
+        if ($dot === false) {
+            return false;
+        }
+        $resource = substr($ability, 0, $dot);
+        foreach ($this->panels->all() as $panel) {
+            if ($this->panels->resolve($panel, ResourceRegistry::class)->find($resource) !== null) {
+                return true;
+            }
+        }
 
-        return $dot !== false && $this->resources->find(substr($ability, 0, $dot)) !== null;
+        return false;
     }
 
     /**
@@ -164,6 +222,17 @@ final class RoleManager
      */
     public function before(?Authenticatable $user, string $ability): ?bool
     {
+        // The door of another panel is opened by `panels` only, never by a permission
+        foreach ($this->panels->all() as $panel) {
+            if (! $panel->isDefault() && $panel->gate() === $ability) {
+                if ($this->knows($ability)) {
+                    throw new LogicException(sprintf('The ability of the panel "%s", "%s", is a permission of the roles, which any role with it, or with *, would have: give the panel another `gate`.', $panel->id, $ability));
+                }
+
+                return null;
+            }
+        }
+
         return $this->knows($ability) && $this->allows($user, $ability) ? true : null;
     }
 

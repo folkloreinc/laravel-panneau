@@ -5,6 +5,7 @@ namespace Panneau\Auth;
 use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Panneau\Panels\Panels;
 
 /**
  * When the password of the user was last confirmed, in the session (panneau-js decision 0049): a
@@ -18,7 +19,10 @@ final class PasswordConfirmation
 {
     private const KEY = 'panneau.auth.password_confirmed_at';
 
-    public function __construct(private readonly Config $config) {}
+    public function __construct(
+        private readonly Config $config,
+        private readonly Panels $panels,
+    ) {}
 
     /**
      * Whether the password was confirmed recently. A request without a session, authenticated by
@@ -29,7 +33,7 @@ final class PasswordConfirmation
         if (! $request->hasSession()) {
             return true;
         }
-        $at = $request->session()->get(self::KEY);
+        $at = $request->session()->get($this->panels->current()->sessionKey(self::KEY));
 
         return is_int($at) && Carbon::now()->getTimestamp() - $at < $this->timeout();
     }
@@ -37,13 +41,13 @@ final class PasswordConfirmation
     public function confirm(Request $request): void
     {
         if ($request->hasSession()) {
-            $request->session()->put(self::KEY, Carbon::now()->getTimestamp());
+            $request->session()->put($this->panels->current()->sessionKey(self::KEY), Carbon::now()->getTimestamp());
         }
     }
 
     private function timeout(): int
     {
-        $timeout = $this->config->get('panneau.auth.password_timeout') ?? $this->config->get('auth.password_timeout', 10800);
+        $timeout = $this->panels->config('auth.password_timeout') ?? $this->config->get('auth.password_timeout', 10800);
 
         return is_numeric($timeout) ? (int) $timeout : 10800;
     }

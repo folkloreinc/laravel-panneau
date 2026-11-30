@@ -22,6 +22,8 @@ use Laravel\Sanctum\HasApiTokens as SanctumTokens;
 use LogicException;
 use Panneau\Agents\Mcp\OAuth;
 use Panneau\Http\Middleware\AuthorizeAgents;
+use Panneau\Panels\Panel;
+use Panneau\Panels\Panels;
 use Panneau\Upgrade\Unknown;
 use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Identifier;
@@ -49,6 +51,11 @@ final class AgentsInstaller
     private readonly Config $config;
 
     /**
+     * The default panel, whose MCP server it is (decision 0033).
+     */
+    private readonly Panel $panel;
+
+    /**
      * What is left to do by hand.
      *
      * @var list<string>
@@ -66,6 +73,7 @@ final class AgentsInstaller
     ) {
         $this->components = new Factory($command->getOutput());
         $this->config = $app->make(Config::class);
+        $this->panel = $app->make(Panels::class)->default();
     }
 
     public function install(): int
@@ -124,7 +132,7 @@ final class AgentsInstaller
      */
     private function usersProvider(): array
     {
-        $guard = $this->config->get('panneau.auth.guard') ?? $this->config->get('auth.defaults.guard');
+        $guard = $this->panel->config('auth.guard') ?? $this->config->get('auth.defaults.guard');
         $provider = $this->config->get('auth.guards.'.(is_string($guard) ? $guard : '').'.provider');
         $provider = is_string($provider) ? $provider : null;
         $model = $provider === null ? null : $this->config->get('auth.providers.'.$provider.'.model');
@@ -536,7 +544,7 @@ final class AgentsInstaller
             $this->todo[] = sprintf('Passport\'s default scope is "%s", without %s: a client that asks for no scope gets a token the MCP server refuses (401). Add %2$s to it, or make sure the clients ask for it.', implode(' ', $scopes), AuthorizeAgents::USE);
         }
 
-        if ($this->config->get('panneau.auth.mode') === 'external' && ! is_string($this->config->get('panneau.auth.login_redirect_parameter'))) {
+        if ($this->panel->config('auth.mode') === 'external' && ! is_string($this->panel->config('auth.login_redirect_parameter'))) {
             $this->todo[] = 'In the external auth mode, the site\'s login must come back to the OAuth authorization: it redirects to the intended URL (redirect()->intended()), or set panneau.auth.login_redirect_parameter to the query parameter it follows (next…).';
         }
 
@@ -549,7 +557,7 @@ final class AgentsInstaller
 
     private function checklist(string $package): void
     {
-        $path = trim((string) $this->config->get('panneau.path', 'panneau'), '/').'/'.trim((string) $this->config->get('panneau.agents.mcp.path', 'mcp'), '/');
+        $path = trim((string) $this->panel->config('path', 'panneau'), '/').'/'.trim((string) $this->config->get('panneau.agents.mcp.path', 'mcp'), '/');
         $url = rtrim((string) $this->config->get('app.url'), '/').'/'.trim($path, '/');
         $name = Str::slug((string) $this->config->get('app.name')) ?: 'panneau';
 

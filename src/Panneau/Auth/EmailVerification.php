@@ -9,6 +9,7 @@ use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Contracts\Encryption\Encrypter;
 use Illuminate\Support\Carbon;
+use Panneau\Panels\Panels;
 
 /**
  * Email verification of the `panneau` auth mode (panneau-js decision 0048): which users must
@@ -22,14 +23,15 @@ final class EmailVerification
 {
     public function __construct(
         private readonly Config $config,
+        private readonly Panels $panels,
         private readonly Encrypter $encrypter,
         private readonly AuthManager $auth,
     ) {}
 
     public function enabled(): bool
     {
-        return $this->config->get('panneau.auth.mode') === 'panneau'
-            && $this->config->get('panneau.auth.email_verification') === true;
+        return $this->panels->config('auth.mode') === 'panneau'
+            && $this->panels->config('auth.email_verification') === true;
     }
 
     /**
@@ -81,7 +83,7 @@ final class EmailVerification
      */
     private function provider(): ?string
     {
-        $guard = $this->config->get('panneau.auth.guard');
+        $guard = $this->panels->config('auth.guard');
         $guard = is_string($guard) ? $guard : $this->config->get('auth.defaults.guard');
         $provider = is_string($guard) ? $this->config->get("auth.guards.{$guard}.provider") : null;
 

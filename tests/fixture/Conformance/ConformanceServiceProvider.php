@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 use Panneau\Context\ContextParam;
+use Panneau\Contracts\Panneau as PanneauContract;
 use Panneau\Dashboard\Row;
 use Panneau\Dashboard\Source;
 use Panneau\Dashboard\Widget;
@@ -82,6 +83,9 @@ class ConformanceServiceProvider extends ServiceProvider
         // `agents.mcp`, and the kit lists the connections of the account. The user of the bearer
         // token has no tokens of its own, so the list is empty
         $config->set('panneau.agents.mcp.enabled', true);
+        // A second panel (decision 0033), with the settings of the default one: the kit runs
+        // against it too, without the uploads and the agents, which are the default panel's
+        $config->set('panneau.panels.second', ['path' => 'second', 'name' => 'Second']);
     }
 
     public function boot(): void
@@ -90,17 +94,29 @@ class ConformanceServiceProvider extends ServiceProvider
             ? new GenericUser(['id' => 1, 'name' => 'Conformance'])
             : null);
         Gate::define('viewPanneau', fn ($user): bool => true);
+        Gate::define('viewPanneau:second', fn ($user): bool => true);
         Gate::define('uploadPanneauFiles', fn ($user): bool => true);
         Gate::policy(Post::class, PostPolicy::class);
         Gate::policy(Author::class, AuthorPolicy::class);
         Gate::policy(Asset::class, AssetPolicy::class);
         Gate::policy(Run::class, RunPolicy::class);
 
+        // The same panel twice: the default one at /panneau, and another one at /second
+        // (decision 0033), so that the kit can check both
+        foreach ([Panneau::getFacadeRoot(), Panneau::panel('second')] as $panneau) {
+            $this->declare($panneau);
+            $panneau->routes();
+        }
+        Panneau::mcpRoutes();
+    }
+
+    private function declare(PanneauContract $panneau): void
+    {
         // The runs: a log with aggregates (panneau-js decision 0084), which the kit counts, sums
         // and groups. The landing pages: types that share their blocks (panneau-js decision 0094),
         // sent once in `blockTypeSets`
-        Panneau::resources([ConformancePostsResource::class, AuthorsResource::class, TagsResource::class, ImagesResource::class, RunsResource::class, ConformanceLandingsResource::class]);
-        Panneau::pages([
+        $panneau->resources([ConformancePostsResource::class, AuthorsResource::class, TagsResource::class, ImagesResource::class, RunsResource::class, ConformanceLandingsResource::class]);
+        $panneau->pages([
             // Parents (panneau-js decision 0093): a page in a dashboard page, and a page with
             // params in the list of a resource
             Page::make('reports', 'reports')->label('Reports')->parent('activity'),
@@ -152,14 +168,14 @@ class ConformanceServiceProvider extends ServiceProvider
                 ]),
             ]),
         ]);
-        Panneau::menu('main', [
+        $panneau->menu('main', [
             MenuItem::resources(),
             MenuItem::separator(),
             MenuItem::group('More', [MenuItem::page('activity'), MenuItem::page('reports'), MenuItem::link('Site', '/')->external()]),
         ]);
         // The dashboard (panneau-js decision 0064): the kit checks the data of the widgets with
         // data of their own, the lists of those on a resource, and a widget that isn't on it
-        Panneau::dashboard([
+        $panneau->dashboard([
             Widget::stat('drafts')->label('Drafts')->resource(ConformancePostsResource::class, ['filter[status]' => 'draft']),
             Widget::list('latest')->label('Latest posts')->resource(ConformancePostsResource::class, ['sort' => '-published_at']),
             Widget::stat('overdue')->label('Overdue')->using(OverdueWidget::class),
@@ -183,11 +199,9 @@ class ConformanceServiceProvider extends ServiceProvider
         ]);
         // The resources don't read it: the kit checks its choices, a definition built for a
         // value, and a value that doesn't exist refused
-        Panneau::context([
+        $panneau->context([
             ContextParam::make('season')->label('Season')->allLabel('All seasons')
                 ->options(['2026' => 'Season 2026', '2025' => 'Season 2025']),
         ]);
-        Panneau::routes();
-        Panneau::mcpRoutes();
     }
 }

@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Model;
 use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
 use Laravel\Fortify\Fortify;
 use Laravel\Fortify\TwoFactorAuthenticatable;
+use Panneau\Panels\Panels;
 use Panneau\Roles\RoleManager;
 
 /**
@@ -32,6 +33,7 @@ final class TwoFactor
 {
     public function __construct(
         private readonly Config $config,
+        private readonly Panels $panels,
         private readonly Gate $gate,
         private readonly RoleManager $roles,
         private readonly TwoFactorAuthenticationProvider $provider,
@@ -39,8 +41,8 @@ final class TwoFactor
 
     public function enabled(): bool
     {
-        return $this->config->get('panneau.auth.mode') === 'panneau'
-            && $this->config->get('panneau.auth.two_factor') === true;
+        return $this->panels->config('auth.mode') === 'panneau'
+            && $this->panels->config('auth.two_factor') === true;
     }
 
     /**
@@ -68,7 +70,7 @@ final class TwoFactor
         if ($user === null || ! $this->enabled()) {
             return false;
         }
-        $required = $this->config->get('panneau.auth.two_factor_required', false);
+        $required = $this->panels->config('auth.two_factor_required', false);
         if ($required === true || (is_string($required) && $required !== '' && $this->gate->forUser($user)->allows($required))) {
             return true;
         }

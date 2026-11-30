@@ -6,6 +6,7 @@ use Illuminate\Auth\AuthManager;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\UserProvider;
+use Panneau\Panels\Panels;
 use Panneau\Roles\RoleManager;
 
 /**
@@ -25,7 +26,7 @@ final class RoleCommand extends Command
 
     public function handle(AuthManager $auth, RoleManager $roles): int
     {
-        $guard = $this->laravel['config']->get('panneau.auth.guard');
+        $guard = $this->laravel->make(Panels::class)->default()->config('auth.guard');
         $provider = $auth->createUserProvider($this->laravel['config']->get('auth.guards.'.(is_string($guard) ? $guard : $auth->getDefaultDriver()).'.provider'));
         $user = $this->findUser($provider, (string) $this->argument('user'));
         if ($user === null) {

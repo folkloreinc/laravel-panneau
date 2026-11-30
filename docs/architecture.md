@@ -999,6 +999,10 @@ See [decisions/0022](decisions/0022-agents-on-laravel-mcp-and-laravel-ai.md), am
 - **The `agents` key of the definition** is `{ mcp: { url, tokens } }`: the absolute URL of the server without a context, and whether the account can make a personal token for the user (`canCreateTokens()`, one query with Passport). It is there when `panneau.agents.mcp.enabled` is on, the `panneau.mcp` route is registered, and the user passes `usePanneauAgents` when it is defined (`DefinitionBuilder::agents()`). Otherwise there is no key. The `ETag` of the definition follows its content.
 - **Not built yet:** queued actions through a tool, the assistant inside Panneau, and its `agents.assistant` key.
 
+## Panels
+
+An app serves one panel by default, the one of `config/panneau.php` and of the `Panneau` facade. `Panneau::panel('stats')` declares another one, configured under `panneau.panels.stats`, with its own path or domain, resources, pages, menus, dashboard, context, routes (`panneau.stats.*`) and door (`viewPanneau:stats`). The MCP server, direct uploads and the console stay on the default panel. See [panels.md](panels.md) and [decision 0033](decisions/0033-several-panels.md).
+
 ## Auth
 
 See [decisions/0005](decisions/0005-auth.md) and the [shared decision](https://github.com/folkloreinc/panneau-js/blob/v5.x/docs/decisions/0012-authentication.md).
