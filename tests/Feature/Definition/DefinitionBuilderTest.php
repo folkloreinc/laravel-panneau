@@ -7,6 +7,7 @@ use Illuminate\Auth\GenericUser;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Foundation\Auth\User;
+use Illuminate\Support\Facades\Gate;
 use LogicException;
 use Panneau\Definition\DefinitionBuilder;
 use Panneau\Fields\Address;
@@ -24,6 +25,7 @@ use Panneau\Support\Facade;
 use Panneau\Tests\Concerns\ValidatesProtocol;
 use Panneau\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use TestApp\Models\Post;
 use TestApp\Panneau\Resources\AuthorsResource;
 use TestApp\Panneau\Resources\PostsResource;
 use TestApp\Panneau\Resources\TagsResource;
@@ -116,6 +118,32 @@ class DefinitionBuilderTest extends TestCase
         $definition = $this->definition();
         $this->assertSame(['enabled' => false], $definition['search']);
         $this->assertValidDefinition($definition);
+    }
+
+    public function test_no_global_search_without_a_resource_in_it(): void
+    {
+        $this->app->forgetInstance(ResourceRegistry::class);
+        $this->app->make(ResourceRegistry::class)->register([AuthorsResource::class, TagsResource::class]);
+
+        $definition = $this->definition();
+
+        $this->assertSame(['enabled' => false], $definition['search']);
+        $this->assertValidDefinition($definition);
+    }
+
+    public function test_no_global_search_for_a_user_who_can_list_none_of_its_resources(): void
+    {
+        Gate::policy(Post::class, PostPolicy::class);
+        PostPolicy::$denied = ['viewAny'];
+        try {
+            $definition = $this->app->make(DefinitionBuilder::class)->build(new GenericUser(['id' => 1]));
+        } finally {
+            PostPolicy::$denied = [];
+        }
+
+        $this->assertSame(['enabled' => false], $definition['search']);
+        // A user who can list them gets it
+        $this->assertSame(['enabled' => true], $this->app->make(DefinitionBuilder::class)->build(new GenericUser(['id' => 1]))['search']);
     }
 
     public function test_locales_default_to_the_app_locale(): void

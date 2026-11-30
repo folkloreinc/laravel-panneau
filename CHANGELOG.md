@@ -6,6 +6,8 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
+- The definition announces the global search (`search.enabled`) only when a resource of the panel is in it and the user can list one of them: a panel, or an app, without one no longer shows a search that finds nothing (#319).
+
 ## [5.0.0-alpha.33] - 2026-11-30
 
 Goes with `@panneau/*` `5.0.0-alpha.54`: the protocol doesn't change, so the API and the definition stay as they were, and the app needs no change to serve several panels.
