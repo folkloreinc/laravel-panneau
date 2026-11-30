@@ -33,7 +33,7 @@ final class PasswordConfirmation
         if (! $request->hasSession()) {
             return true;
         }
-        $at = $request->session()->get(self::KEY);
+        $at = $request->session()->get($this->panels->current()->sessionKey(self::KEY));
 
         return is_int($at) && Carbon::now()->getTimestamp() - $at < $this->timeout();
     }
@@ -41,7 +41,7 @@ final class PasswordConfirmation
     public function confirm(Request $request): void
     {
         if ($request->hasSession()) {
-            $request->session()->put(self::KEY, Carbon::now()->getTimestamp());
+            $request->session()->put($this->panels->current()->sessionKey(self::KEY), Carbon::now()->getTimestamp());
         }
     }
 

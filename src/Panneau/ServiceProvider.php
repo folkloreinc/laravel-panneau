@@ -206,16 +206,31 @@ class ServiceProvider extends BaseServiceProvider
     }
 
     /**
-     * The Gate answers the permissions of Panneau, and lets users with a role in, unless the
-     * project defines `viewPanneau` itself.
+     * The Gate answers the permissions of Panneau, and lets users in a panel when one of their
+     * roles opens it, unless the project defines the ability of that panel itself: `viewPanneau`
+     * for the default panel, `viewPanneau:{id}` for another one (decision 0033). A role without
+     * `panels` opens the default panel only.
      */
     private function bootRoles(): void
     {
         $this->callAfterResolving(Gate::class, function (Gate $gate): void {
             $gate->before(fn (?Authenticatable $user, string $ability): ?bool => $this->app->make(RoleManager::class)->before($user, $ability));
             if (! $gate->has('viewPanneau')) {
-                $gate->define('viewPanneau', fn (Authenticatable $user): bool => $this->app->make(RoleManager::class)->rolesOf($user) !== []);
+                $gate->define('viewPanneau', fn (Authenticatable $user): bool => $this->app->make(RoleManager::class)->opens($user, $this->app->make(Panels::class)->default()));
             }
+            // Other panels are declared until the app boots: their abilities are answered when asked
+            $gate->before(function (?Authenticatable $user, string $ability) use ($gate): ?bool {
+                if ($user === null || $ability === 'viewPanneau' || $gate->has($ability)) {
+                    return null;
+                }
+                foreach ($this->app->make(Panels::class)->all() as $panel) {
+                    if (! $panel->isDefault() && $panel->gate() === $ability) {
+                        return $this->app->make(RoleManager::class)->opens($user, $panel) ? true : null;
+                    }
+                }
+
+                return null;
+            });
         });
     }
 

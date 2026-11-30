@@ -54,7 +54,7 @@ final class ProviderController
         $this->ensureConfigured($provider);
         $next = $request->query('next');
         if ($request->hasSession()) {
-            $request->session()->put(self::NEXT, is_string($next) && $this->isLocal($next) ? $next : null);
+            $request->session()->put($this->panels->current()->sessionKey(self::NEXT), is_string($next) && $this->isLocal($next) ? $next : null);
         }
         $driver = $this->driver($provider);
         // Without a session (a token), nothing would keep the state: the callback can't log in anyway
@@ -90,14 +90,14 @@ final class ProviderController
         $resolved = is_string($resolver)
             ? $this->resolver($resolver)->resolve($provider, $user, $found)
             : $found;
-        if (! $resolved instanceof Authenticatable || $this->gate->forUser($resolved)->denies('viewPanneau')) {
+        if (! $resolved instanceof Authenticatable || $this->gate->forUser($resolved)->denies($this->panels->current()->gate())) {
             return $this->failed('access');
         }
 
         $guard->login($resolved);
         $request->session()->regenerate();
         $this->confirmation->confirm($request);
-        $next = $request->session()->pull(self::NEXT);
+        $next = $request->session()->pull($this->panels->current()->sessionKey(self::NEXT));
 
         return $this->redirectTo(is_string($next) && $this->isLocal($next) ? $next : $this->appPath());
     }

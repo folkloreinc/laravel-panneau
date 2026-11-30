@@ -62,7 +62,7 @@ final class Authenticate
         }
 
         $user = $this->auth->guard($guard)->user();
-        if ($this->gate->forUser($user)->denies('viewPanneau')) {
+        if ($this->gate->forUser($user)->denies($this->panels->current()->gate())) {
             throw new AuthorizationException;
         }
         if ($this->verification->mustVerify($user) && ! $this->servesGuests($request)) {

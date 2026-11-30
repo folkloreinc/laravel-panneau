@@ -58,7 +58,7 @@ final class TwoFactorController
             'code' => ['required_without:recoveryCode', 'nullable', 'string'],
             'recoveryCode' => ['required_without:code', 'nullable', 'string'],
         ]);
-        $pending = $request->hasSession() ? $request->session()->get(self::PENDING_LOGIN) : null;
+        $pending = $request->hasSession() ? $request->session()->get($this->panels->current()->sessionKey(self::PENDING_LOGIN)) : null;
         $guard = is_array($pending) && isset($pending['id']) ? $this->guard() : null;
         $user = $guard?->getProvider()->retrieveById($pending['id']);
         if (! $user instanceof Model || $this->twoFactor->status($user) !== 'enabled') {
@@ -75,7 +75,7 @@ final class TwoFactorController
             throw ValidationException::withMessages(['code' => __('The provided two factor authentication code was invalid.')]);
         }
 
-        $request->session()->forget(self::PENDING_LOGIN);
+        $request->session()->forget($this->panels->current()->sessionKey(self::PENDING_LOGIN));
         /** @var SessionGuard $guard */
         $guard->login($user, ($pending['remember'] ?? false) === true);
         $request->session()->regenerate();

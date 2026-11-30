@@ -4,6 +4,7 @@ namespace Panneau\Roles;
 
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Config\Repository as Config;
+use Panneau\Panels\Panel;
 use Panneau\Panels\Panels;
 use Panneau\Resources\RequestCache;
 use Panneau\Resources\Resource;
@@ -32,7 +33,7 @@ final class RoleManager
     /**
      * The roles of config, by id.
      *
-     * @return array<string, array{label: string, permissions: list<string>, owned: bool, twoFactor: bool}>
+     * @return array<string, array{label: string, permissions: list<string>, owned: bool, twoFactor: bool, panels: list<string>}>
      */
     public function roles(): array
     {
@@ -41,15 +42,33 @@ final class RoleManager
         foreach (is_array($configured) ? $configured : [] as $id => $role) {
             $role = is_array($role) ? $role : [];
             $permissions = is_array($role['permissions'] ?? null) ? $role['permissions'] : [];
+            $panels = is_array($role['panels'] ?? null) ? $role['panels'] : [Panel::DEFAULT];
             $roles[(string) $id] = [
                 'label' => is_string($role['label'] ?? null) ? $role['label'] : (string) $id,
                 'permissions' => array_values(array_map(strval(...), array_filter($permissions, is_string(...)))),
                 'owned' => ($role['owned'] ?? false) === true,
                 'twoFactor' => ($role['two_factor'] ?? false) === true,
+                'panels' => array_values(array_map(strval(...), array_filter($panels, is_string(...)))),
             ];
         }
 
         return $roles;
+    }
+
+    /**
+     * Whether a role of the user opens a panel (decision 0033): a role lists the panels it opens
+     * in `panels`, and a role without `panels` opens the default panel only.
+     */
+    public function opens(?Authenticatable $user, Panel $panel): bool
+    {
+        $roles = $this->roles();
+        foreach ($this->rolesOf($user) as $role) {
+            if (in_array($panel->id, $roles[$role]['panels'] ?? [], true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

@@ -66,6 +66,36 @@ final class Panel
     }
 
     /**
+     * The ability the Gate must allow for a user to get in: `viewPanneau` for the default
+     * panel, as always; `viewPanneau:{id}` for another one, or the ability of its `gate` key.
+     * Nobody defines it at first, so a new panel is closed until the project opens it.
+     */
+    public function gate(): string
+    {
+        if ($this->isDefault()) {
+            return 'viewPanneau';
+        }
+        $gate = $this->config('gate');
+
+        return is_string($gate) && $gate !== '' ? $gate : 'viewPanneau:'.$this->id;
+    }
+
+    /**
+     * The key of a value of the session, such as `panneau.auth.password_confirmed_at`, for the
+     * panel: the same for the default panel, `panneau.{id}.auth.…` for another one, so that a
+     * password confirmed or a login pending in one panel doesn't count in another one that
+     * shares the session.
+     */
+    public function sessionKey(string $key): string
+    {
+        if ($this->isDefault()) {
+            return $key;
+        }
+
+        return str_starts_with($key, 'panneau.') ? 'panneau.'.$this->id.'.'.substr($key, strlen('panneau.')) : 'panneau.'.$this->id.'.'.$key;
+    }
+
+    /**
      * The middleware that makes the panel current, first in the groups of its routes.
      */
     public function middleware(): string

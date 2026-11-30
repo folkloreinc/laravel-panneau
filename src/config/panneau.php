@@ -441,7 +441,8 @@ return [
         // The roles, by id: a label, permissions (`contests.update`, `contests.*`, `*`), and
         // `owned` for a role that reaches only the items its users own (OwnedResource), and
         // `two_factor` for a role whose users must have two-factor authentication (with
-        // panneau.auth.two_factor).
+        // panneau.auth.two_factor), and `panels` for the panels the role opens (decision 0033),
+        // the default panel only without it: ['default', 'stats'].
         'roles' => [
             // 'admin' => ['label' => 'Admin', 'permissions' => ['*']],
             // 'client' => ['label' => 'Client', 'permissions' => ['contests.viewAny', 'contests.view'], 'owned' => true],
@@ -457,7 +458,9 @@ return [
     // `app`, `list`…) is merged key by key, and a value inside it replaces the root's whole.
     // A panel doesn't inherit `path` (its id by default), `domain`, `resources`, `pages` or
     // `menus`. `roles`, `uploads`, `agents`, `phones`, `money` and `addresses` are the app's,
-    // set at the root only. The root is the default panel's.
+    // set at the root only. The root is the default panel's. Another panel lets in the users
+    // that the `viewPanneau:<id>` gate allows (or the ability of its `gate` key): nobody until
+    // the project defines it.
     //
     //     'panels' => [
     //         'stats' => [

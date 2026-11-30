@@ -70,7 +70,7 @@ final class AuthController
         $attempt = ['email' => $email, 'password' => (string) $credentials['password']];
         $remember = (bool) ($credentials['remember'] ?? false);
         $user = $guard->validate($attempt) ? $guard->getLastAttempted() : null;
-        if ($user === null || $this->gate->forUser($user)->denies('viewPanneau')) {
+        if ($user === null || $this->gate->forUser($user)->denies($this->panels->current()->gate())) {
             $this->limiter->hit($key);
             $guard->getDispatcher()?->dispatch(new Failed($this->guardName(), $guard->getLastAttempted(), $attempt));
 
@@ -81,7 +81,7 @@ final class AuthController
 
         // The login waits for its second factor (panneau-js decision 0049)
         if ($this->twoFactor->enabled() && $this->twoFactor->status($user) === 'enabled') {
-            $request->session()->put(TwoFactorController::PENDING_LOGIN, ['id' => $user->getAuthIdentifier(), 'remember' => $remember]);
+            $request->session()->put($this->panels->current()->sessionKey(TwoFactorController::PENDING_LOGIN), ['id' => $user->getAuthIdentifier(), 'remember' => $remember]);
 
             return new JsonResponse(['twoFactor' => true], 202);
         }

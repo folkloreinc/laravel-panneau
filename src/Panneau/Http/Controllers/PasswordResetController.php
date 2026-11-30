@@ -59,7 +59,7 @@ final class PasswordResetController
 
         // Unknown addresses, users the gate refuses and links sent too recently get the same answer
         $this->broker()->sendResetLink(['email' => $email], function (CanResetPassword $user, string $token): string {
-            if ($user instanceof Authenticatable && $this->gate->forUser($user)->allows('viewPanneau')) {
+            if ($user instanceof Authenticatable && $this->gate->forUser($user)->allows($this->panels->current()->gate())) {
                 $this->notifications->send($user, new ResetPassword($token, $this->pages->url(AuthPages::RESET_PASSWORD, [
                     'token' => $token,
                     'email' => $user->getEmailForPasswordReset(),
@@ -86,7 +86,7 @@ final class PasswordResetController
         ];
 
         $status = $this->broker()->reset($credentials, function (CanResetPassword $user, string $password): void {
-            if (! $user instanceof Authenticatable || $this->gate->forUser($user)->denies('viewPanneau')) {
+            if (! $user instanceof Authenticatable || $this->gate->forUser($user)->denies($this->panels->current()->gate())) {
                 throw ValidationException::withMessages(['email' => trans(PasswordBroker::INVALID_TOKEN)]);
             }
             // The app checked the confirmation: the rules of Fortify's actions ask for it

@@ -44,7 +44,7 @@ final class EmailVerificationController
         if ($user === null) {
             throw new AuthenticationException;
         }
-        if ($this->gate->forUser($user)->denies('viewPanneau')) {
+        if ($this->gate->forUser($user)->denies($this->panels->current()->gate())) {
             throw new AuthorizationException;
         }
         if ($this->verification->mustVerify($user)) {

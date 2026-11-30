@@ -2,9 +2,13 @@
 
 namespace Panneau\Tests\Feature\Panels;
 
+use Illuminate\Auth\GenericUser;
+use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use LogicException;
+use Panneau\Auth\PasswordConfirmation;
 use Panneau\Http\Middleware\SetCurrentPanel;
 use Panneau\Navigation\Navigation;
 use Panneau\Navigation\Page;
@@ -29,6 +33,9 @@ class PanelRoutesTest extends HttpTestCase
         $this->app['config']->set('panneau.name', 'Admin');
         $this->app['config']->set('panneau.panels', ['stats' => ['name' => 'Stats']]);
         Panneau::panel('stats')->resources([RunsResource::class])->allowWithoutPolicies();
+        // The stats panel's own door: Ada (1) and a user of the stats panel only (99), whom
+        // `viewPanneau` refuses
+        Gate::define('viewPanneau:stats', fn ($user): bool => in_array($user->getAuthIdentifier(), [1, 99], true));
     }
 
     private function statsRoutes(bool $app = true): void
@@ -211,5 +218,65 @@ class PanelRoutesTest extends HttpTestCase
         })->middleware('panneau.panel:stats');
 
         $this->assertSame('stats', $this->get('/stats/failure')->getContent());
+    }
+
+    public function test_each_panel_asks_its_own_ability(): void
+    {
+        $this->statsRoutes();
+        $this->actingAs(new GenericUser(['id' => 99, 'name' => 'Stat', 'email' => 'stat@example.com']));
+
+        $this->getJson('/stats/api/definition')->assertOk();
+        $this->getJson(self::API.'/definition')->assertForbidden();
+    }
+
+    public function test_a_user_of_the_admin_only_is_refused_by_another_panel(): void
+    {
+        $this->statsRoutes();
+        $this->actingAs(new GenericUser(['id' => 2, 'name' => 'Grace', 'email' => 'grace@example.com']));
+
+        $this->getJson(self::API.'/definition')->assertOk();
+        $this->getJson('/stats/api/definition')->assertForbidden();
+    }
+
+    public function test_a_panel_whose_ability_nobody_defines_is_closed(): void
+    {
+        $this->app['config']->set('panneau.panels.stats.gate', 'viewReports');
+        $this->statsRoutes();
+
+        $this->assertSame('viewReports', $this->app->make(Panels::class)->get('stats')->gate());
+        $this->getJson('/stats/api/definition')->assertForbidden();
+        Gate::define('viewReports', fn (): bool => true);
+        $this->getJson('/stats/api/definition')->assertOk();
+    }
+
+    public function test_another_panel_can_have_its_own_guard(): void
+    {
+        $this->app['config']->set('auth.guards.stats', ['driver' => 'session', 'provider' => 'users']);
+        $this->app['config']->set('panneau.panels.stats.auth', ['guard' => 'stats']);
+        $this->statsRoutes();
+
+        // Ada is logged in on the admin's guard only
+        $this->getJson('/stats/api/definition')->assertUnauthorized();
+        $this->getJson(self::API.'/definition')->assertOk();
+
+        $this->actingAs(new GenericUser(['id' => 1, 'name' => 'Ada', 'email' => 'ada@example.com']), 'stats');
+        $this->getJson('/stats/api/definition')->assertOk();
+    }
+
+    public function test_a_password_confirmed_in_one_panel_does_not_count_in_another(): void
+    {
+        $request = Request::create('/');
+        $request->setLaravelSession($this->app['session.store']);
+        $confirmation = $this->app->make(PasswordConfirmation::class);
+        $panels = $this->app->make(Panels::class);
+
+        $confirmation->confirm($request);
+
+        $this->assertTrue($confirmation->confirmed($request));
+        $this->assertFalse($panels->using('stats', fn (): bool => $confirmation->confirmed($request)));
+        $panels->using('stats', fn () => $confirmation->confirm($request));
+        $this->assertTrue($panels->using('stats', fn (): bool => $confirmation->confirmed($request)));
+        $this->assertSame('panneau.stats.auth.password_confirmed_at', $panels->get('stats')->sessionKey('panneau.auth.password_confirmed_at'));
+        $this->assertSame('panneau.auth.password_confirmed_at', $panels->default()->sessionKey('panneau.auth.password_confirmed_at'));
     }
 }

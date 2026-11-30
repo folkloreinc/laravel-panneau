@@ -36,7 +36,7 @@ final class PasswordConfirmationController
         if ($user === null) {
             throw new AuthenticationException;
         }
-        if ($this->gate->forUser($user)->denies('viewPanneau')) {
+        if ($this->gate->forUser($user)->denies($this->panels->current()->gate())) {
             throw new AuthorizationException;
         }
         if (! $guard->validate(['email' => data_get($user, 'email'), 'password' => $password])) {
