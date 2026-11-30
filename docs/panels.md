@@ -35,6 +35,27 @@ Panneau::panel('stats')
 
 `Panneau::panel('stats')` returns a `Panneau` for that panel, with every method of the facade. The facade itself is the default panel's: `Panneau::resources()` keeps declaring the admin's resources, and `Panneau::resource('users')` always finds the admin's. In code that serves a request, `Panneau::current()` is the panel of the request.
 
+## The home of a panel
+
+The app opens a panel on its home page: `pages.home` of the panel's definition, or, without one, the cards of the panel's resources. A panel with only pages and no resources would open on an empty page, so give it a home.
+
+A dashboard, with its widgets and a period:
+
+```php
+use Panneau\Dashboard\Widget;
+use Panneau\Navigation\Page;
+
+Panneau::panel('stats')->pages([
+    Page::dashboard('home')->label('Overview')->period(['7d', '30d', '90d'], default: '30d')->widgets([
+        Widget::stat('revenue')->label('Revenue')->using(RevenueWidget::class),
+        Widget::series('visits')->label('Visits')->using(VisitsWidget::class),
+    ]),
+    Page::make('reports', 'reports')->label('Reports'),
+]);
+```
+
+`Panneau::panel('stats')->dashboard([...])` gives the home page its widgets too; declare them there or in `Page::dashboard('home')->widgets()`, not both (a `LogicException`). Or make another page the home: `Page::make('home', 'stats-home')`, a component of your plugin. A user who can't see `pages.home` (its `can()` refuses them) gets the cards of the resources instead.
+
 ## What a panel inherits
 
 A panel reads its own settings first, then those at the root of `config/panneau.php`:
