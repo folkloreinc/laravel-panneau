@@ -6,6 +6,14 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
+## [5.0.0-alpha.34] - 2026-11-30
+
+Goes with `@panneau/*` `5.0.0-alpha.54`: the protocol doesn't change, so the API and the definition stay as they were.
+
+Two fixes from trying several panels: no global search where it would find nothing, and the home of a panel in the guide.
+
+**To upgrade:** nothing. A panel, or an app, whose resources aren't in the global search, or whose user can list none of them, no longer shows the search: set nothing to keep it, there was nothing to find.
+
 - The definition announces the global search (`search.enabled`) only when a resource of the panel is in it and the user can list one of them: a panel, or an app, without one no longer shows a search that finds nothing (#319).
 - `docs/panels.md` shows how to give a panel a home: a dashboard with `Page::dashboard('home')`, the widgets of `Panneau::panel('stats')->dashboard()`, or a page of the project (#320).
 
