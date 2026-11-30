@@ -1,0 +1,157 @@
+<?php
+
+namespace Panneau\Tests\Feature\Panels;
+
+use Illuminate\Support\Facades\Route;
+use LogicException;
+use Panneau\Http\Middleware\SetCurrentPanel;
+use Panneau\Panels\Panels;
+use Panneau\Support\Facade as Panneau;
+use Panneau\Tests\Feature\Http\HttpTestCase;
+use TestApp\Panneau\Resources\RunsResource;
+
+/**
+ * The routes of another panel (decision 0033, #316, step 4): its path or domain, its names
+ * `panneau.<id>.*`, and the middleware that makes it current.
+ */
+class PanelRoutesTest extends HttpTestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->app['config']->set('panneau.name', 'Admin');
+        $this->app['config']->set('panneau.panels', ['stats' => ['name' => 'Stats']]);
+        Panneau::panel('stats')->resources([RunsResource::class])->allowWithoutPolicies();
+    }
+
+    private function statsRoutes(bool $app = true): void
+    {
+        Panneau::panel('stats')->routes($app);
+        $this->app['router']->getRoutes()->refreshNameLookups();
+    }
+
+    public function test_another_panel_has_its_routes_under_its_path_and_names(): void
+    {
+        $this->statsRoutes();
+
+        $this->assertSame(url('/stats/api/definition'), route('panneau.stats.api.definition'));
+        $this->assertSame(url('/stats/api/resources/runs/12'), route('panneau.stats.api.resources.show', ['resource' => 'runs', 'id' => '12']));
+        $this->assertSame(url('/stats/reports'), route('panneau.stats.app', ['path' => 'reports']));
+        // The default panel's are as they were
+        $this->assertSame(url('/panneau/api/definition'), route('panneau.api.definition'));
+        $this->assertSame(url('/panneau'), route('panneau.app'));
+    }
+
+    public function test_the_routes_of_another_panel_make_it_current_first(): void
+    {
+        $this->statsRoutes();
+        $routes = $this->app['router']->getRoutes();
+
+        $this->assertSame(SetCurrentPanel::class.':stats', $routes->getByName('panneau.stats.api.definition')?->middleware()[0]);
+        $this->assertSame(SetCurrentPanel::class.':stats', $routes->getByName('panneau.stats.app')?->middleware()[0]);
+        $this->assertNotContains(SetCurrentPanel::class.':stats', $routes->getByName('panneau.api.definition')?->middleware() ?? []);
+    }
+
+    public function test_each_panel_answers_with_its_own_definition(): void
+    {
+        $this->statsRoutes();
+
+        $stats = $this->getJson('/stats/api/definition')->assertOk();
+        $stats->assertJsonPath('name', 'Stats');
+        $this->assertSame(['runs'], array_column($stats->json('resources'), 'id'));
+
+        $admin = $this->getJson(self::API.'/definition')->assertOk();
+        $admin->assertJsonPath('name', 'Admin');
+        $this->assertSame(['posts', 'authors', 'tags'], array_column($admin->json('resources'), 'id'));
+        $this->assertSame('default', $this->app->make(Panels::class)->current()->id);
+    }
+
+    public function test_the_resources_of_another_panel_are_not_served_by_the_default_one(): void
+    {
+        $this->statsRoutes();
+
+        $this->getJson('/stats/api/resources/posts')->assertNotFound();
+        $this->getJson(self::API.'/resources/runs')->assertNotFound();
+    }
+
+    public function test_the_page_of_the_app_of_another_panel_boots_on_its_path(): void
+    {
+        $this->withoutVite();
+        $this->statsRoutes();
+
+        $response = $this->get('/stats/reports')->assertOk();
+
+        preg_match('#<script type="application/json" id="panneau-boot">(.*?)</script>#s', (string) $response->getContent(), $matches);
+        $boot = json_decode($matches[1] ?? '', true);
+        $this->assertIsArray($boot);
+        $this->assertSame('/stats', $boot['basePath']);
+        $this->assertSame('/stats/api', $boot['apiBaseUrl']);
+        $this->assertSame('Stats', $boot['definition']['name']);
+    }
+
+    public function test_another_panel_can_be_on_its_own_domain_at_its_root(): void
+    {
+        $this->app['config']->set('panneau.panels.stats.domain', 'stats.example.com');
+        $this->app['config']->set('panneau.panels.stats.path', '');
+        $this->statsRoutes(app: false);
+
+        $this->assertSame('http://stats.example.com/api/definition', route('panneau.stats.api.definition'));
+        $this->getJson('http://stats.example.com/api/definition')
+            ->assertOk()
+            ->assertJsonPath('name', 'Stats');
+        $this->getJson('http://stats.example.com/panneau/api/definition')->assertJsonPath('name', 'Admin');
+    }
+
+    public function test_two_panels_can_not_share_an_address(): void
+    {
+        $this->app['config']->set('panneau.panels.stats.path', 'panneau');
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('The panels "default" and "stats" both have their routes at /panneau');
+        $this->statsRoutes();
+    }
+
+    public function test_resource_routes_of_another_panel_in_the_callers_group(): void
+    {
+        Route::prefix('reports-api')->middleware(['web'])->group(function (): void {
+            Panneau::panel('stats')->resourceRoutes(['runs'], ['index']);
+        });
+        $this->app['router']->getRoutes()->refreshNameLookups();
+        $route = $this->app['router']->getRoutes()->getByName('panneau.stats.api.resources.index');
+
+        $this->assertNotNull($route);
+        $this->assertSame('reports-api/resources/{resource}', $route->uri());
+        $this->assertSame(['web', SetCurrentPanel::class.':stats'], array_slice($route->middleware(), 0, 2));
+        $this->getJson('/reports-api/resources/runs')->assertOk();
+    }
+
+    public function test_the_mcp_server_and_uploads_stay_on_the_default_panel(): void
+    {
+        $stats = Panneau::panel('stats');
+
+        foreach ([fn () => $stats->uploadRoutes(), fn () => $stats->mcpRoutes()] as $call) {
+            try {
+                $call();
+                $this->fail('Another panel registered the routes of the default one.');
+            } catch (LogicException $exception) {
+                $this->assertStringContainsString('default panel', $exception->getMessage());
+            }
+        }
+        $this->app['config']->set('panneau.uploads.enabled', true);
+        $this->statsRoutes();
+        $this->assertFalse(Route::has('panneau.stats.api.uploads.sign'));
+    }
+
+    public function test_a_route_belongs_to_one_panel(): void
+    {
+        $this->statsRoutes();
+        $routes = $this->app['router']->getRoutes();
+        $panels = $this->app->make(Panels::class);
+
+        $this->assertTrue($panels->get('stats')->owns($routes->getByName('panneau.stats.api.definition')));
+        $this->assertFalse($panels->default()->owns($routes->getByName('panneau.stats.api.definition')));
+        $this->assertTrue($panels->default()->owns($routes->getByName('panneau.api.definition')));
+        $this->assertFalse($panels->get('stats')->owns($routes->getByName('panneau.api.definition')));
+    }
+}

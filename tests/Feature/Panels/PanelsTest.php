@@ -178,25 +178,6 @@ class PanelsTest extends TestCase
         $this->panels()->has('stats');
     }
 
-    public function test_another_panel_has_no_routes_until_they_are_per_panel(): void
-    {
-        $stats = Panneau::panel('stats');
-
-        foreach ([
-            fn () => $stats->routes(),
-            fn () => $stats->resourceRoutes(),
-            fn () => $stats->uploadRoutes(),
-            fn () => $stats->mcpRoutes(),
-        ] as $call) {
-            try {
-                $call();
-                $this->fail('Another panel registered routes.');
-            } catch (LogicException $exception) {
-                $this->assertStringContainsString("Panneau::panel('stats')", $exception->getMessage());
-            }
-        }
-    }
-
     public function test_each_panel_has_its_own_resources(): void
     {
         $this->app['config']->set('panneau.panels', ['stats' => ['resources' => [ReportsResource::class]]]);

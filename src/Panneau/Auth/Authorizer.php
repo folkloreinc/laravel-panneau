@@ -13,6 +13,8 @@ use Panneau\Actions\DeleteAction;
 use Panneau\Actions\RestoreAction;
 use Panneau\Fields\Field;
 use Panneau\Http\Controllers\ResourceController;
+use Panneau\Panels\Panel;
+use Panneau\Panels\Panels;
 use Panneau\Resources\RequestCache;
 use Panneau\Resources\Resource;
 use Panneau\Resources\ResourceRegistry;
@@ -45,11 +47,20 @@ final class Authorizer
      */
     private array $duplicateRoutes = [];
 
+    /**
+     * The panel of the resources, whose routes duplicate their items.
+     */
+    private readonly ?Panel $panel;
+
     public function __construct(
         private readonly Gate $gate,
         private readonly ResourceRegistry $resources,
         private readonly ?Router $router = null,
-    ) {}
+        ?Panels $panels = null,
+    ) {
+        // Built in its panel (decision 0033)
+        $this->panel = $panels?->current();
+    }
 
     /**
      * Allows every operation of the resources without a policy. Meant for local development.
@@ -358,8 +369,8 @@ final class Authorizer
     }
 
     /**
-     * Whether a route duplicates the items of the resource, once per state of the routes. Without
-     * a router (outside HTTP), it is assumed.
+     * Whether a route of the panel duplicates the items of the resource, once per state of the
+     * routes. Without a router (outside HTTP), it is assumed.
      */
     private function duplicateRouted(Resource $resource): bool
     {
@@ -375,6 +386,7 @@ final class Authorizer
         foreach ($routes as $route) {
             $pattern = $route->wheres['resource'] ?? null;
             if ($route->getActionName() === ResourceController::class.'@duplicate'
+                && ($this->panel === null || $this->panel->owns($route))
                 && ($pattern === null || preg_match('#^(?:'.$pattern.')$#', $resource->id()) === 1)) {
                 $routed = true;
 

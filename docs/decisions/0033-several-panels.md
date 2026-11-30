@@ -76,7 +76,15 @@ A per-panel service is resolved through the container, as before: `ResourceRegis
 
 - **The default panel keeps `panneau.*`**: `panneau.app`, `panneau.api.definition`, `panneau.api.resources.index`…
 - **Another panel's are `panneau.<id>.*`**: `panneau.stats.app`, `panneau.stats.api.definition`. A project that checks `routeIs('panneau.api.*')` for the admin doesn't match the stats panel by accident.
-- **The code reads names through the panel** (`Panel::routeName('api.account.two-factor')`), not as literals, at the 15 places it does today.
+- **The code reads names through the panel** (`Panel::routeName('api.account.two-factor')`), not as literals. The names of the MCP server (`panneau.mcp`, `panneau.mcp.upload`) are the default panel's, and stay literal.
+
+### Routes
+
+- **`Panneau::panel('stats')->routes()`** registers the panel's routes at its `path` and `domain`, with its `middleware`, as `routes()` does for the default panel. A panel on its own domain can be at its root (`'path' => ''`): its API is then at `/api`.
+- **`SetCurrentPanel` is first in each group of another panel**, before `web` and `panneau.auth`, which read the panel's guard. The default panel's routes don't get it, and their middleware stay as they are.
+- **`resourceRoutes()` of another panel** registers in the caller's group, named `panneau.<id>.api.resources.*`, with the middleware that makes the panel current after the caller's. `uploadRoutes()` and `mcpRoutes()` stay the default panel's, and `routes()` of another panel registers no upload routes.
+- **Two panels can't have their routes at one address**, the same domain and path: the one registered first would catch the requests of the other. `routes()` throws.
+- **A route belongs to one panel**: the one its `SetCurrentPanel` names, or the default panel without one (`Panel::owns()`). The `Authorizer` looks for the `duplicate` route of its own panel only.
 
 ### Authentication and the gate
 
@@ -106,7 +114,7 @@ A per-panel service is resolved through the container, as before: `ResourceRegis
 1. This decision.
 2. `Panels`, `Panel`, `CurrentPanel` and the middleware; every per-panel read of `panneau.*` in `src/` through the current panel.
 3. Per-panel registries: resources, pages, menus, dashboard, context, `Authorizer`, `ItemSerializer`, `RequestCache` keyed by panel. Until step 4, another panel's `Panneau` refuses to register routes, rather than register them for the default panel.
-4. Per-panel routes: path, domain, names.
+4. Per-panel routes: path, domain, names, and the middleware that makes the panel current.
 5. Per-panel authentication: guard, session keys, the gate, the roles module's `panels`.
 6. Contract tests with two panels, documentation, an alpha.
 
@@ -119,4 +127,6 @@ A per-panel service is resolved through the container, as before: `ResourceRegis
 
 ## Open questions
 
-None left: the guard shared between panels, the name of the ability, the panel of `Panneau::resource()` and the panel of queued actions were settled in the review of this decision.
+The guard shared between panels, the name of the ability, the panel of `Panneau::resource()` and the panel of queued actions were settled in the review of this decision.
+
+- **A relation to a resource of another panel.** A resource of the stats panel with a `Relation` to `AuthorsResource`, which only the default panel registers, gets a definition with the class of that resource instead of an id, as for any resource that isn't registered. Should the definition refuse it, or should the panel register the resources its relations need, read only?

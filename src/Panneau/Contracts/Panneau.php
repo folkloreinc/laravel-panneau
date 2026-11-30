@@ -16,8 +16,8 @@ interface Panneau
     /**
      * Another panel of the app, by id, such as `stats` (decision 0033): a `Panneau` that
      * declares for that panel, configured under `panneau.panels.<id>`. This one, the facade's,
-     * is the default panel's. In this alpha, another panel has its own resources, pages, menus,
-     * dashboard and context, but no routes yet (#316).
+     * is the default panel's. Another panel has its own resources, pages, menus, dashboard,
+     * context and routes; its authentication is the default panel's until #316 is done.
      */
     public function panel(string $id): self;
 

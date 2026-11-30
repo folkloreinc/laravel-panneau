@@ -3,8 +3,10 @@
 namespace Panneau\Panels;
 
 use Illuminate\Contracts\Config\Repository as Config;
+use Illuminate\Routing\Route;
 use Illuminate\Support\Arr;
 use LogicException;
+use Panneau\Http\Middleware\SetCurrentPanel;
 
 /**
  * A panel of the app, and its configuration (decision 0033). The root of `config/panneau.php`
@@ -52,6 +54,41 @@ final class Panel
     public function isDefault(): bool
     {
         return $this->id === self::DEFAULT;
+    }
+
+    /**
+     * The name of one of the panel's routes: `panneau.{name}` for the default panel,
+     * `panneau.{id}.{name}` for another one, such as `panneau.stats.api.definition`.
+     */
+    public function routeName(string $name): string
+    {
+        return 'panneau.'.($this->isDefault() ? '' : $this->id.'.').$name;
+    }
+
+    /**
+     * The middleware that makes the panel current, first in the groups of its routes.
+     */
+    public function middleware(): string
+    {
+        return SetCurrentPanel::class.':'.$this->id;
+    }
+
+    /**
+     * Whether a route is one of the panel's: a route of another panel has the middleware that
+     * makes it current, and a route of the default panel has none.
+     */
+    public function owns(Route $route): bool
+    {
+        $owner = self::DEFAULT;
+        foreach ($route->middleware() as $middleware) {
+            foreach ([SetCurrentPanel::class.':', 'panneau.panel:'] as $prefix) {
+                if (str_starts_with($middleware, $prefix)) {
+                    $owner = substr($middleware, strlen($prefix));
+                }
+            }
+        }
+
+        return $owner === $this->id;
     }
 
     /**

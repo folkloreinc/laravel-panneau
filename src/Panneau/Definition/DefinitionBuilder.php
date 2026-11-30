@@ -511,7 +511,9 @@ final class DefinitionBuilder
     {
         $url = $this->panels->config('api.base_url');
 
-        return is_string($url) ? $url : '/'.trim((string) $this->panels->config('path', 'panneau'), '/').'/api';
+        $path = trim((string) $this->panels->config('path', 'panneau'), '/');
+
+        return is_string($url) ? $url : ($path !== '' ? '/'.$path : '').'/api';
     }
 
     /**

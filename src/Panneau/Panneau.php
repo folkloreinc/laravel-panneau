@@ -154,8 +154,18 @@ class Panneau implements PanneauContract
 
     public function routes(bool $app = true): void
     {
-        $this->declaresOnTheDefaultPanel(__FUNCTION__);
-        $panel = $this->container->make(Panels::class)->get($this->panel);
+        $this->inPanel(fn () => $this->registerRoutes($app));
+    }
+
+    /**
+     * The routes of the panel of this instance, which is current: its path and domain, its
+     * names (`panneau.*` for the default panel, `panneau.<id>.*` for another one), and, for
+     * another panel, the middleware that makes it current, first.
+     */
+    private function registerRoutes(bool $app): void
+    {
+        $panels = $this->container->make(Panels::class);
+        $panel = $panels->get($this->panel);
         $router = $this->container->make(Router::class);
         $middleware = $panel->config('middleware', ['web', 'panneau.auth']);
         $middleware = is_array($middleware) ? $middleware : [];
@@ -163,8 +173,9 @@ class Panneau implements PanneauContract
         $group = array_filter([
             'prefix' => trim((string) $panel->config('path', 'panneau'), '/'),
             'domain' => is_string($domain) ? $domain : null,
-            'as' => 'panneau.',
+            'as' => $panel->routeName(''),
         ]);
+        $panels->claimAddress($panel, $group['domain'] ?? null, trim(trim($router->getLastGroupPrefix(), '/').'/'.($group['prefix'] ?? ''), '/'));
 
         $before = $router->getRoutes()->getRoutes();
         // The prefix of the caller's group, such as `tenants/{tenant}`
@@ -177,7 +188,9 @@ class Panneau implements PanneauContract
         // The language of the interface the user chose, after the session and the authentication
         $middleware[] = ApplyInterfaceLocale::class;
 
-        $router->group([...$group, 'middleware' => [RenderProblems::class, ...$middleware]], function (Router $router) use ($search, $embeds, $auth, $locales): void {
+        // Another panel is made current before anything reads its config
+        $first = $panel->isDefault() ? [] : [$panel->middleware()];
+        $router->group([...$group, 'middleware' => [...$first, RenderProblems::class, ...$middleware]], function (Router $router) use ($search, $embeds, $auth, $locales): void {
             // The context after the authentication: values are checked for the user
             $router->prefix('api')->as('api.')->middleware(ResolveContext::class)->group(function (Router $router) use ($search, $embeds, $auth, $locales): void {
                 if ($auth['mode'] === 'panneau') {
@@ -201,7 +214,10 @@ class Panneau implements PanneauContract
                         ->name('embeds');
                 }
                 $this->registerResourceRoutes($router, null, self::RESOURCE_ROUTES);
-                $this->registerUploadRoutes($router);
+                // Direct uploads are the default panel's (decision 0033)
+                if ($this->panel === Panel::DEFAULT) {
+                    $this->registerUploadRoutes($router);
+                }
             });
         });
 
@@ -209,7 +225,7 @@ class Panneau implements PanneauContract
             // The page of the app, for every path the app routes on the client. Registered last,
             // without RenderProblems: guests are redirected (or get the login page of the app, in
             // the `panneau` auth mode) and errors are the app's error pages.
-            $router->group([...$group, 'middleware' => $middleware], function (Router $router): void {
+            $router->group([...$group, 'middleware' => [...$first, ...$middleware]], function (Router $router): void {
                 $router->get('{path?}', AppController::class)->where('path', '(?!api(?:/|$)).*')->name('app');
             });
         }
@@ -303,7 +319,7 @@ class Panneau implements PanneauContract
         $router->put('account/password', [AccountController::class, 'password'])
             ->withoutMiddleware(ResolveContext::class)->middleware($throttle)->name('account.password');
         // The connections of the account to the MCP server (decision 0029)
-        if ($this->container->make(Config::class)->get('panneau.agents.mcp.enabled') === true) {
+        if ($this->panel === Panel::DEFAULT && $this->container->make(Config::class)->get('panneau.agents.mcp.enabled') === true) {
             $router->prefix('account/connections')->as('account.connections')->withoutMiddleware(ResolveContext::class)->group(function (Router $router): void {
                 $router->get('', [ConnectionController::class, 'index']);
                 $router->post('tokens', [ConnectionController::class, 'store'])->middleware(RequirePassword::class)->name('.tokens.store');
@@ -400,7 +416,6 @@ class Panneau implements PanneauContract
 
     public function resourceRoutes(?array $resources = null, ?array $only = null): void
     {
-        $this->declaresOnTheDefaultPanel(__FUNCTION__);
         if ($resources === []) {
             throw new InvalidArgumentException('No resources to register routes for: pass null for all of them.');
         }
@@ -418,16 +433,21 @@ class Panneau implements PanneauContract
     }
 
     /**
-     * A group of API routes in the caller's group, named `panneau.api.*`, with their errors
-     * rendered as problems, and the current context, after the middleware of the caller's
-     * group (which authenticates).
+     * A group of API routes in the caller's group, named `panneau.api.*` (`panneau.<id>.api.*`
+     * for another panel), with their errors rendered as problems, and the current context, after
+     * the middleware of the caller's group (which authenticates). Another panel is made current
+     * first.
      *
      * @param  Closure(Router): void  $routes
      */
     private function apiGroup(Closure $routes): void
     {
+        $panel = $this->container->make(Panels::class)->get($this->panel);
         $this->container->make(Router::class)->group(
-            ['as' => 'panneau.api.', 'middleware' => [RenderProblems::class, ResolveContext::class]],
+            [
+                'as' => $panel->routeName('api.'),
+                'middleware' => [...($panel->isDefault() ? [] : [$panel->middleware()]), RenderProblems::class, ResolveContext::class],
+            ],
             $routes,
         );
     }
@@ -521,14 +541,13 @@ class Panneau implements PanneauContract
     }
 
     /**
-     * Until the routes are per panel (#316, step 4), another panel registers none, rather than
-     * register them for the default panel. The MCP server and the uploads stay on the default
-     * panel in the first version (decision 0033).
+     * The MCP server and the uploads stay on the default panel in the first version (decision
+     * 0033).
      */
     private function declaresOnTheDefaultPanel(string $method): void
     {
         if ($this->panel !== Panel::DEFAULT) {
-            throw new LogicException(sprintf('Panneau::panel(\'%s\')->%s() isn\'t supported yet: only the default panel has routes.', $this->panel, $method));
+            throw new LogicException(sprintf('Panneau::panel(\'%s\')->%s() isn\'t supported: the MCP server and direct uploads are the default panel\'s.', $this->panel, $method));
         }
     }
 

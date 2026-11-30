@@ -44,7 +44,7 @@ final class RedirectGuestsToLogin
         }
         $auth = $this->definition->auth();
         $login = $auth['mode'] === 'panneau'
-            ? ($this->router->has('panneau.app') ? $this->url->route('panneau.app', ['next' => $request->getRequestUri()]) : null)
+            ? ($this->router->has($app = $this->panels->default()->routeName('app')) ? $this->url->route($app, ['next' => $request->getRequestUri()]) : null)
             : $this->externalLogin($auth['loginUrl'], $request);
 
         return is_string($login) && $login !== '' ? $this->redirect->guest($login) : $next($request);

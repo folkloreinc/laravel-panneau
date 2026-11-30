@@ -126,7 +126,7 @@ final class ProviderController
         $settings = $this->settings($id);
         $driver = $this->container->make(Socialite::class)->driver(is_string($settings['driver'] ?? null) ? $settings['driver'] : $id);
         if (method_exists($driver, 'redirectUrl')) {
-            $driver->redirectUrl($this->url->route('panneau.api.auth.providers.callback', ['provider' => $id]));
+            $driver->redirectUrl($this->url->route($this->panels->current()->routeName('api.auth.providers.callback'), ['provider' => $id]));
         }
         $scopes = $settings['scopes'] ?? [];
         if (is_array($scopes) && $scopes !== [] && method_exists($driver, 'scopes')) {

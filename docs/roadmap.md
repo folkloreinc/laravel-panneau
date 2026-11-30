@@ -91,7 +91,8 @@ In the order the contests platform moves its admin ([its tranches](https://githu
 - [ ] Several panels per app: each with its domain or path, its resources, pages, menus and dashboard, and its authentication ([decisions/0033](decisions/0033-several-panels.md), [#316](https://github.com/folkloreinc/laravel-panneau/issues/316))
     - the decision, the current panel and the config of each panel — unreleased;
     - per-panel registries: resources, pages, menus, dashboard, context — unreleased;
-    - per-panel routes and authentication, and contract tests with two panels
+    - per-panel routes: path, domain, names `panneau.<id>.*` — unreleased;
+    - per-panel authentication, and contract tests with two panels
 - [ ] Preview, drafts and revisions
 - [ ] Realtime collaboration support (signed tokens for a Yjs server)
 - [ ] AI agents, with the user's abilities and the policies: the five tools of the protocol, built once, read first (panneau-js decision 0090, [decisions/0022](decisions/0022-agents-on-laravel-mcp-and-laravel-ai.md), amended by [decisions/0025](decisions/0025-five-tools-read-first.md), [decisions/0026](decisions/0026-agents-as-built.md), [decisions/0027](decisions/0027-token-lifetime-and-encrypted-confirmations.md), [decisions/0028](decisions/0028-oauth-for-the-mcp-server.md) and [decisions/0029](decisions/0029-account-connections.md); a sixth tool, `upload_file`, in [decisions/0032](decisions/0032-upload-file-tool.md))

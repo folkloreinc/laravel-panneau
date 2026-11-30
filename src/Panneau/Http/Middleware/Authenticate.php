@@ -69,7 +69,7 @@ final class Authenticate
             throw new EmailUnverifiedException;
         }
         // The routes of the account's two-factor authentication set it up
-        if ($this->twoFactor->mustSetUp($user) && ! $this->servesGuests($request) && ! $request->routeIs('panneau.api.account.two-factor*')) {
+        if ($this->twoFactor->mustSetUp($user) && ! $this->servesGuests($request) && ! $request->routeIs($this->panels->current()->routeName('api.account.two-factor').'*')) {
             throw new TwoFactorRequiredException;
         }
 

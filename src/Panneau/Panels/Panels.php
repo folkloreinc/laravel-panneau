@@ -36,6 +36,13 @@ final class Panels
     private array $panels = [];
 
     /**
+     * The panel whose routes are at each address, `{domain}|{path}`.
+     *
+     * @var array<string, string>
+     */
+    private array $addresses = [];
+
+    /**
      * The services of each panel, by panel and by class.
      *
      * @var array<string, array<class-string, object>>
@@ -165,6 +172,28 @@ final class Panels
         $factory = $this->perPanel[$class] ?? null;
 
         return $factory !== null ? $factory($this->container, $panel) : $this->container->build($class);
+    }
+
+    /**
+     * Records the address of a panel's routes: two panels can't have their routes at the same
+     * domain and path, where the first one would catch the requests of the other.
+     *
+     * @internal
+     */
+    public function claimAddress(Panel $panel, ?string $domain, string $path): void
+    {
+        $address = ($domain ?? '').'|'.trim($path, '/');
+        $owner = $this->addresses[$address] ?? null;
+        if ($owner !== null && $owner !== $panel->id) {
+            throw new LogicException(sprintf(
+                'The panels "%s" and "%s" both have their routes at %s/%s: give one of them its own path or domain.',
+                $owner,
+                $panel->id,
+                $domain ?? '',
+                trim($path, '/'),
+            ));
+        }
+        $this->addresses[$address] = $panel->id;
     }
 
     /**
