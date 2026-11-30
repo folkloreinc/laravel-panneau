@@ -42,7 +42,7 @@ final class AppController
     {
         $user = $request->user();
         // With a context, the definition is built for the values in the prefix of the path
-        $boot = $this->panneau->bootConfig(
+        $boot = $this->panneau->current()->bootConfig(
             $user,
             $user !== null && ! $this->verification->mustVerify($user) && ! $this->twoFactor->mustSetUp($user) && (bool) $this->panels->config('app.inline_definition', true),
             $this->appPath($request),

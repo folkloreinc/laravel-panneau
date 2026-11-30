@@ -237,13 +237,34 @@ class PanelsTest extends TestCase
         $user = new GenericUser(['id' => 1]);
 
         $admin = Panneau::definition($user);
-        $stats = $this->panels()->using('stats', fn (): array => Panneau::definition($user));
+        $stats = Panneau::panel('stats')->definition($user);
 
         $this->assertArrayHasKey('uploads', $admin);
         $this->assertArrayNotHasKey('uploads', $stats);
         // Nor does it get the pages of the root's config
         $this->assertArrayHasKey('reports', $admin['pages'] ?? []);
         $this->assertArrayNotHasKey('reports', $stats['pages'] ?? []);
+    }
+
+    public function test_an_instance_answers_for_its_own_panel_whichever_panel_is_current(): void
+    {
+        $this->configureStats();
+        $user = new GenericUser(['id' => 1]);
+
+        [$facade, $stats, $current] = $this->panels()->using('stats', fn (): array => [
+            Panneau::bootConfig($user, false),
+            Panneau::panel('stats')->bootConfig($user, false),
+            Panneau::current()->bootConfig($user, false),
+        ]);
+
+        $this->assertSame('/panneau', $facade['basePath']);
+        $this->assertSame('/panneau/api', $facade['apiBaseUrl']);
+        $this->assertSame('/stats', $stats['basePath']);
+        $this->assertSame('/stats/api', $stats['apiBaseUrl']);
+        $this->assertSame($stats, $current);
+        // Outside a request of a panel, the current one is the default panel
+        $this->assertSame($facade, Panneau::current()->bootConfig($user, false));
+        $this->assertSame(Panneau::getFacadeRoot(), Panneau::current());
     }
 
     public function test_the_middleware_sets_the_panel_of_the_request_and_restores_it(): void

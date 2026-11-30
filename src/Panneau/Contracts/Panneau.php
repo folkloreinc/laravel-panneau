@@ -22,6 +22,13 @@ interface Panneau
     public function panel(string $id): self;
 
     /**
+     * The `Panneau` of the panel of the current request, or of the default panel outside one.
+     * An instance answers for its own panel: `resource()`, `definition()` and `bootConfig()`
+     * of the facade are the default panel's, whichever panel the request is in.
+     */
+    public function current(): self;
+
+    /**
      * Registers resources: classes resolved from the container, or instances.
      *
      * @param  list<class-string<\Panneau\Resources\Resource>|\Panneau\Resources\Resource>  $resources

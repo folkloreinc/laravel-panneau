@@ -7,6 +7,7 @@ use Panneau\Panneau;
 
 /**
  * @method static \Panneau\Contracts\Panneau panel(string $id)
+ * @method static \Panneau\Contracts\Panneau current()
  * @method static \Panneau\Contracts\Panneau resources(array $resources)
  * @method static \Panneau\Resources\Resource|null resource(string $id)
  * @method static \Panneau\Contracts\Panneau pages(array|\Closure $pages)

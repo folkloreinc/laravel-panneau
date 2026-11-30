@@ -90,6 +90,11 @@ class Panneau implements PanneauContract
         return $id === $this->panel ? $this : new self($this->container, $id);
     }
 
+    public function current(): PanneauContract
+    {
+        return $this->panel($this->container->make(Panels::class)->current()->id);
+    }
+
     public function resources(array $resources): static
     {
         $this->declaresOnTheDefaultPanel(__FUNCTION__);
@@ -100,7 +105,7 @@ class Panneau implements PanneauContract
 
     public function resource(string $id): ?Resource
     {
-        return $this->container->make(ResourceRegistry::class)->find($id);
+        return $this->inPanel(fn (): ?Resource => $this->container->make(ResourceRegistry::class)->find($id));
     }
 
     public function pages(array|Closure $pages): static
@@ -475,6 +480,14 @@ class Panneau implements PanneauContract
 
     public function bootConfig(?Authenticatable $user = null, bool $withDefinition = true, ?string $path = null): array
     {
+        return $this->inPanel(fn (): array => $this->buildBootConfig($user, $withDefinition, $path));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildBootConfig(?Authenticatable $user, bool $withDefinition, ?string $path): array
+    {
         $definition = $this->container->make(DefinitionBuilder::class);
         $basePath = trim((string) $this->container->make(Panels::class)->config('path', 'panneau'), '/');
         // Before the definition, for the login page of the app
@@ -496,7 +509,21 @@ class Panneau implements PanneauContract
 
     public function definition(?Authenticatable $user = null): array
     {
-        return $this->container->make(DefinitionBuilder::class)->build($user);
+        return $this->inPanel(fn (): array => $this->container->make(DefinitionBuilder::class)->build($user));
+    }
+
+    /**
+     * Runs a closure in the panel of this instance: an instance answers for its own panel,
+     * whichever panel is current (decision 0033).
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $callback
+     * @return T
+     */
+    private function inPanel(Closure $callback): mixed
+    {
+        return $this->container->make(Panels::class)->using($this->panel, fn () => $callback());
     }
 
     /**

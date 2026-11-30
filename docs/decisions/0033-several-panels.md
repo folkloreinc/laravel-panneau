@@ -23,7 +23,9 @@ Projects use this package in production with one panel. They must see no change:
 
 - **A panel is named by an id**, such as `stats`: lowercase letters, digits and dashes, starting with a letter. The panel of today is the **default panel**, whose id is `default`. `default`, `api`, `app` and `mcp` can't name another panel: the first is taken, the others are segments of the route names of the default panel (`panneau.api.*`, `panneau.app`, `panneau.mcp`).
 - **`Panneau::panel('stats')` returns a `Panneau` for that panel**, with the same contract: `Panneau::panel('stats')->resources([...])->pages([...])->dashboard([...])`, then `->routes()`. The facade, and every `Panneau` the container gives, is the default panel. So every call that exists today, `Panneau::resources()`, `pages()`, `menu()`, `dashboard()`, `context()`, `routes()`, `resourceRoutes()`, keeps declaring the default panel, and an app with one panel doesn't name it.
-- **What declares targets the panel of the instance; what answers a request reads the current panel.** `resources()`, `pages()`, `routes()` and the like declare for their instance's panel, wherever they are called. `resource()`, `definition()` and `bootConfig()` are called while a request is served, and read the panel of that request (below).
+- **An instance answers for its own panel, for everything.** `resources()`, `pages()` and `routes()` declare for it, and `resource()`, `definition()` and `bootConfig()` answer for it, whichever panel the request is in: `Panneau::resource('users')` is always the default panel's, and `Panneau::panel('stats')->definition($user)` builds the stats panel's definition, in a request of the admin or in a job.
+- **`Panneau::current()`** is the `Panneau` of the panel of the request (the default panel outside one). Code that serves a request and wants its panel says so: the page of the app calls `Panneau::current()->bootConfig()`.
+  - Rejected: `resource()`, `definition()` and `bootConfig()` reading the current panel. The same call on the facade would answer for the admin or for the stats panel depending on the request, which is hard to see in a review and wrong in a job or a command. What would change our mind: nothing, as long as `current()` makes the request's panel one call away.
 - **A panel exists when it is declared**, by `Panneau::panel()` or by a key of `panneau.panels`. Reading a panel that isn't is a `LogicException`, not the default panel.
 - `repositoryAdapter()` is app-wide on any instance: adapters are about repositories, not panels.
 
@@ -72,9 +74,10 @@ A per-panel binding is resolved through `Panels`: `ResourceRegistry::class` from
 
 ### Authentication and the gate
 
-- **`auth.*` is per panel**: mode, guard, login and logout URLs, password reset, email verification, two-factor, passkeys, providers, actions. A panel open to other people sets its own guard, so that being logged in to one panel never logs someone in to the other.
+- **`auth.*` is per panel**: mode, guard, login and logout URLs, password reset, email verification, two-factor, passkeys, providers, actions. Panels may share a guard, and then share the login: on one domain, someone logged in to the admin is logged in to the stats panel too. That is accepted. The gate of each panel decides who gets in, so a shared login gives no access by itself. A panel that wants its own login sets its own guard.
 - **Session keys of the auth are named by panel** for another panel (`panneau.stats.auth.password_confirmed_at`…), so that a password confirmed, a pending two-factor login or the `next` of a provider in one panel doesn't count in the other when they share a session.
 - **Each panel asks its own ability.** The default panel asks `viewPanneau`, as today. Another panel asks `viewPanneau:<id>` (`viewPanneau:stats`), or the ability of its `gate` key. An ability nobody defines is refused: a new panel is closed until the project opens it.
+  - Rejected: `viewPanneauStats`, closer to Laravel's own names. `viewPanneau:stats` reads as `viewPanneau` for one panel, and can't clash with a permission such as `stats.view`.
   - Rejected: `viewPanneau` with the panel as an argument. Gates of today take only the user, and PHP lets them ignore the argument: the admin's rule would then open the stats panel. Worse, the roles module defines `viewPanneau` as "has a role": a role made for the stats portal would open the admin. What would change our mind: nothing that keeps existing gates safe.
 - **The roles module** lets a user into another panel when one of their roles lists it (`'panels' => ['stats']` on the role, in config). A role without `panels` opens the default panel only, as today. Permissions are named per panel by the project (`stats.view`); the role tables don't change.
 - **The MCP server, its OAuth and its tokens** stay on the default panel's guard and gate.
@@ -89,7 +92,7 @@ A per-panel binding is resolved through `Panels`: `ResourceRegistry::class` from
 
 - **The current panel is scoped**: Octane flushes scoped instances between requests, and the queue worker calls `forgetScopedInstances()` before each job. A job starts in the default panel.
 - **The middleware restores the panel it found**, in a `finally`, so that a process that serves several requests without flushing (tests, a worker that handles a request by hand) doesn't keep it either.
-- **A queued job doesn't inherit the panel of the request that dispatched it.** A job that needs its panel carries the id and calls `Panels::using()`. Queued actions, which aren't built yet, will be the first case.
+- **A queued job doesn't inherit the panel of the request that dispatched it.** A job that needs its panel carries the id and calls `Panels::using()`. Queued actions, which aren't built yet, will carry the id of their panel and run in it.
   - Rejected for now: carrying the panel in Laravel's `Context` facade, which travels with jobs. It would make every job run in a panel without saying so, and Panneau doesn't otherwise use that facade. What would change our mind: more than one kind of queued work that needs the panel.
 
 ## Steps
@@ -110,7 +113,4 @@ A per-panel binding is resolved through `Panels`: `ResourceRegistry::class` from
 
 ## Open questions
 
-- **One session, two panels.** On one domain with two paths, panels that share a guard share the login. Should Panneau warn, or refuse, when a panel open to others shares the guard of the default panel?
-- **The ability's name.** `viewPanneau:stats` reads as one ability and can't clash with a permission like `stats.view`. `viewPanneauStats` is the other option, closer to Laravel's own names.
-- **`Panneau::resource()` on the facade.** It reads the current panel, so `Panneau::resource('users')` in a stats request finds the stats panel's. The other choice, the default panel always, is more predictable outside a request and less useful in one.
-- **Queued actions**, when they are built: does the job carry the panel id, or is a queued action always run in the panel that declares its resource?
+None left: the guard shared between panels, the name of the ability, the panel of `Panneau::resource()` and the panel of queued actions were settled in the review of this decision.
