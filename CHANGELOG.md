@@ -6,6 +6,8 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
+- The groundwork of several panels per app ([decision 0033](docs/decisions/0033-several-panels.md)): `Panneau::panel('stats')` and `panneau.panels.<id>` declare and configure another panel, which inherits the root of `config/panneau.php` section by section, but not its path, domain, resources, pages or menus. The `panneau.panel:<id>` middleware makes a panel current for a request, and `Panneau\Panels\Panels::using()` for a closure; Panneau reads its per-panel config through the current panel. Another panel can't declare resources, pages, menus, a dashboard, a context or routes yet. An app with one panel sees no change (#316).
+
 ## [5.0.0-alpha.32] - 2026-11-26
 
 Goes with `@panneau/*` `5.0.0-alpha.54`, whose protocol adds the definition's optional `logo`, and whose media picker offers the date added both ways. Earlier versions ignore the logo: upgrade both together.

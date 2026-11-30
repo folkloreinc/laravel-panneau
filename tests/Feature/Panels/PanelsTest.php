@@ -1,0 +1,290 @@
+<?php
+
+namespace Panneau\Tests\Feature\Panels;
+
+use Illuminate\Auth\GenericUser;
+use Illuminate\Support\Facades\Route;
+use LogicException;
+use Panneau\Definition\DefinitionBuilder;
+use Panneau\Panels\CurrentPanel;
+use Panneau\Panels\Panel;
+use Panneau\Panels\Panels;
+use Panneau\Support\Facade as Panneau;
+use Panneau\Tests\TestCase;
+use RuntimeException;
+
+/**
+ * Several panels per app (decision 0033, #316): the config of another panel, and the current
+ * panel.
+ */
+class PanelsTest extends TestCase
+{
+    private function panels(): Panels
+    {
+        return $this->app->make(Panels::class);
+    }
+
+    private function configureStats(): void
+    {
+        $this->app['config']->set('panneau.name', 'Admin');
+        $this->app['config']->set('panneau.domain', 'admin.example.com');
+        $this->app['config']->set('panneau.pages', ['reports' => ['title' => 'Reports', 'component' => 'reports']]);
+        $this->app['config']->set('panneau.auth.mode', 'external');
+        $this->app['config']->set('panneau.auth.guard', 'web');
+        $this->app['config']->set('panneau.auth.login_url', '/login');
+        $this->app['config']->set('panneau.auth.providers', ['google' => [], 'github' => []]);
+        $this->app['config']->set('panneau.list.per_page', 20);
+        $this->app['config']->set('panneau.panels', [
+            'stats' => [
+                'name' => 'Stats',
+                'auth' => ['guard' => 'stats', 'providers' => ['google' => []]],
+            ],
+        ]);
+    }
+
+    public function test_the_default_panel_reads_the_root_of_the_config(): void
+    {
+        $this->configureStats();
+        $panel = $this->panels()->current();
+
+        $this->assertSame(Panel::DEFAULT, $panel->id);
+        $this->assertTrue($panel->isDefault());
+        $this->assertSame('Admin', $this->panels()->config('name'));
+        $this->assertSame('web', $this->panels()->config('auth.guard'));
+        $this->assertSame('panneau', $this->panels()->config('path'));
+        $this->assertSame(config('panneau.auth'), $this->panels()->config('auth'));
+        $this->assertSame('fallback', $this->panels()->config('nothing.here', 'fallback'));
+    }
+
+    public function test_another_panel_reads_what_it_sets(): void
+    {
+        $this->configureStats();
+        $stats = $this->panels()->get('stats');
+
+        $this->assertSame('Stats', $stats->config('name'));
+        $this->assertSame('stats', $stats->config('auth.guard'));
+    }
+
+    public function test_another_panel_inherits_what_it_does_not_set(): void
+    {
+        $this->configureStats();
+        $stats = $this->panels()->get('stats');
+
+        // A section is merged key by key with the root's
+        $this->assertSame('external', $stats->config('auth.mode'));
+        $this->assertSame('/login', $stats->config('auth.login_url'));
+        $this->assertSame(20, $stats->config('list.per_page'));
+        $auth = $stats->config('auth');
+        $this->assertIsArray($auth);
+        $this->assertSame('stats', $auth['guard']);
+        $this->assertSame('external', $auth['mode']);
+        // A runtime change of the root is seen
+        $this->app['config']->set('panneau.list.per_page', 50);
+        $this->assertSame(50, $stats->config('list.per_page'));
+    }
+
+    public function test_a_value_inside_a_section_replaces_the_roots_whole(): void
+    {
+        $this->configureStats();
+        $stats = $this->panels()->get('stats');
+
+        $this->assertSame(['google' => []], $stats->config('auth.providers'));
+        $this->assertNull($stats->config('auth.providers.github'));
+    }
+
+    public function test_another_panel_does_not_inherit_its_path_domain_or_content(): void
+    {
+        $this->configureStats();
+        $stats = $this->panels()->get('stats');
+
+        $this->assertSame('stats', $stats->config('path'));
+        $this->assertNull($stats->config('domain'));
+        $this->assertSame([], $stats->config('pages'));
+        $this->assertSame([], $stats->config('menus'));
+        $this->assertSame([], $stats->config('resources'));
+        $this->assertNull($stats->config('gate'));
+
+        $this->app['config']->set('panneau.panels.stats.path', '');
+        $this->app['config']->set('panneau.panels.stats.domain', 'stats.example.com');
+        $this->assertSame('', $stats->config('path'));
+        $this->assertSame('stats.example.com', $stats->config('domain'));
+    }
+
+    public function test_app_wide_keys_are_read_from_the_root(): void
+    {
+        $this->configureStats();
+        $this->app['config']->set('panneau.roles.enabled', true);
+
+        $this->assertTrue($this->panels()->get('stats')->config('roles.enabled'));
+    }
+
+    public function test_an_app_wide_key_under_a_panel_is_an_error(): void
+    {
+        $this->app['config']->set('panneau.panels', ['stats' => ['roles' => ['enabled' => true]]]);
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('panneau.panels.stats sets "roles"');
+        $this->panels()->get('stats')->config('name');
+    }
+
+    public function test_panels_are_declared_by_the_config_or_by_panneau_panel(): void
+    {
+        $this->app['config']->set('panneau.panels', ['stats' => []]);
+        $this->assertFalse($this->panels()->has('reports'));
+
+        $reports = Panneau::panel('reports');
+
+        $this->assertNotSame(Panneau::getFacadeRoot(), $reports);
+        $this->assertSame(['default', 'reports', 'stats'], array_keys($this->panels()->all()));
+        $this->assertSame('reports', $this->panels()->get('reports')->config('path'));
+    }
+
+    public function test_an_undeclared_panel_is_an_error_not_the_default_panel(): void
+    {
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('No panel "stats"');
+        $this->panels()->get('stats');
+    }
+
+    public function test_reserved_and_malformed_ids_are_refused(): void
+    {
+        foreach (['api', 'app', 'mcp', 'Stats', '1stats', 'stats.portal', ''] as $id) {
+            try {
+                Panneau::panel($id);
+                $this->fail(sprintf('"%s" names a panel.', $id));
+            } catch (LogicException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
+    public function test_the_default_panel_can_not_be_configured_under_panels(): void
+    {
+        $this->app['config']->set('panneau.panels', ['default' => ['name' => 'Other']]);
+
+        $this->expectException(LogicException::class);
+        $this->panels()->has('stats');
+    }
+
+    public function test_another_panel_declares_nothing_until_its_registries_exist(): void
+    {
+        $stats = Panneau::panel('stats');
+
+        foreach ([
+            fn () => $stats->resources([]),
+            fn () => $stats->pages([]),
+            fn () => $stats->menu('main', []),
+            fn () => $stats->dashboard([]),
+            fn () => $stats->context([]),
+            fn () => $stats->allowWithoutPolicies(),
+            fn () => $stats->routes(),
+            fn () => $stats->resourceRoutes(),
+            fn () => $stats->uploadRoutes(),
+            fn () => $stats->mcpRoutes(),
+        ] as $call) {
+            try {
+                $call();
+                $this->fail('Another panel declared something.');
+            } catch (LogicException $exception) {
+                $this->assertStringContainsString("Panneau::panel('stats')", $exception->getMessage());
+            }
+        }
+    }
+
+    public function test_using_runs_in_a_panel_and_restores_the_previous_one(): void
+    {
+        $this->configureStats();
+        $definition = $this->app->make(DefinitionBuilder::class);
+
+        $read = $this->panels()->using('stats', fn (): array => [
+            $definition->name(),
+            $definition->apiBaseUrl(),
+            $this->panels()->current()->id,
+        ]);
+
+        $this->assertSame(['Stats', '/stats/api', 'stats'], $read);
+        $this->assertSame('default', $this->panels()->current()->id);
+        $this->assertSame('Admin', $definition->name());
+        $this->assertSame('/panneau/api', $definition->apiBaseUrl());
+    }
+
+    public function test_using_restores_the_previous_panel_when_the_closure_throws(): void
+    {
+        $this->configureStats();
+
+        try {
+            $this->panels()->using('stats', fn () => throw new RuntimeException('Failed'));
+        } catch (RuntimeException) {
+        }
+
+        $this->assertSame('default', $this->panels()->current()->id);
+    }
+
+    public function test_the_code_reads_the_config_of_the_current_panel(): void
+    {
+        $this->configureStats();
+        $this->app['config']->set('panneau.panels.stats.auth.mode', 'panneau');
+        $definition = $this->app->make(DefinitionBuilder::class);
+
+        $this->assertSame('external', $definition->auth()['mode']);
+        $this->assertSame('panneau', $this->panels()->using('stats', fn (): string => $definition->auth()['mode']));
+    }
+
+    public function test_uploads_and_agents_are_the_default_panels(): void
+    {
+        $this->configureStats();
+        $this->app['config']->set('panneau.uploads.enabled', true);
+        $user = new GenericUser(['id' => 1]);
+
+        $admin = Panneau::definition($user);
+        $stats = $this->panels()->using('stats', fn (): array => Panneau::definition($user));
+
+        $this->assertArrayHasKey('uploads', $admin);
+        $this->assertArrayNotHasKey('uploads', $stats);
+        // Nor does it get the pages of the root's config
+        $this->assertArrayHasKey('reports', $admin['pages'] ?? []);
+        $this->assertArrayNotHasKey('reports', $stats['pages'] ?? []);
+    }
+
+    public function test_the_middleware_sets_the_panel_of_the_request_and_restores_it(): void
+    {
+        $this->configureStats();
+        Route::get('stats-probe', fn (Panels $panels, DefinitionBuilder $definition): array => [
+            'panel' => $panels->current()->id,
+            'name' => $definition->name(),
+            'guard' => $panels->config('auth.guard'),
+        ])->middleware('panneau.panel:stats');
+        Route::get('admin-probe', fn (Panels $panels, DefinitionBuilder $definition): array => [
+            'panel' => $panels->current()->id,
+            'name' => $definition->name(),
+            'guard' => $panels->config('auth.guard'),
+        ]);
+
+        $this->getJson('/stats-probe')->assertExactJson(['panel' => 'stats', 'name' => 'Stats', 'guard' => 'stats']);
+        // The current panel doesn't survive the request
+        $this->assertSame('default', $this->panels()->current()->id);
+        $this->getJson('/admin-probe')->assertExactJson(['panel' => 'default', 'name' => 'Admin', 'guard' => 'web']);
+    }
+
+    public function test_the_middleware_restores_the_panel_when_the_request_fails(): void
+    {
+        $this->configureStats();
+        Route::get('stats-failure', fn () => throw new RuntimeException('Failed'))->middleware('panneau.panel:stats');
+
+        $this->getJson('/stats-failure')->assertServerError();
+
+        $this->assertSame('default', $this->panels()->current()->id);
+    }
+
+    public function test_the_current_panel_is_forgotten_with_the_scoped_instances(): void
+    {
+        $this->configureStats();
+        // What Octane does between requests, and the queue worker before each job
+        $this->app->make(CurrentPanel::class)->set($this->panels()->get('stats'));
+        $this->assertSame('stats', $this->panels()->current()->id);
+
+        $this->app->forgetScopedInstances();
+
+        $this->assertSame('default', $this->panels()->current()->id);
+    }
+}

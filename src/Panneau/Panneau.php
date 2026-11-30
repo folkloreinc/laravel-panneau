@@ -60,6 +60,8 @@ use Panneau\Http\Middleware\RenderProblems;
 use Panneau\Http\Middleware\RequirePassword;
 use Panneau\Http\Middleware\ResolveContext;
 use Panneau\Navigation\Navigation;
+use Panneau\Panels\Panel;
+use Panneau\Panels\Panels;
 use Panneau\Repositories\RepositoryAdapters;
 use Panneau\Resources\Resource;
 use Panneau\Resources\ResourceRegistry;
@@ -72,10 +74,25 @@ class Panneau implements PanneauContract
      */
     private const RESOURCE_ROUTES = ['index', 'store', 'show', 'update', 'destroy', 'duplicate', 'actions', 'check', 'aggregate'];
 
-    public function __construct(private readonly Container $container) {}
+    /**
+     * @param  string  $panel  The panel this instance declares (decision 0033). The facade,
+     *                         and every instance the container gives, is the default panel's.
+     */
+    public function __construct(
+        private readonly Container $container,
+        private readonly string $panel = Panel::DEFAULT,
+    ) {}
+
+    public function panel(string $id): PanneauContract
+    {
+        $this->container->make(Panels::class)->declare($id);
+
+        return $id === $this->panel ? $this : new self($this->container, $id);
+    }
 
     public function resources(array $resources): static
     {
+        $this->declaresOnTheDefaultPanel(__FUNCTION__);
         $this->container->make(ResourceRegistry::class)->register($resources);
 
         return $this;
@@ -88,6 +105,7 @@ class Panneau implements PanneauContract
 
     public function pages(array|Closure $pages): static
     {
+        $this->declaresOnTheDefaultPanel(__FUNCTION__);
         $this->container->make(Navigation::class)->addPages($pages);
 
         return $this;
@@ -95,6 +113,7 @@ class Panneau implements PanneauContract
 
     public function menu(string $name, array|Closure $items): static
     {
+        $this->declaresOnTheDefaultPanel(__FUNCTION__);
         $this->container->make(Navigation::class)->setMenu($name, $items);
 
         return $this;
@@ -102,6 +121,7 @@ class Panneau implements PanneauContract
 
     public function dashboard(array|Closure $widgets): static
     {
+        $this->declaresOnTheDefaultPanel(__FUNCTION__);
         $this->container->make(Dashboard::class)->setWidgets($widgets);
 
         return $this;
@@ -112,6 +132,7 @@ class Panneau implements PanneauContract
      */
     public function context(array|Closure $params): static
     {
+        $this->declaresOnTheDefaultPanel(__FUNCTION__);
         $this->container->make(ContextRegistry::class)->declare($params);
 
         return $this;
@@ -126,6 +147,7 @@ class Panneau implements PanneauContract
 
     public function allowWithoutPolicies(bool $allow = true): static
     {
+        $this->declaresOnTheDefaultPanel(__FUNCTION__);
         $this->container->make(Authorizer::class)->allowWithoutPolicies($allow);
 
         return $this;
@@ -133,13 +155,14 @@ class Panneau implements PanneauContract
 
     public function routes(bool $app = true): void
     {
-        $config = $this->container->make(Config::class);
+        $this->declaresOnTheDefaultPanel(__FUNCTION__);
+        $panel = $this->container->make(Panels::class)->get($this->panel);
         $router = $this->container->make(Router::class);
-        $middleware = $config->get('panneau.middleware', ['web', 'panneau.auth']);
+        $middleware = $panel->config('middleware', ['web', 'panneau.auth']);
         $middleware = is_array($middleware) ? $middleware : [];
-        $domain = $config->get('panneau.domain');
+        $domain = $panel->config('domain');
         $group = array_filter([
-            'prefix' => trim((string) $config->get('panneau.path', 'panneau'), '/'),
+            'prefix' => trim((string) $panel->config('path', 'panneau'), '/'),
             'domain' => is_string($domain) ? $domain : null,
             'as' => 'panneau.',
         ]);
@@ -148,8 +171,8 @@ class Panneau implements PanneauContract
         // The prefix of the caller's group, such as `tenants/{tenant}`
         $outerPrefix = trim($router->getLastGroupPrefix(), '/');
 
-        $search = (bool) $config->get('panneau.search.enabled', true);
-        $embeds = (bool) $config->get('panneau.embeds.enabled', true);
+        $search = (bool) $panel->config('search.enabled', true);
+        $embeds = (bool) $panel->config('embeds.enabled', true);
         $auth = $this->container->make(DefinitionBuilder::class)->auth();
         $locales = $this->container->make(InterfaceLocales::class)->all() !== [];
         // The language of the interface the user chose, after the session and the authentication
@@ -197,7 +220,10 @@ class Panneau implements PanneauContract
 
     public function mcpRoutes(): void
     {
+        $this->declaresOnTheDefaultPanel(__FUNCTION__);
         $config = $this->container->make(Config::class);
+        // The MCP server is the default panel's (decision 0033)
+        $panel = $this->container->make(Panels::class)->default();
         if ($config->get('panneau.agents.mcp.enabled') !== true) {
             return;
         }
@@ -209,8 +235,8 @@ class Panneau implements PanneauContract
             throw new LogicException('panneau.agents.tools is empty: the MCP server would serve no tools. Remove the key from config/panneau.php to get the tools of Panneau, or list the tools.');
         }
         $guard = $config->get('panneau.agents.mcp.guard');
-        $domain = $config->get('panneau.domain');
-        $prefix = trim((string) $config->get('panneau.path', 'panneau'), '/').'/'.trim((string) $config->get('panneau.agents.mcp.path', 'mcp'), '/');
+        $domain = $panel->config('domain');
+        $prefix = trim((string) $panel->config('path', 'panneau'), '/').'/'.trim((string) $config->get('panneau.agents.mcp.path', 'mcp'), '/');
 
         $this->container->make(Router::class)->group(array_filter([
             'prefix' => trim($prefix, '/'),
@@ -369,11 +395,13 @@ class Panneau implements PanneauContract
 
     public function uploadRoutes(): void
     {
+        $this->declaresOnTheDefaultPanel(__FUNCTION__);
         $this->apiGroup(fn (Router $router) => $this->registerUploadRoutes($router));
     }
 
     public function resourceRoutes(?array $resources = null, ?array $only = null): void
     {
+        $this->declaresOnTheDefaultPanel(__FUNCTION__);
         if ($resources === []) {
             throw new InvalidArgumentException('No resources to register routes for: pass null for all of them.');
         }
@@ -447,9 +475,8 @@ class Panneau implements PanneauContract
 
     public function bootConfig(?Authenticatable $user = null, bool $withDefinition = true, ?string $path = null): array
     {
-        $config = $this->container->make(Config::class);
         $definition = $this->container->make(DefinitionBuilder::class);
-        $basePath = trim((string) $config->get('panneau.path', 'panneau'), '/');
+        $basePath = trim((string) $this->container->make(Panels::class)->config('path', 'panneau'), '/');
         // Before the definition, for the login page of the app
         $auth = $definition->auth();
         if ($withDefinition) {
@@ -470,6 +497,18 @@ class Panneau implements PanneauContract
     public function definition(?Authenticatable $user = null): array
     {
         return $this->container->make(DefinitionBuilder::class)->build($user);
+    }
+
+    /**
+     * Until the registries and the routes are per panel (#316, steps 3 and 4), another panel
+     * declares nothing, rather than declare it on the default panel. The MCP server and the
+     * uploads stay on the default panel in the first version (decision 0033).
+     */
+    private function declaresOnTheDefaultPanel(string $method): void
+    {
+        if ($this->panel !== Panel::DEFAULT) {
+            throw new LogicException(sprintf('Panneau::panel(\'%s\')->%s() isn\'t supported yet: only the default panel declares resources, pages, menus, a dashboard, a context and routes.', $this->panel, $method));
+        }
     }
 
     /**

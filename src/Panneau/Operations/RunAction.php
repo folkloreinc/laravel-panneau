@@ -4,7 +4,6 @@ namespace Panneau\Operations;
 
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Auth\Authenticatable;
-use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Contracts\Validation\Factory as ValidationFactory;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -21,6 +20,7 @@ use Panneau\Forms\Form;
 use Panneau\Forms\FormMode;
 use Panneau\Operations\Concerns\ResolvesItems;
 use Panneau\Operations\Concerns\ValidatesValues;
+use Panneau\Panels\Panels;
 use Panneau\Query\ResourceQuery;
 use Panneau\Resources\Resource;
 use Panneau\Resources\ResourceRegistry;
@@ -47,7 +47,7 @@ final class RunAction
         private readonly Authorizer $authorizer,
         private readonly DefinitionBuilder $definition,
         private readonly ValidationFactory $validator,
-        private readonly Config $config,
+        private readonly Panels $panels,
         private readonly Uploads $uploads,
     ) {}
 
@@ -157,7 +157,7 @@ final class RunAction
         if (! is_array($selection)) {
             return null;
         }
-        $limit = max(1, (int) $this->config->get('panneau.actions.sync_limit', 500));
+        $limit = max(1, (int) $this->panels->config('actions.sync_limit', 500));
         if (isset($selection['ids']) && is_array($selection['ids'])) {
             $count = count(array_unique(array_map(strval(...), $selection['ids'])));
         } elseif ($action->findsDeletedItems()) {
@@ -270,7 +270,7 @@ final class RunAction
         array $selection,
         ActionResult $result,
     ): array {
-        $limit = max(1, (int) $this->config->get('panneau.actions.sync_limit', 500));
+        $limit = max(1, (int) $this->panels->config('actions.sync_limit', 500));
         $items = [];
 
         if (isset($selection['ids']) && is_array($selection['ids'])) {

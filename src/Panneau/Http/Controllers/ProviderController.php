@@ -6,7 +6,6 @@ use Illuminate\Auth\SessionGuard;
 use Illuminate\Contracts\Auth\Access\Gate;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\Factory as Auth;
-use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Routing\UrlGenerator;
 use Illuminate\Http\RedirectResponse;
@@ -18,6 +17,7 @@ use LogicException;
 use Panneau\Auth\PasswordConfirmation;
 use Panneau\Contracts\Auth\ResolvesProviderUsers;
 use Panneau\Http\Controllers\Concerns\RedirectsToTheApp;
+use Panneau\Panels\Panels;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Throwable;
@@ -43,7 +43,7 @@ final class ProviderController
     public function __construct(
         private readonly Auth $auth,
         private readonly Gate $gate,
-        private readonly Config $config,
+        private readonly Panels $panels,
         private readonly Container $container,
         private readonly UrlGenerator $url,
         private readonly PasswordConfirmation $confirmation,
@@ -86,7 +86,7 @@ final class ProviderController
 
         $guard = $this->guard();
         $found = $guard->getProvider()->retrieveByCredentials(['email' => $email]);
-        $resolver = $this->config->get('panneau.auth.provider_users');
+        $resolver = $this->panels->config('auth.provider_users');
         $resolved = is_string($resolver)
             ? $this->resolver($resolver)->resolve($provider, $user, $found)
             : $found;
@@ -112,7 +112,7 @@ final class ProviderController
 
     private function ensureConfigured(string $provider): void
     {
-        $providers = $this->config->get('panneau.auth.providers', []);
+        $providers = $this->panels->config('auth.providers', []);
         if (! is_array($providers) || ! array_key_exists($provider, $providers)) {
             throw new NotFoundHttpException;
         }
@@ -150,7 +150,7 @@ final class ProviderController
      */
     private function settings(string $id): array
     {
-        $providers = $this->config->get('panneau.auth.providers', []);
+        $providers = $this->panels->config('auth.providers', []);
         $settings = is_array($providers) ? ($providers[$id] ?? null) : null;
 
         return is_array($settings) ? $settings : [];
@@ -206,7 +206,7 @@ final class ProviderController
 
     private function guard(): SessionGuard
     {
-        $name = $this->config->get('panneau.auth.guard');
+        $name = $this->panels->config('auth.guard');
         $guard = $this->auth->guard(is_string($name) ? $name : null);
         if (! $guard instanceof SessionGuard) {
             throw new LogicException('OAuth providers need a session guard: set panneau.auth.guard to one.');

@@ -6,11 +6,11 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Contracts\Auth\Access\Gate;
 use Illuminate\Contracts\Auth\Factory as Auth;
-use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Validation\ValidationException;
 use Panneau\Auth\PasswordConfirmation;
+use Panneau\Panels\Panels;
 
 /**
  * `POST /auth/password/confirm` of the `panneau` auth mode (panneau-js decision 0049): the
@@ -23,14 +23,14 @@ final class PasswordConfirmationController
     public function __construct(
         private readonly Auth $auth,
         private readonly Gate $gate,
-        private readonly Config $config,
+        private readonly Panels $panels,
         private readonly PasswordConfirmation $confirmation,
     ) {}
 
     public function __invoke(Request $request): Response
     {
         $password = (string) $request->validate(['password' => ['required', 'string']])['password'];
-        $name = $this->config->get('panneau.auth.guard');
+        $name = $this->panels->config('auth.guard');
         $guard = $this->auth->guard(is_string($name) ? $name : null);
         $user = $guard->user();
         if ($user === null) {

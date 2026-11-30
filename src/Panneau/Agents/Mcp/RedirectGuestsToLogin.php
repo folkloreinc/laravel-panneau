@@ -10,6 +10,7 @@ use Illuminate\Routing\Redirector;
 use Illuminate\Routing\Router;
 use Illuminate\Routing\UrlGenerator;
 use Panneau\Definition\DefinitionBuilder;
+use Panneau\Panels\Panels;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -28,6 +29,7 @@ final class RedirectGuestsToLogin
     public function __construct(
         private readonly Auth $auth,
         private readonly Config $config,
+        private readonly Panels $panels,
         private readonly DefinitionBuilder $definition,
         private readonly Router $router,
         private readonly UrlGenerator $url,
@@ -55,7 +57,7 @@ final class RedirectGuestsToLogin
      */
     private function externalLogin(?string $login, Request $request): ?string
     {
-        $parameter = $this->config->get('panneau.auth.login_redirect_parameter');
+        $parameter = $this->panels->default()->config('auth.login_redirect_parameter');
         if (! is_string($login) || $login === '' || ! is_string($parameter) || $parameter === '') {
             return $login;
         }

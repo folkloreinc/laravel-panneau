@@ -24,6 +24,7 @@ use Panneau\Fields\Relation;
 use Panneau\Fields\Repeater;
 use Panneau\Layout\Node;
 use Panneau\Navigation\Navigation;
+use Panneau\Panels\Panels;
 use Panneau\Resources\Resource;
 use Panneau\Resources\ResourceRegistry;
 use Panneau\Resources\ResourceType;
@@ -53,6 +54,7 @@ final class DefinitionBuilder
         private readonly ResourceRegistry $resources,
         private readonly Authorizer $authorizer,
         private readonly Config $config,
+        private readonly Panels $panels,
         private readonly Application $app,
         private readonly Navigation $navigation,
         private readonly ContextResolver $context,
@@ -111,8 +113,9 @@ final class DefinitionBuilder
         }
         $definition['auth'] = $this->auth();
         // Without it, the app doesn't call GET /search, which doesn't exist
-        $definition['search'] = ['enabled' => (bool) $this->config->get('panneau.search.enabled', true)];
-        if ($this->config->get('panneau.uploads.enabled')) {
+        $definition['search'] = ['enabled' => (bool) $this->panels->config('search.enabled', true)];
+        // Direct uploads and the agents are the default panel's (decision 0033)
+        if ($this->config->get('panneau.uploads.enabled') && $this->panels->current()->isDefault()) {
             // Direct uploads to the disk, as well as files sent through the API.
             $definition['uploads'] = ['mode' => 'presigned'];
         }
@@ -274,7 +277,7 @@ final class DefinitionBuilder
      */
     public function theme(): ?array
     {
-        $theme = $this->config->get('panneau.theme');
+        $theme = $this->panels->config('theme');
         if (! is_array($theme)) {
             return null;
         }
@@ -295,9 +298,9 @@ final class DefinitionBuilder
      */
     public function auth(): array
     {
-        $mode = $this->config->get('panneau.auth.mode') === 'panneau' ? 'panneau' : 'external';
-        $loginUrl = $this->config->get('panneau.auth.login_url');
-        $logoutUrl = $this->config->get('panneau.auth.logout_url');
+        $mode = $this->panels->config('auth.mode') === 'panneau' ? 'panneau' : 'external';
+        $loginUrl = $this->panels->config('auth.login_url');
+        $logoutUrl = $this->panels->config('auth.logout_url');
         $auth = [
             'mode' => $mode,
             'loginUrl' => $mode === 'external' && is_string($loginUrl) ? $loginUrl : null,
@@ -306,17 +309,17 @@ final class DefinitionBuilder
         if ($mode === 'panneau') {
             $auth['account'] = true;
         }
-        if ($mode === 'panneau' && $this->config->get('panneau.auth.password_reset') === true) {
+        if ($mode === 'panneau' && $this->panels->config('auth.password_reset') === true) {
             $auth['passwordReset'] = true;
         }
-        if ($mode === 'panneau' && $this->config->get('panneau.auth.email_verification') === true) {
+        if ($mode === 'panneau' && $this->panels->config('auth.email_verification') === true) {
             $auth['emailVerification'] = true;
         }
 
-        if ($mode === 'panneau' && $this->config->get('panneau.auth.two_factor') === true) {
+        if ($mode === 'panneau' && $this->panels->config('auth.two_factor') === true) {
             $auth['twoFactor'] = true;
         }
-        if ($mode === 'panneau' && $this->config->get('panneau.auth.passkeys') === true) {
+        if ($mode === 'panneau' && $this->panels->config('auth.passkeys') === true) {
             $auth['passkeys'] = true;
         }
         $providers = $mode === 'panneau' ? $this->providers() : [];
@@ -335,7 +338,7 @@ final class DefinitionBuilder
      */
     private function providers(): array
     {
-        $configured = $this->config->get('panneau.auth.providers', []);
+        $configured = $this->panels->config('auth.providers', []);
         $providers = [];
         foreach (is_array($configured) ? $configured : [] as $id => $settings) {
             $settings = is_array($settings) ? $settings : [];
@@ -425,7 +428,7 @@ final class DefinitionBuilder
 
     public function name(): string
     {
-        $name = $this->config->get('panneau.name') ?? $this->config->get('app.name');
+        $name = $this->panels->config('name') ?? $this->config->get('app.name');
 
         return is_string($name) ? $name : 'Panneau';
     }
@@ -436,7 +439,7 @@ final class DefinitionBuilder
      */
     public function logo(): ?string
     {
-        $logo = $this->config->get('panneau.logo');
+        $logo = $this->panels->config('logo');
 
         return is_string($logo) && $logo !== '' ? $logo : null;
     }
@@ -448,7 +451,7 @@ final class DefinitionBuilder
      */
     public function locales(): array
     {
-        $locales = $this->config->get('panneau.locales');
+        $locales = $this->panels->config('locales');
         if (is_array($locales) && count($locales) > 0) {
             return array_values(array_map(strval(...), $locales));
         }
@@ -486,7 +489,7 @@ final class DefinitionBuilder
      */
     public function agents(Authenticatable $user): ?array
     {
-        if ($this->config->get('panneau.agents.mcp.enabled') !== true) {
+        if ($this->config->get('panneau.agents.mcp.enabled') !== true || ! $this->panels->current()->isDefault()) {
             return null;
         }
         $router = $this->app->make(Router::class);
@@ -506,9 +509,9 @@ final class DefinitionBuilder
 
     public function apiBaseUrl(): string
     {
-        $url = $this->config->get('panneau.api.base_url');
+        $url = $this->panels->config('api.base_url');
 
-        return is_string($url) ? $url : '/'.trim((string) $this->config->get('panneau.path', 'panneau'), '/').'/api';
+        return is_string($url) ? $url : '/'.trim((string) $this->panels->config('path', 'panneau'), '/').'/api';
     }
 
     /**

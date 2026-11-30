@@ -41,7 +41,10 @@ use Panneau\Http\Middleware\ApplyInterfaceLocale;
 use Panneau\Http\Middleware\Authenticate;
 use Panneau\Http\Middleware\AuthorizeAgents;
 use Panneau\Http\Middleware\ResolveContext;
+use Panneau\Http\Middleware\SetCurrentPanel;
 use Panneau\Navigation\Navigation;
+use Panneau\Panels\CurrentPanel;
+use Panneau\Panels\Panels;
 use Panneau\Repositories\RepositoryAdapters;
 use Panneau\Resources\ItemSerializer;
 use Panneau\Resources\RequestCache;
@@ -61,6 +64,10 @@ class ServiceProvider extends BaseServiceProvider
 
         $this->app->singleton('panneau', fn ($app) => new Panneau($app));
         $this->app->alias('panneau', Contracts\Panneau::class);
+
+        // The panels of the app, and the panel of the current request (decision 0033)
+        $this->app->singleton(Panels::class);
+        $this->app->scoped(CurrentPanel::class, fn (): CurrentPanel => new CurrentPanel);
 
         $this->app->singleton(RepositoryAdapters::class);
         $this->app->singleton(ResourceRegistry::class, function ($app): ResourceRegistry {
@@ -107,6 +114,7 @@ class ServiceProvider extends BaseServiceProvider
         $this->app->make(Router::class)->aliasMiddleware('panneau.context', ResolveContext::class);
         $this->app->make(Router::class)->aliasMiddleware('panneau.interface-locale', ApplyInterfaceLocale::class);
         $this->app->make(Router::class)->aliasMiddleware('panneau.agents', AuthorizeAgents::class);
+        $this->app->make(Router::class)->aliasMiddleware('panneau.panel', SetCurrentPanel::class);
         // Fields can depend on the user: build them again for the next request, or another user
         $this->app->make(Dispatcher::class)->listen([RequestHandled::class, Authenticated::class, Logout::class], function (): void {
             if ($this->app->resolved(RequestCache::class)) {
@@ -116,12 +124,12 @@ class ServiceProvider extends BaseServiceProvider
         // Defined when the rate limiter is first resolved: a limiter of the same name that the
         // project defines in its own provider replaces it.
         $this->callAfterResolving(RateLimiter::class, function (RateLimiter $limiter): void {
-            $limiter->for(SearchController::RATE_LIMITER, fn (Request $request): Limit => $this->perMinute($request, 'panneau.search.rate_limit'));
-            $limiter->for(EmbedController::RATE_LIMITER, fn (Request $request): Limit => $this->perMinute($request, 'panneau.embeds.rate_limit'));
-            $limiter->for(AggregateController::RATE_LIMITER, fn (Request $request): Limit => $this->perMinute($request, 'panneau.aggregates.rate_limit'));
-            $limiter->for(AuthorizeAgents::RATE_LIMITER, fn (Request $request): Limit => $this->perMinute($request, 'panneau.agents.rate_limit'));
+            $limiter->for(SearchController::RATE_LIMITER, fn (Request $request): Limit => $this->perMinute($request, 'search.rate_limit'));
+            $limiter->for(EmbedController::RATE_LIMITER, fn (Request $request): Limit => $this->perMinute($request, 'embeds.rate_limit'));
+            $limiter->for(AggregateController::RATE_LIMITER, fn (Request $request): Limit => $this->perMinute($request, 'aggregates.rate_limit'));
+            $limiter->for(AuthorizeAgents::RATE_LIMITER, fn (Request $request): Limit => $this->perMinute($request, 'agents.rate_limit'));
             // Each route of the auth has its own budget
-            $limiter->for(PasswordResetController::RATE_LIMITER, fn (Request $request): Limit => $this->perMinute($request, 'panneau.auth.rate_limit', perRoute: true));
+            $limiter->for(PasswordResetController::RATE_LIMITER, fn (Request $request): Limit => $this->perMinute($request, 'auth.rate_limit', perRoute: true));
         });
 
         // OAuth for the MCP server (decision 0028), once the project's providers have set theirs
@@ -203,14 +211,15 @@ class ServiceProvider extends BaseServiceProvider
     }
 
     /**
-     * A limit of requests per minute from a config key, for each user, or each IP address
-     * without one: the global search (`panneau.search.rate_limit`), embeds
-     * (`panneau.embeds.rate_limit`), the agents (`panneau.agents.rate_limit`), and the password reset and the email verification
-     * (`panneau.auth.rate_limit`, per route).
+     * A limit of requests per minute from a key of the current panel's config, for each user,
+     * or each IP address without one: the global search (`search.rate_limit`), embeds
+     * (`embeds.rate_limit`), aggregates (`aggregates.rate_limit`), the agents
+     * (`agents.rate_limit`, app-wide), and the password reset and the email verification
+     * (`auth.rate_limit`, per route).
      */
     private function perMinute(Request $request, string $key, bool $perRoute = false): Limit
     {
-        $perMinute = $this->app['config']->get($key);
+        $perMinute = $this->app->make(Panels::class)->config($key);
         if (! is_numeric($perMinute) || (int) $perMinute <= 0) {
             return Limit::none();
         }

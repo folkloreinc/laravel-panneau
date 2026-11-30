@@ -17,6 +17,7 @@ use LogicException;
 use Panneau\Auth\PasswordConfirmation;
 use Panneau\Auth\TwoFactor;
 use Panneau\Definition\DefinitionBuilder;
+use Panneau\Panels\Panels;
 
 /**
  * `POST /auth/login` and `POST /auth/logout` of the `panneau` auth mode: a login with an email
@@ -40,6 +41,7 @@ final class AuthController
         private readonly Auth $auth,
         private readonly Gate $gate,
         private readonly Config $config,
+        private readonly Panels $panels,
         private readonly RateLimiter $limiter,
         private readonly DefinitionBuilder $definition,
         private readonly TwoFactor $twoFactor,
@@ -109,14 +111,14 @@ final class AuthController
 
     private function guardName(): string
     {
-        $name = $this->config->get('panneau.auth.guard') ?? $this->config->get('auth.defaults.guard');
+        $name = $this->panels->config('auth.guard') ?? $this->config->get('auth.defaults.guard');
 
         return is_string($name) ? $name : 'web';
     }
 
     private function guard(): SessionGuard
     {
-        $name = $this->config->get('panneau.auth.guard');
+        $name = $this->panels->config('auth.guard');
         $guard = $this->auth->guard(is_string($name) ? $name : null);
         if (! $guard instanceof SessionGuard) {
             throw new LogicException('The "panneau" auth mode needs a session guard: set panneau.auth.guard to one.');

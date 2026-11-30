@@ -2,12 +2,12 @@
 
 namespace Panneau\Http\Controllers;
 
-use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Panneau\Definition\InterfaceLocales;
 use Panneau\Http\Controllers\Concerns\ReadsRouteParameters;
 use Panneau\Http\Controllers\Concerns\RedirectsToTheApp;
+use Panneau\Panels\Panels;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
@@ -23,7 +23,7 @@ final class LocaleController
     use RedirectsToTheApp;
 
     public function __construct(
-        private readonly Config $config,
+        private readonly Panels $panels,
         private readonly InterfaceLocales $locales,
     ) {}
 

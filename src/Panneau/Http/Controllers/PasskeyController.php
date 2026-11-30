@@ -6,7 +6,6 @@ use Illuminate\Auth\SessionGuard;
 use Illuminate\Contracts\Auth\Access\Gate;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\Factory as Auth;
-use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -18,6 +17,7 @@ use LogicException;
 use Panneau\Auth\Passkeys;
 use Panneau\Auth\PasswordConfirmation;
 use Panneau\Definition\DefinitionBuilder;
+use Panneau\Panels\Panels;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -38,7 +38,7 @@ final class PasskeyController
     public function __construct(
         private readonly Auth $auth,
         private readonly Gate $gate,
-        private readonly Config $config,
+        private readonly Panels $panels,
         private readonly Passkeys $passkeys,
         private readonly PasswordConfirmation $confirmation,
         private readonly DefinitionBuilder $definition,
@@ -162,7 +162,7 @@ final class PasskeyController
 
     private function guard(): SessionGuard
     {
-        $name = $this->config->get('panneau.auth.guard');
+        $name = $this->panels->config('auth.guard');
         $guard = $this->auth->guard(is_string($name) ? $name : null);
         if (! $guard instanceof SessionGuard) {
             throw new LogicException('Passkeys need a session guard: set panneau.auth.guard to one.');

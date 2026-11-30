@@ -451,4 +451,21 @@ return [
         // Other permissions the Gate answers, for pages, fields and the project's own checks.
         'permissions' => [],
     ],
+
+    // Other panels of the app (decision 0033), by id, with the keys each one changes. A panel
+    // reads its own value first, then the one at the root of this file: a section (`auth`,
+    // `app`, `list`…) is merged key by key, and a value inside it replaces the root's whole.
+    // A panel doesn't inherit `path` (its id by default), `domain`, `resources`, `pages` or
+    // `menus`. `roles`, `uploads`, `agents`, `phones`, `money` and `addresses` are the app's,
+    // set at the root only. The root is the default panel's.
+    //
+    //     'panels' => [
+    //         'stats' => [
+    //             'domain' => 'stats.example.com',
+    //             'path' => '',
+    //             'name' => 'Stats',
+    //             'auth' => ['guard' => 'stats'],
+    //         ],
+    //     ],
+    'panels' => [],
 ];

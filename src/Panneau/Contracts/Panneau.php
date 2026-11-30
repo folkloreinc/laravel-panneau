@@ -14,6 +14,14 @@ use Panneau\Resources\Resource;
 interface Panneau
 {
     /**
+     * Another panel of the app, by id, such as `stats` (decision 0033): a `Panneau` that
+     * declares for that panel, configured under `panneau.panels.<id>`. This one, the facade's,
+     * is the default panel's. In this alpha, another panel can be declared and configured, but
+     * declares no resources, pages, menus, dashboard, context or routes yet (#316).
+     */
+    public function panel(string $id): self;
+
+    /**
      * Registers resources: classes resolved from the container, or instances.
      *
      * @param  list<class-string<\Panneau\Resources\Resource>|\Panneau\Resources\Resource>  $resources

@@ -2,9 +2,9 @@
 
 namespace Panneau\Definition;
 
-use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Support\Str;
 use Locale;
+use Panneau\Panels\Panels;
 
 /**
  * The languages of the interface of `panneau.interface_locales` (panneau-js decision 0083), that
@@ -20,7 +20,9 @@ final class InterfaceLocales
      */
     public const SESSION_KEY = 'panneau.locale';
 
-    public function __construct(private readonly Config $config) {}
+    public function __construct(
+        private readonly Panels $panels,
+    ) {}
 
     /**
      * The languages by locale, with their names in their own language. None with fewer than two:
@@ -30,7 +32,7 @@ final class InterfaceLocales
      */
     public function all(): array
     {
-        $configured = $this->config->get('panneau.interface_locales');
+        $configured = $this->panels->config('interface_locales');
         $locales = [];
         foreach (is_array($configured) ? $configured : [] as $key => $value) {
             // A list of locales, or labels by locale

@@ -11,6 +11,7 @@ use Panneau\Auth\EmailVerification;
 use Panneau\Auth\TwoFactor;
 use Panneau\Contracts\Panneau;
 use Panneau\Definition\DefinitionBuilder;
+use Panneau\Panels\Panels;
 
 /**
  * The page of the app: the boot config and the project's Vite entry, which mounts
@@ -30,7 +31,7 @@ final class AppController
     public function __construct(
         private readonly Panneau $panneau,
         private readonly DefinitionBuilder $definition,
-        private readonly Config $config,
+        private readonly Panels $panels,
         private readonly View $view,
         private readonly Vite $vite,
         private readonly EmailVerification $verification,
@@ -43,12 +44,12 @@ final class AppController
         // With a context, the definition is built for the values in the prefix of the path
         $boot = $this->panneau->bootConfig(
             $user,
-            $user !== null && ! $this->verification->mustVerify($user) && ! $this->twoFactor->mustSetUp($user) && (bool) $this->config->get('panneau.app.inline_definition', true),
+            $user !== null && ! $this->verification->mustVerify($user) && ! $this->twoFactor->mustSetUp($user) && (bool) $this->panels->config('app.inline_definition', true),
             $this->appPath($request),
         );
-        $entry = $this->config->get('panneau.app.entry');
-        $buildDirectory = $this->config->get('panneau.app.build_directory');
-        $view = $this->config->get('panneau.app.view');
+        $entry = $this->panels->config('app.entry');
+        $buildDirectory = $this->panels->config('app.build_directory');
+        $view = $this->panels->config('app.view');
 
         $html = $this->view->make(is_string($view) ? $view : 'panneau::app', [
             'boot' => $boot,

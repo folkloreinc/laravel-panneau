@@ -11,6 +11,7 @@ use Panneau\Casts\AsDateRange;
 use Panneau\Casts\AsMoney;
 use Panneau\Fields\DateRange;
 use Panneau\Fields\Money;
+use Panneau\Panels\Panels;
 use Panneau\Upgrade\Upgrader;
 use Throwable;
 
@@ -93,7 +94,7 @@ final class InstallCommand extends Command
             $this->components->info(sprintf('Added %s to bootstrap/providers.php.', $provider));
         }
 
-        $path = '/'.trim((string) $this->laravel['config']->get('panneau.path', 'panneau'), '/');
+        $path = '/'.trim((string) $this->laravel->make(Panels::class)->default()->config('path', 'panneau'), '/');
         $this->newLine();
         $this->components->info('Panneau is installed. Next steps:');
         $this->components->bulletList(array_values(array_filter([

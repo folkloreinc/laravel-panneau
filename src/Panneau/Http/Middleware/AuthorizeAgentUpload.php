@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Exceptions\InvalidSignatureException;
 use Panneau\Agents\FileUpload;
 use Panneau\Context\ContextResolver;
+use Panneau\Panels\Panels;
 use Panneau\Resources\RequestCache;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -33,6 +34,7 @@ final class AuthorizeAgentUpload
         private readonly FileUpload $uploads,
         private readonly AuthManager $auth,
         private readonly Config $config,
+        private readonly Panels $panels,
         private readonly AuthorizeAgents $agents,
         private readonly ContextResolver $context,
         private readonly RequestCache $cache,
@@ -45,7 +47,7 @@ final class AuthorizeAgentUpload
             throw new InvalidSignatureException;
         }
         // The users of Panneau, as `panneau:agent-token` finds them
-        $guard = $this->config->get('panneau.auth.guard');
+        $guard = $this->panels->default()->config('auth.guard');
         $guard = is_string($guard) && $guard !== '' ? $guard : $this->auth->getDefaultDriver();
         $user = $this->auth->createUserProvider($this->config->get('auth.guards.'.$guard.'.provider'))?->retrieveById($claims['user']);
         if (! $user instanceof Authenticatable) {

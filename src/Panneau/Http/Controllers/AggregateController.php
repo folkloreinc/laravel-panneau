@@ -3,13 +3,13 @@
 namespace Panneau\Http\Controllers;
 
 use Illuminate\Auth\Access\AuthorizationException;
-use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Panneau\Aggregates\ResourceAggregates;
 use Panneau\Auth\Authorizer;
 use Panneau\Http\Controllers\Concerns\ReadsRouteParameters;
 use Panneau\Http\Problem;
+use Panneau\Panels\Panels;
 use Panneau\Query\ResourceQuery;
 use Panneau\Resources\ResourceRegistry;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -37,7 +37,7 @@ final class AggregateController
         private readonly ResourceRegistry $resources,
         private readonly Authorizer $authorizer,
         private readonly ResourceAggregates $aggregates,
-        private readonly Config $config,
+        private readonly Panels $panels,
     ) {}
 
     public function __invoke(Request $request): JsonResponse
@@ -57,8 +57,8 @@ final class AggregateController
             $request->query(),
             $this->resources->queryOptions(
                 $resource,
-                (int) $this->config->get('panneau.list.per_page', 20),
-                (int) $this->config->get('panneau.list.max_per_page', 100),
+                (int) $this->panels->config('list.per_page', 20),
+                (int) $this->panels->config('list.max_per_page', 100),
             ),
             $resource->repositoryScope($request),
         );

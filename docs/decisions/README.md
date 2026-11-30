@@ -36,3 +36,4 @@ Laravel-specific decision records for Panneau 5. Shared decisions (versioning, p
 | [0030](0030-next-for-the-oauth-guest.md) | A guest of the OAuth authorization goes to the app with `next` | Proposed |
 | [0031](0031-search-words.md) | A search finds every word, in any field, whatever its case and its accents | Proposed |
 | [0032](0032-upload-file-tool.md) | A sixth tool, `upload_file`, sends the files of agents to a media library by a signed URL | Proposed |
+| [0033](0033-several-panels.md) | Several panels per app, declared with `Panneau::panel()`, configured under `panneau.panels`, and read through the current panel | Proposed |

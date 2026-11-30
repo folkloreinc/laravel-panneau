@@ -5,10 +5,10 @@ namespace Panneau\Navigation;
 use Closure;
 use Illuminate\Contracts\Auth\Access\Gate;
 use Illuminate\Contracts\Auth\Authenticatable;
-use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Contracts\Container\Container;
 use InvalidArgumentException;
 use LogicException;
+use Panneau\Panels\Panels;
 
 /**
  * The pages and menus of the app shell: those of `panneau.pages` and `panneau.menus`, then
@@ -31,7 +31,7 @@ final class Navigation
 
     public function __construct(
         private readonly Container $container,
-        private readonly Config $config,
+        private readonly Panels $panels,
     ) {}
 
     /**
@@ -120,7 +120,7 @@ final class Navigation
      */
     public function declaredPages(?Authenticatable $user): array
     {
-        $config = $this->config->get('panneau.pages');
+        $config = $this->panels->config('pages');
         $sources = [is_array($config) ? $config : [], ...$this->pages];
         $pages = [];
         foreach ($sources as $source) {
@@ -141,7 +141,7 @@ final class Navigation
      */
     public function menus(?Authenticatable $user = null): array
     {
-        $config = $this->config->get('panneau.menus');
+        $config = $this->panels->config('menus');
         $config = is_array($config) ? $config : [];
         foreach (array_keys($config) as $name) {
             if (! is_string($name) || $name === '') {
