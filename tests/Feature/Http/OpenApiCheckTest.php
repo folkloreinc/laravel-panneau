@@ -21,6 +21,17 @@ class OpenApiCheckTest extends TestCase
         $this->getJson(self::API.'/definition');
     }
 
+    public function test_a_body_of_another_panel_that_does_not_match_fails(): void
+    {
+        $this->app['config']->set('panneau.panels', ['stats' => []]);
+        Route::get('stats/api/definition', fn () => ['protocol' => 2])->name('panneau.stats.api.definition')->middleware('panneau.panel:stats');
+
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessage('does not match openapi.json');
+
+        $this->getJson('/stats/api/definition');
+    }
+
     public function test_an_undocumented_status_fails(): void
     {
         Route::get(self::API.'/resources/{resource}', fn () => response()->json([], 409));

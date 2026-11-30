@@ -93,7 +93,8 @@ In the order the contests platform moves its admin ([its tranches](https://githu
     - per-panel registries: resources, pages, menus, dashboard, context — unreleased;
     - per-panel routes: path, domain, names `panneau.<id>.*` — unreleased;
     - per-panel authentication: guard, session keys, the ability `viewPanneau:<id>`, and roles that open panels — unreleased;
-    - contract tests with two panels
+    - contract tests with two panels, and the conformance kit on a second panel in CI — unreleased;
+    - documentation: [`panels.md`](panels.md) — unreleased
 - [ ] Preview, drafts and revisions
 - [ ] Realtime collaboration support (signed tokens for a Yjs server)
 - [ ] AI agents, with the user's abilities and the policies: the five tools of the protocol, built once, read first (panneau-js decision 0090, [decisions/0022](decisions/0022-agents-on-laravel-mcp-and-laravel-ai.md), amended by [decisions/0025](decisions/0025-five-tools-read-first.md), [decisions/0026](decisions/0026-agents-as-built.md), [decisions/0027](decisions/0027-token-lifetime-and-encrypted-confirmations.md), [decisions/0028](decisions/0028-oauth-for-the-mcp-server.md) and [decisions/0029](decisions/0029-account-connections.md); a sixth tool, `upload_file`, in [decisions/0032](decisions/0032-upload-file-tool.md))

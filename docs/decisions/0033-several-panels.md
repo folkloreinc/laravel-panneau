@@ -119,7 +119,7 @@ A per-panel service is resolved through the container, as before: `ResourceRegis
 3. Per-panel registries: resources, pages, menus, dashboard, context, `Authorizer`, `ItemSerializer`, `RequestCache` keyed by panel. Until step 4, another panel's `Panneau` refuses to register routes, rather than register them for the default panel.
 4. Per-panel routes: path, domain, names, and the middleware that makes the panel current.
 5. Per-panel authentication: guard, session keys, the gate, the roles module's `panels`.
-6. Contract tests with two panels, documentation, an alpha.
+6. Contract tests with two panels: the feature tests check every response of another panel's API against `openapi.json`, as they do `/panneau/api`, and CI runs the conformance kit against a second panel of the fixture app too, which may skip only the checks of the agents and the uploads. Documentation ([`panels.md`](../panels.md)), and an alpha.
 
 ## Consequences
 

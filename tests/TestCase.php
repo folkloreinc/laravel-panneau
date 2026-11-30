@@ -2,8 +2,10 @@
 
 namespace Panneau\Tests;
 
+use Illuminate\Routing\Route;
 use Illuminate\Testing\TestResponse;
 use Orchestra\Testbench\TestCase as BaseTestCase;
+use Panneau\Panels\Panels;
 use Panneau\ServiceProvider;
 use Panneau\Support\Facade;
 use Panneau\Tests\Concerns\ValidatesOpenApi;
@@ -43,11 +45,36 @@ class TestCase extends BaseTestCase
         $response = parent::call($method, $uri, $parameters, $cookies, $files, $server, $content);
         $path = (string) parse_url($uri, PHP_URL_PATH);
         // Requests that no route matched are not Panneau's
-        if (str_starts_with($path, self::API.'/') && $response->baseRequest?->route() !== null) {
-            $this->assertMatchesOpenApi($method, substr($path, strlen(self::API)), $response);
+        $route = $response->baseRequest?->route();
+        $api = $route instanceof Route ? $this->apiOf($route, $path) : null;
+        if ($api !== null) {
+            $this->assertMatchesOpenApi($method, substr($path, strlen($api)), $response);
         }
 
         return $response;
+    }
+
+    /**
+     * The path of the API that a request of a route of Panneau is under: `/panneau/api`, or the
+     * API of another panel (decision 0033), `/{path}/api`, for the routes of that panel.
+     */
+    private function apiOf(Route $route, string $path): ?string
+    {
+        if (str_starts_with($path, self::API.'/')) {
+            return self::API;
+        }
+        foreach ($this->app->make(Panels::class)->all() as $panel) {
+            if ($panel->isDefault() || ! $panel->owns($route) || ! str_starts_with((string) $route->getName(), $panel->routeName('api.'))) {
+                continue;
+            }
+            $base = trim((string) $panel->config('path'), '/');
+            $api = ($base !== '' ? '/'.$base : '').'/api';
+            if (str_starts_with($path, $api.'/')) {
+                return $api;
+            }
+        }
+
+        return null;
     }
 
     /**
