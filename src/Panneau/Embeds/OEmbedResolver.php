@@ -32,7 +32,9 @@ final class OEmbedResolver implements EmbedResolver
         if ($provider === null) {
             return null;
         }
-        $key = 'panneau:embeds:'.hash('sha256', $url);
+        // Another panel, whose embeds can be set otherwise, caches apart (decision 0033)
+        $panel = $this->panels->current();
+        $key = 'panneau:embeds:'.($panel->isDefault() ? '' : $panel->id.':').hash('sha256', $url);
         $cached = $this->cache->get($key);
         if (is_array($cached)) {
             /** @var array<string, mixed> $cached */

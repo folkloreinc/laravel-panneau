@@ -3,6 +3,10 @@
 namespace Panneau\Tests\Feature\Panels;
 
 use Illuminate\Auth\GenericUser;
+use Illuminate\Cache\RateLimiter;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Container\Container;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use LogicException;
 use Panneau\Auth\Authorizer;
@@ -10,9 +14,9 @@ use Panneau\Context\ContextParam;
 use Panneau\Context\ContextRegistry;
 use Panneau\Dashboard\Dashboard;
 use Panneau\Definition\DefinitionBuilder;
+use Panneau\Http\Controllers\SearchController;
 use Panneau\Navigation\Navigation;
 use Panneau\Navigation\Page;
-use Panneau\Panels\CurrentPanel;
 use Panneau\Panels\Panel;
 use Panneau\Panels\Panels;
 use Panneau\Resources\RequestCache;
@@ -396,15 +400,118 @@ class PanelsTest extends TestCase
         $this->assertSame('default', $this->panels()->current()->id);
     }
 
-    public function test_the_current_panel_is_forgotten_with_the_scoped_instances(): void
+    public function test_the_current_panel_of_a_sandbox_is_not_the_apps(): void
     {
         $this->configureStats();
-        // What Octane does between requests, and the queue worker before each job
-        $this->app->make(CurrentPanel::class)->set($this->panels()->get('stats'));
-        $this->assertSame('stats', $this->panels()->current()->id);
+        $base = $this->app;
+        // What Octane does for each request: a clone of the app, made the current container
+        $sandbox = clone $base;
+        Container::setInstance($sandbox);
+        try {
+            $seen = $this->panels()->using('stats', function () use ($base, $sandbox): array {
+                $inSandbox = $this->panels()->current()->id;
+                // The app, and any other clone of it, doesn't see the panel of this one
+                Container::setInstance($base);
+                $inBase = $this->panels()->current()->id;
+                Container::setInstance($sandbox);
 
-        $this->app->forgetScopedInstances();
+                return [$inSandbox, $inBase];
+            });
+        } finally {
+            Container::setInstance($base);
+        }
+
+        $this->assertSame(['stats', 'default'], $seen);
+        $this->assertSame('default', $this->panels()->current()->id);
+    }
+
+    public function test_flushing_the_scoped_instances_inside_another_panel_keeps_it_and_the_default_ones(): void
+    {
+        $this->configureStats();
+        Panneau::resources([TagsResource::class]);
+        $registry = $this->app->make(ResourceRegistry::class);
+
+        $this->panels()->using('stats', function (): void {
+            // A queue worker run inside a request, or a test
+            $this->app->forgetScopedInstances();
+            $this->assertSame('stats', $this->panels()->current()->id);
+            $this->assertNull($this->app->make(ResourceRegistry::class)->find('tags'));
+        });
+
+        $this->assertSame($registry, $this->app->make(ResourceRegistry::class));
+        $this->assertSame($registry, $this->panels()->using('stats', fn () => $this->panels()->resolve($this->panels()->default(), ResourceRegistry::class)));
+    }
+
+    public function test_switching_back_builds_nothing(): void
+    {
+        $this->configureStats();
+        $this->app->make(ResourceRegistry::class);
+        $armed = false;
+        $this->app->resolving(ResourceRegistry::class, function () use (&$armed): void {
+            if ($armed) {
+                throw new RuntimeException('A registry was built while switching panels.');
+            }
+        });
+
+        $this->panels()->using('stats', function () use (&$armed): void {
+            $this->panels()->using('default', function () use (&$armed): void {
+                // The default panel's registry is forgotten: switching back must not build it again
+                $this->app->forgetInstance(ResourceRegistry::class);
+                $armed = true;
+            });
+        });
+        $armed = false;
 
         $this->assertSame('default', $this->panels()->current()->id);
+    }
+
+    public function test_a_null_path_is_the_id_of_the_panel(): void
+    {
+        $this->app['config']->set('panneau.panels', ['stats' => ['path' => null]]);
+
+        $this->assertSame('stats', $this->panels()->get('stats')->config('path'));
+    }
+
+    public function test_a_section_that_is_not_an_array_is_an_error(): void
+    {
+        $this->app['config']->set('panneau.panels', ['stats' => ['search' => false]]);
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('panneau.panels.stats.search');
+        $this->panels()->get('stats')->config('search.enabled', true);
+    }
+
+    public function test_a_value_that_is_not_a_section_is_replaced_whole(): void
+    {
+        $this->app['config']->set('panneau.theme', ['primary' => 'red', 'radius' => 4]);
+        $this->app['config']->set('panneau.interface_locales', ['fr' => 'Français', 'en' => 'English']);
+        $this->app['config']->set('panneau.panels', ['stats' => ['theme' => ['primary' => 'blue'], 'interface_locales' => []]]);
+        $stats = $this->panels()->get('stats');
+
+        $this->assertSame(['primary' => 'blue'], $stats->config('theme'));
+        $this->assertSame([], $stats->config('interface_locales'));
+    }
+
+    public function test_ids_used_by_the_session_are_reserved(): void
+    {
+        foreach (['locale', 'auth'] as $id) {
+            try {
+                Panneau::panel($id);
+                $this->fail(sprintf('"%s" names a panel.', $id));
+            } catch (LogicException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
+    public function test_the_rate_limits_of_another_panel_count_apart(): void
+    {
+        $this->configureStats();
+        $request = Request::create('/search');
+        $request->setUserResolver(fn (): GenericUser => new GenericUser(['id' => 1]));
+        $limit = fn (): Limit => $this->app->make(RateLimiter::class)->limiter(SearchController::RATE_LIMITER)($request);
+
+        $this->assertSame('user:1', $limit()->key);
+        $this->assertSame('panel:stats|user:1', $this->panels()->using('stats', $limit)->key);
     }
 }

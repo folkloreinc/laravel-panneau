@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
+use Laravel\Passkeys\Passkeys as LaravelPasskeys;
 use LogicException;
 use Panneau\Auth\PasswordConfirmation;
 use Panneau\Http\Middleware\SetCurrentPanel;
@@ -18,6 +19,8 @@ use Panneau\Roles\RoleManager;
 use Panneau\Support\Facade as Panneau;
 use Panneau\Tests\Feature\Http\HttpTestCase;
 use RuntimeException;
+use TestApp\Models\Author;
+use TestApp\Models\User;
 use TestApp\Panneau\Resources\RunsResource;
 
 /**
@@ -135,7 +138,8 @@ class PanelRoutesTest extends HttpTestCase
 
         $this->assertNotNull($route);
         $this->assertSame('reports-api/resources/{resource}', $route->uri());
-        $this->assertSame(['web', SetCurrentPanel::class.':stats'], array_slice($route->middleware(), 0, 2));
+        // The panel first, before the middleware of the caller's group, which can authenticate
+        $this->assertSame([SetCurrentPanel::class.':stats', 'web'], array_slice($route->middleware(), 0, 2));
         $this->getJson('/reports-api/resources/runs')->assertOk();
     }
 
@@ -278,5 +282,40 @@ class PanelRoutesTest extends HttpTestCase
         $this->assertTrue($panels->using('stats', fn (): bool => $confirmation->confirmed($request)));
         $this->assertSame('panneau.stats.auth.password_confirmed_at', $panels->get('stats')->sessionKey('panneau.auth.password_confirmed_at'));
         $this->assertSame('panneau.auth.password_confirmed_at', $panels->default()->sessionKey('panneau.auth.password_confirmed_at'));
+    }
+
+    public function test_passkeys_of_another_panel_need_the_user_model_of_the_passkeys(): void
+    {
+        LaravelPasskeys::useUserModel(User::class);
+        $this->app['config']->set('auth.providers.partners', ['driver' => 'eloquent', 'model' => Author::class]);
+        $this->app['config']->set('auth.guards.partners', ['driver' => 'session', 'provider' => 'partners']);
+        $this->app['config']->set('panneau.panels.stats.auth', ['mode' => 'panneau', 'guard' => 'partners', 'passkeys' => true]);
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('passkeys');
+        $this->statsRoutes();
+    }
+
+    public function test_passkeys_of_another_panel_on_the_user_model_of_the_passkeys(): void
+    {
+        LaravelPasskeys::useUserModel(User::class);
+        $this->app['config']->set('auth.providers.stats', ['driver' => 'eloquent', 'model' => User::class]);
+        $this->app['config']->set('auth.guards.stats', ['driver' => 'session', 'provider' => 'stats']);
+        $this->app['config']->set('panneau.panels.stats.auth', ['mode' => 'panneau', 'guard' => 'stats', 'passkeys' => true]);
+
+        $this->statsRoutes();
+
+        $this->assertTrue(Route::has('panneau.stats.api.auth.passkeys.login'));
+    }
+
+    public function test_a_panel_without_a_domain_collides_with_one_on_a_domain_at_the_same_path(): void
+    {
+        // The default panel is at /panneau on every domain
+        $this->app['config']->set('panneau.panels.stats.domain', 'stats.example.com');
+        $this->app['config']->set('panneau.panels.stats.path', 'panneau');
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('both have their routes at stats.example.com/panneau');
+        $this->statsRoutes();
     }
 }

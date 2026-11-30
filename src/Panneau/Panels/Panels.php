@@ -4,8 +4,8 @@ namespace Panneau\Panels;
 
 use Closure;
 use Illuminate\Container\Container;
-use Illuminate\Contracts\Config\Repository as Config;
 use LogicException;
+use ReflectionProperty;
 
 /**
  * The panels of the app (decision 0033): the default panel, those declared with
@@ -13,16 +13,32 @@ use LogicException;
  * request, set by the `SetCurrentPanel` middleware or by `using()`, the default panel otherwise.
  *
  * Code that reads a key of the config that is per panel reads it here, with `config()`, rather
- * than from `config('panneau.*')`. A singleton: it keeps no state of the request, the current
- * panel is held by the scoped `CurrentPanel`.
+ * than from `config('panneau.*')`.
  *
- * It also holds the services that are per panel, such as the registry of the resources. The
+ * It also gives the services that are per panel, such as the registry of the resources. The
  * default panel's are singletons of the container, as they always were. Another panel's are
- * built once, in that panel, and kept here: while it is current, the container gives them, and
- * the default panel's are set aside until it isn't.
+ * built once, in that panel, and kept in the container under a key of their own: while that
+ * panel is current, the container gives them for their class, and the default panel's are set
+ * aside until it isn't.
+ *
+ * A singleton that keeps only what is declared when the app boots. What belongs to a request,
+ * the current panel, the services set aside and those built for another panel, is kept in the
+ * current container (`Container::getInstance()`), not in the one the singleton was built with:
+ * Octane serves each request from a clone of the app, and a clone must neither see nor change
+ * another one's.
  */
 final class Panels
 {
+    /**
+     * The key of the id of the current panel in the container.
+     */
+    private const CURRENT = 'panneau.panels.current';
+
+    /**
+     * The key of the default panel's services set aside while another panel is current.
+     */
+    private const ASIDE = 'panneau.panels.aside';
+
     /**
      * The panels declared with `Panneau::panel()`.
      *
@@ -36,36 +52,16 @@ final class Panels
     private array $panels = [];
 
     /**
-     * The panel whose routes are at each address, `{domain}|{path}`.
+     * The panel whose routes are at each path, and the domain of each, `{path}` => [domain, id].
      *
-     * @var array<string, string>
+     * @var array<string, list<array{?string, string}>>
      */
     private array $addresses = [];
 
     /**
-     * The services of each panel other than the default one, by panel and by class.
-     *
-     * @var array<string, array<class-string, object>>
-     */
-    private array $instances = [];
-
-    /**
-     * The default panel's services that the container had resolved, set aside while another
-     * panel is current, by class. Held here, not by the frame of `using()` that set them
-     * aside, so that a `using()` of the default panel inside another panel finds them.
-     *
-     * @var array<class-string, mixed>
-     */
-    private array $aside = [];
-
-    /**
      * @param  array<class-string, (Closure(Container, Panel): object)|null>  $perPanel  The services that are per panel, each with the closure that builds it, or null for the container to build it
      */
-    public function __construct(
-        private readonly Container $container,
-        private readonly Config $config,
-        private readonly array $perPanel = [],
-    ) {}
+    public function __construct(private readonly array $perPanel = []) {}
 
     /**
      * Declares a panel, and gives it.
@@ -97,7 +93,7 @@ final class Panels
             self::checkId($id);
         }
 
-        return $this->panels[$id] ??= new Panel($id, $this->config);
+        return $this->panels[$id] ??= new Panel($id);
     }
 
     public function default(): Panel
@@ -122,7 +118,10 @@ final class Panels
      */
     public function current(): Panel
     {
-        return $this->container->make(CurrentPanel::class)->get() ?? $this->default();
+        $container = self::container();
+        $id = $container->bound(self::CURRENT) ? $container->make(self::CURRENT) : null;
+
+        return is_string($id) ? $this->get($id) : $this->default();
     }
 
     /**
@@ -165,9 +164,14 @@ final class Panels
             throw new LogicException(sprintf('%s isn\'t a service of a panel.', $class));
         }
         if ($panel->isDefault() || $this->current()->id !== $panel->id) {
-            $instance = $this->using($panel, fn (): mixed => $this->container->make($class));
+            $instance = $this->using($panel, fn (): mixed => self::container()->make($class));
         } else {
-            $instance = $this->instances[$panel->id][$class] ??= $this->build($panel, $class);
+            $container = self::container();
+            $key = 'panneau.panels.'.$panel->id.':'.$class;
+            if (! $container->bound($key)) {
+                $container->instance($key, $this->build($panel, $class));
+            }
+            $instance = $container->make($key);
         }
         if (! $instance instanceof $class) {
             throw new LogicException(sprintf('The %s of the panel "%s" is a %s.', $class, $panel->id, get_debug_type($instance)));
@@ -180,29 +184,32 @@ final class Panels
     {
         $factory = $this->perPanel[$class] ?? null;
 
-        return $factory !== null ? $factory($this->container, $panel) : $this->container->build($class);
+        return $factory !== null ? $factory(self::container(), $panel) : self::container()->build($class);
     }
 
     /**
      * Records the address of a panel's routes: two panels can't have their routes at the same
-     * domain and path, where the first one would catch the requests of the other.
+     * path on the same domain, where the first one would catch the requests of the other. A
+     * panel without a domain answers on every domain, so it collides with a panel at the same
+     * path on any domain.
      *
      * @internal
      */
     public function claimAddress(Panel $panel, ?string $domain, string $path): void
     {
-        $address = ($domain ?? '').'|'.trim($path, '/');
-        $owner = $this->addresses[$address] ?? null;
-        if ($owner !== null && $owner !== $panel->id) {
-            throw new LogicException(sprintf(
-                'The panels "%s" and "%s" both have their routes at %s/%s: give one of them its own path or domain.',
-                $owner,
-                $panel->id,
-                $domain ?? '',
-                trim($path, '/'),
-            ));
+        $path = trim($path, '/');
+        foreach ($this->addresses[$path] ?? [] as [$otherDomain, $owner]) {
+            if ($owner !== $panel->id && ($domain === null || $otherDomain === null || $domain === $otherDomain)) {
+                throw new LogicException(sprintf(
+                    'The panels "%s" and "%s" both have their routes at %s/%s: give one of them its own path, or both their own domains.',
+                    $owner,
+                    $panel->id,
+                    $domain ?? $otherDomain ?? '',
+                    $path,
+                ));
+            }
         }
-        $this->addresses[$address] = $panel->id;
+        $this->addresses[$path][] = [$domain, $panel->id];
     }
 
     /**
@@ -217,40 +224,47 @@ final class Panels
     public function using(string|Panel $panel, Closure $callback): mixed
     {
         $panel = $panel instanceof Panel ? $this->get($panel->id) : $this->get($panel);
-        $current = $this->container->make(CurrentPanel::class);
-        $previous = $current->get();
-        $from = $previous ?? $this->default();
+        $from = $this->current();
         if ($from->id === $panel->id) {
-            $current->set($panel);
-            try {
-                return $callback($panel);
-            } finally {
-                $current->set($previous);
-            }
+            return $callback($panel);
         }
 
         $this->leave($from);
-        $current->set($panel);
+        $this->setCurrent($panel);
         $this->enter($panel);
         try {
             return $callback($panel);
         } finally {
+            // Nothing is built here: only instances are moved
             $this->leave($panel);
-            $current->set($previous);
+            $this->setCurrent($from);
             $this->enter($from);
+        }
+    }
+
+    private function setCurrent(Panel $panel): void
+    {
+        $container = self::container();
+        if ($panel->isDefault()) {
+            $container->forgetInstance(self::CURRENT);
+        } else {
+            $container->instance(self::CURRENT, $panel->id);
         }
     }
 
     /**
      * Before another panel becomes current: the default panel's services are the container's,
-     * and are set aside; another panel's are kept by `resolve()`.
+     * and are set aside; another panel's are kept under their own keys.
      */
     private function leave(Panel $panel): void
     {
-        if ($panel->isDefault()) {
-            $this->aside = $this->resolvedServices();
+        $container = self::container();
+        if ($panel->isDefault() && ! $container->bound(self::ASIDE)) {
+            $container->instance(self::ASIDE, $this->resolvedServices());
         }
-        $this->forgetServices();
+        foreach (array_keys($this->perPanel) as $class) {
+            $container->forgetInstance($class);
+        }
     }
 
     /**
@@ -259,41 +273,33 @@ final class Panels
      */
     private function enter(Panel $panel): void
     {
-        if (! $panel->isDefault()) {
+        $container = self::container();
+        if (! $panel->isDefault() || ! $container->bound(self::ASIDE)) {
             return;
         }
-        foreach ($this->aside as $class => $instance) {
-            $this->container->instance($class, $instance);
+        $aside = $container->make(self::ASIDE);
+        foreach (is_array($aside) ? $aside : [] as $class => $instance) {
+            $container->instance($class, $instance);
         }
-        $this->aside = [];
+        $container->forgetInstance(self::ASIDE);
     }
 
     /**
-     * The services of the current panel that the container has resolved.
+     * The services of the current panel that the container holds, without building any.
      *
      * @return array<class-string, mixed>
      */
     private function resolvedServices(): array
     {
-        $services = [];
-        foreach (array_keys($this->perPanel) as $class) {
-            if ($this->container->resolved($class)) {
-                $services[$class] = $this->container->make($class);
-            }
-        }
+        $instances = (new ReflectionProperty(Container::class, 'instances'))->getValue(self::container());
+        $instances = is_array($instances) ? $instances : [];
 
-        return $services;
+        return array_intersect_key($instances, $this->perPanel);
     }
 
-    /**
-     * Makes the container resolve the services of a panel again, for the panel that becomes
-     * current.
-     */
-    private function forgetServices(): void
+    private static function container(): Container
     {
-        foreach (array_keys($this->perPanel) as $class) {
-            $this->container->forgetInstance($class);
-        }
+        return Container::getInstance();
     }
 
     /**
@@ -303,7 +309,7 @@ final class Panels
      */
     private function configured(): array
     {
-        $panels = $this->config->get('panneau.panels', []);
+        $panels = self::container()->make('config')->get('panneau.panels', []);
         if (! is_array($panels)) {
             return [];
         }

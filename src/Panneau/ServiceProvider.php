@@ -44,7 +44,6 @@ use Panneau\Http\Middleware\AuthorizeAgents;
 use Panneau\Http\Middleware\ResolveContext;
 use Panneau\Http\Middleware\SetCurrentPanel;
 use Panneau\Navigation\Navigation;
-use Panneau\Panels\CurrentPanel;
 use Panneau\Panels\Panel;
 use Panneau\Panels\Panels;
 use Panneau\Repositories\RepositoryAdapters;
@@ -64,7 +63,7 @@ class ServiceProvider extends BaseServiceProvider
     {
         $this->mergeConfig();
 
-        $this->app->singleton('panneau', fn ($app) => new Panneau($app));
+        $this->app->singleton('panneau', fn (): Panneau => new Panneau);
         $this->app->alias('panneau', Contracts\Panneau::class);
 
         // The panels of the app, and the panel of the current request (decision 0033). The
@@ -84,8 +83,7 @@ class ServiceProvider extends BaseServiceProvider
             ItemSerializer::class => null,
             Authorizer::class => null,
         ];
-        $this->app->singleton(Panels::class, fn ($app): Panels => new Panels($app, $app['config'], $perPanel));
-        $this->app->scoped(CurrentPanel::class, fn (): CurrentPanel => new CurrentPanel);
+        $this->app->singleton(Panels::class, fn (): Panels => new Panels($perPanel));
         foreach (array_keys($perPanel) as $class) {
             $this->app->singleton($class, fn ($app): object => $app->make(Panels::class)->instance($class));
         }
@@ -250,6 +248,9 @@ class ServiceProvider extends BaseServiceProvider
         $user = $request->user();
 
         $by = $user !== null ? 'user:'.$user->getAuthIdentifier() : 'ip:'.$request->ip();
+        // Another panel counts apart (decision 0033); the default panel's keys are as they were
+        $panel = $this->app->make(Panels::class)->current();
+        $by = $panel->isDefault() ? $by : 'panel:'.$panel->id.'|'.$by;
 
         return Limit::perMinute((int) $perMinute)->by($perRoute ? $request->route()?->getName().'|'.$by : $by);
     }

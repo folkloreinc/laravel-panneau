@@ -2,6 +2,7 @@
 
 namespace Panneau\Panels;
 
+use Illuminate\Container\Container;
 use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Arr;
@@ -12,11 +13,13 @@ use Panneau\Http\Middleware\SetCurrentPanel;
  * A panel of the app, and its configuration (decision 0033). The root of `config/panneau.php`
  * is the default panel's; another panel reads `panneau.panels.<id>` first, then the root.
  *
- * - **Merged one section deep.** A section of the root (`auth`, `app`, `list`…) is merged key by
- *   key with the panel's. A value inside a section replaces the root's whole, lists and maps
- *   alike.
- * - **Not inherited**: `path` (the id by default), `domain`, `gate`, `resources`, `pages` and
- *   `menus`. A panel doesn't get the admin's content, path or door.
+ * - **Sections are merged one level deep.** A section (`auth`, `app`, `list`, `search`,
+ *   `aggregates`, `embeds`, `actions`, `files`) is merged key by key with the root's, and must
+ *   be an array. A value inside a section replaces the root's whole, lists and maps alike.
+ * - **Other values are replaced whole**: `name`, `logo`, `locales`, `interface_locales`,
+ *   `middleware`, `theme`.
+ * - **Not inherited**: `path` (the id by default), `domain`, `api` (its `base_url`), `gate`,
+ *   `resources`, `pages` and `menus`. A panel doesn't get the admin's content, address or door.
  * - **App-wide**: `panels`, `roles`, `uploads`, `agents`, `phones`, `money` and `addresses`
  *   are read from the root, and are an error under `panneau.panels.<id>`.
  *
@@ -30,10 +33,11 @@ final class Panel
     public const DEFAULT = 'default';
 
     /**
-     * Ids another panel can't have: the default panel's, and the segments of its route names
-     * (`panneau.api.*`, `panneau.app`, `panneau.mcp`).
+     * Ids another panel can't have: the default panel's, the segments of its route names
+     * (`panneau.api.*`, `panneau.app`, `panneau.mcp`), and of its keys of the session
+     * (`panneau.auth.*`, `panneau.locale`), which another panel's are named after.
      */
-    public const RESERVED = [self::DEFAULT, 'api', 'app', 'mcp'];
+    public const RESERVED = [self::DEFAULT, 'api', 'app', 'mcp', 'auth', 'locale'];
 
     /**
      * Sections of the config that are the app's, the same for every panel.
@@ -41,15 +45,29 @@ final class Panel
     public const SHARED = ['panels', 'roles', 'uploads', 'agents', 'phones', 'money', 'addresses'];
 
     /**
+     * The sections a panel merges key by key with the root's.
+     */
+    public const SECTIONS = ['auth', 'app', 'list', 'search', 'aggregates', 'embeds', 'actions', 'files'];
+
+    /**
      * Keys a panel doesn't inherit from the root, with their value when the panel sets none.
      * `null` for `path` stands for the panel's id.
      */
-    private const OWN = ['path' => null, 'domain' => null, 'gate' => null, 'resources' => [], 'pages' => [], 'menus' => []];
+    private const OWN = ['path' => null, 'domain' => null, 'gate' => null, 'api' => ['base_url' => null], 'resources' => [], 'pages' => [], 'menus' => []];
 
+    /**
+     * @param  Config|null  $config  The config to read, or null for the config of the current
+     *                               container, read on each call (a clone of the app under Octane).
+     */
     public function __construct(
         public readonly string $id,
-        private readonly Config $config,
+        private readonly ?Config $config = null,
     ) {}
+
+    private function repository(): Config
+    {
+        return $this->config ?? Container::getInstance()->make('config');
+    }
 
     public function isDefault(): bool
     {
@@ -128,34 +146,43 @@ final class Panel
     {
         $section = explode('.', $key, 2)[0];
         if ($this->isDefault() || in_array($section, self::SHARED, true)) {
-            return $this->config->get('panneau.'.$key, $default);
+            return $this->repository()->get('panneau.'.$key, $default);
         }
         $own = $this->overrides();
         if (array_key_exists($section, self::OWN)) {
-            if (Arr::has($own, $key)) {
-                return Arr::get($own, $key);
+            // `null`, such as an `env()` that isn't set, is no value: the panel's own default
+            $value = Arr::get($own, $key);
+            if ($value !== null) {
+                return $value;
             }
             $defaults = [...self::OWN, 'path' => $this->id];
 
             return Arr::get($defaults, $key, $default);
         }
         if (! array_key_exists($section, $own)) {
-            return $this->config->get('panneau.'.$key, $default);
+            return $this->repository()->get('panneau.'.$key, $default);
         }
 
         $value = $own[$section];
+        if (! in_array($section, self::SECTIONS, true)) {
+            // Replaced whole
+            return $key === $section ? $value : Arr::get(is_array($value) ? $value : [], substr($key, strlen($section) + 1), $default);
+        }
+        if (! is_array($value)) {
+            throw new LogicException(sprintf('panneau.panels.%s.%s must be an array of the keys of `%2$s` the panel changes, such as [\'enabled\' => false].', $this->id, $section));
+        }
         if ($key === $section) {
-            $root = $this->config->get('panneau.'.$section);
+            $root = $this->repository()->get('panneau.'.$section);
 
-            return self::isMap($value) && self::isMap($root) ? array_replace($root, $value) : $value;
+            return is_array($root) ? array_replace($root, $value) : $value;
         }
         $rest = substr($key, strlen($section) + 1);
         $first = explode('.', $rest, 2)[0];
-        if (is_array($value) && array_key_exists($first, $value)) {
+        if (array_key_exists($first, $value)) {
             return Arr::get($value, $rest, $default);
         }
 
-        return self::isMap($value) ? $this->config->get('panneau.'.$key, $default) : $default;
+        return $this->repository()->get('panneau.'.$key, $default);
     }
 
     /**
@@ -165,7 +192,7 @@ final class Panel
      */
     private function overrides(): array
     {
-        $panels = $this->config->get('panneau.panels', []);
+        $panels = $this->repository()->get('panneau.panels', []);
         $own = is_array($panels) ? ($panels[$this->id] ?? []) : [];
         if (! is_array($own)) {
             throw new LogicException(sprintf('panneau.panels.%s must be an array of the keys the panel changes.', $this->id));
@@ -181,15 +208,5 @@ final class Panel
 
         /** @var array<string, mixed> $own */
         return $own;
-    }
-
-    /**
-     * A section merged key by key: an array with keys, or an empty one.
-     *
-     * @phpstan-assert-if-true array<mixed> $value
-     */
-    private static function isMap(mixed $value): bool
-    {
-        return is_array($value) && ($value === [] || ! array_is_list($value));
     }
 }

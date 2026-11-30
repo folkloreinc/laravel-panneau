@@ -75,6 +75,9 @@ class PanelContractTest extends HttpTestCase
         $this->deleteJson(self::STATS.'/resources/posts/'.$created->json('data.id'))->assertNoContent();
         $this->getJson(self::STATS.'/resources/posts/999')->assertNotFound();
         $this->getJson(self::STATS.'/resources/images')->assertNotFound();
+        // Runs are the stats panel's only
+        $this->getJson(self::STATS.'/resources/runs')->assertOk();
+        $this->getJson(self::API.'/resources/runs')->assertNotFound();
     }
 
     public function test_actions_checks_search_and_options(): void
