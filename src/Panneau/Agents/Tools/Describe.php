@@ -9,6 +9,8 @@ use Panneau\Agents\ToolCall;
 use Panneau\Definition\DefinitionBuilder;
 use Panneau\Fields\Field;
 use Panneau\Fields\Group;
+use Panneau\Fields\Repeater;
+use Panneau\Forms\FormMode;
 use Panneau\Resources\Resource;
 use Panneau\Resources\ResourceRegistry;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -16,7 +18,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 /**
  * `describe`: the resources the user can list, or one of them, from their definition. The fields
  * of a resource give the `example` of their value (`Field::example()`), which the definition of
- * the app doesn't carry.
+ * the app doesn't carry: at every level, keyed by locale for a localized field.
  */
 final class Describe extends BaseTool
 {
@@ -104,32 +106,39 @@ final class Describe extends BaseTool
             throw new NotFoundHttpException(sprintf('No resource "%s".', $id));
         }
 
+        $locales = is_array($definition['locales'] ?? null) ? array_values(array_filter($definition['locales'], is_string(...))) : [];
+        $blockTypeSets = is_array($definition['blockTypeSets'] ?? null) ? $definition['blockTypeSets'] : [];
+
         return $this->description->resource(
-            $this->withExamples($described, $resource),
+            $this->withExamples($described, $resource, $locales, $blockTypeSets),
             $arguments['parts'] ?? ResourceDescription::PARTS,
             $this->resources->hasTrash($resource),
             $this->resources->duplicable($resource),
-            is_array($definition['blockTypeSets'] ?? null) ? $definition['blockTypeSets'] : [],
+            $blockTypeSets,
         );
     }
 
     /**
      * The definition of a resource, with the `example` of each field that gives one, found by
-     * name among the fields of the resource, of its types, and of their groups.
+     * name among the fields of the resource, of its types, and at every level: in groups, in
+     * repeaters, and in the block types of repeaters, those of the definition's `blockTypeSets`
+     * included, which get their examples there.
      *
      * @param  array<string, mixed>  $definition
+     * @param  list<string>  $locales  The content locales of the definition.
+     * @param  array<array-key, mixed>  $blockTypeSets
      * @return array<string, mixed>
      */
-    private function withExamples(array $definition, Resource $resource): array
+    private function withExamples(array $definition, Resource $resource, array $locales, array &$blockTypeSets): array
     {
-        $definition['fields'] = self::examples($definition['fields'] ?? [], $resource->allFields());
+        $definition['fields'] = self::examples($definition['fields'] ?? [], $resource->allFields(), $locales, $blockTypeSets);
         $types = [];
         foreach ($resource->resourceTypes() as $type) {
             $types[$type->id()] = $resource->fieldsOfType($type);
         }
         foreach (is_array($definition['types'] ?? null) ? $definition['types'] : [] as $index => $type) {
             if (is_array($type) && isset($types[$type['id'] ?? null])) {
-                $definition['types'][$index]['fields'] = self::examples($type['fields'] ?? [], $types[$type['id']]);
+                $definition['types'][$index]['fields'] = self::examples($type['fields'] ?? [], $types[$type['id']], $locales, $blockTypeSets);
             }
         }
 
@@ -138,8 +147,10 @@ final class Describe extends BaseTool
 
     /**
      * @param  list<Field>  $fields
+     * @param  list<string>  $locales
+     * @param  array<array-key, mixed>  $blockTypeSets
      */
-    private static function examples(mixed $definitions, array $fields): mixed
+    private static function examples(mixed $definitions, array $fields, array $locales, array &$blockTypeSets): mixed
     {
         if (! is_array($definitions)) {
             return $definitions;
@@ -153,15 +164,67 @@ final class Describe extends BaseTool
             if ($field === null) {
                 continue;
             }
-            $example = $field->example();
+            $example = self::example($field, $locales);
             if ($example !== null) {
                 $definitions[$index]['example'] = $example;
             }
             if ($field instanceof Group && isset($definition['fields'])) {
-                $definitions[$index]['fields'] = self::examples($definition['fields'], $field->getFields());
+                $definitions[$index]['fields'] = self::examples($definition['fields'], $field->getFields(), $locales, $blockTypeSets);
+            }
+            if (! $field instanceof Repeater) {
+                continue;
+            }
+            if (isset($definition['fields'])) {
+                $definitions[$index]['fields'] = self::examples($definition['fields'], $field->getFields(), $locales, $blockTypeSets);
+            }
+            if (is_array($definition['types'] ?? null)) {
+                $definitions[$index]['types'] = self::blockTypeExamples($definition['types'], $field, $locales, $blockTypeSets);
+            }
+            $set = $definition['typeSet'] ?? null;
+            if ((is_string($set) || is_int($set)) && is_array($blockTypeSets[$set] ?? null)) {
+                $blockTypeSets[$set] = self::blockTypeExamples($blockTypeSets[$set], $field, $locales, $blockTypeSets);
             }
         }
 
         return $definitions;
+    }
+
+    /**
+     * The block types of a repeater, with the examples of their fields.
+     *
+     * @param  array<array-key, mixed>  $types
+     * @param  list<string>  $locales
+     * @param  array<array-key, mixed>  $blockTypeSets
+     * @return array<array-key, mixed>
+     */
+    private static function blockTypeExamples(array $types, Repeater $repeater, array $locales, array &$blockTypeSets): array
+    {
+        foreach ($types as $index => $type) {
+            if (is_array($type) && is_string($type['id'] ?? null) && isset($type['fields'])) {
+                $types[$index]['fields'] = self::examples($type['fields'], $repeater->fieldsOfBlock(['type' => $type['id']]), $locales, $blockTypeSets);
+            }
+        }
+
+        return $types;
+    }
+
+    /**
+     * The example of a field: keyed by locale for a localized field, in the locales it requires,
+     * or the first locale of the definition.
+     *
+     * @param  list<string>  $locales
+     */
+    private static function example(Field $field, array $locales): mixed
+    {
+        $example = $field->example();
+        if ($example === null || ! $field->isLocalized() || $locales === []) {
+            return $example;
+        }
+        $required = array_values(array_filter(
+            $locales,
+            fn (string $locale): bool => $field->isRequiredIn($locale, FormMode::Create) || $field->isRequiredIn($locale, FormMode::Update),
+        ));
+
+        return array_fill_keys($required !== [] ? $required : [$locales[0]], $example);
     }
 }
