@@ -100,7 +100,7 @@ final class RunAction
             $this->validator,
             $action->fields(),
             is_array($payload['values'] ?? null) ? $payload['values'] : [],
-            $this->validationContext($request, FormMode::Create, uploads: $uploads),
+            $this->validationContext($user, $request, FormMode::Create, uploads: $uploads),
             $action->layout(),
         );
 
@@ -150,7 +150,7 @@ final class RunAction
             $this->validator,
             $action->fields(),
             is_array($payload['values'] ?? null) ? $payload['values'] : [],
-            $this->validationContext($request, FormMode::Create, uploads: $this->uploadResolver($user)),
+            $this->validationContext($user, $request, FormMode::Create, uploads: $this->uploadResolver($user)),
             $action->layout(),
         );
         $selection = $payload['selection'] ?? null;

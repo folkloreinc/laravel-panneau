@@ -335,7 +335,8 @@ class Media extends Field
 
                 return;
             }
-            if ($context->media !== null && ($context->media)($library, $id) === null) {
+            $stored = fn (): bool => $this->storesReference($context, $attribute, $id, $library);
+            if ($context->media !== null && ($context->media)($library, $id, $stored) === null) {
                 $fail(__('The selected :attribute is invalid.'));
             }
         };
@@ -455,11 +456,14 @@ class Media extends Field
      */
     private function foundMediaRules(ValidationContext $context, array $libraries): array
     {
-        $found = function (mixed $value) use ($context, $libraries): ?array {
+        $found = function (string $attribute, mixed $value) use ($context, $libraries): ?array {
             $id = self::idOf($value);
             $library = self::libraryOf($value, $libraries);
+            if ($id === null || $library === false || $context->media === null) {
+                return null;
+            }
 
-            return $id !== null && $library !== false && $context->media !== null ? ($context->media)($library, $id) : null;
+            return ($context->media)($library, $id, fn (): bool => $this->storesReference($context, $attribute, $id, $library));
         };
         $checks = [];
         foreach ($this->portableRules as $rule) {
@@ -468,7 +472,7 @@ class Media extends Field
             if ($rule['rule'] === 'accept' && is_array($value)) {
                 $types = array_values(array_filter($value, is_string(...)));
                 $checks[] = function (string $attribute, mixed $entry, Closure $fail) use ($found, $types, $message): void {
-                    $media = $found($entry);
+                    $media = $found($attribute, $entry);
                     $mime = $media['mime'] ?? null;
                     if ($media !== null && (! is_string($mime) || ! self::matchesMime($mime, $types))) {
                         $fail($message ?? __('The :attribute must be a file of type: :types.', ['types' => implode(', ', $types)]));
@@ -477,7 +481,7 @@ class Media extends Field
             }
             if ($rule['rule'] === 'maxSize' && is_int($value)) {
                 $checks[] = function (string $attribute, mixed $entry, Closure $fail) use ($found, $value, $message): void {
-                    $media = $found($entry);
+                    $media = $found($attribute, $entry);
                     $size = $media['size'] ?? null;
                     if ($media !== null && (! is_int($size) || $size > $value)) {
                         $fail($message ?? __('The :attribute must not be larger than :size bytes.', ['size' => $value]));

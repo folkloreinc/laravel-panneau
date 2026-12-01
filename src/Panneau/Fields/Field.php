@@ -792,6 +792,72 @@ abstract class Field
     protected function collectNestedRules(RuleSet $rules, string $path, mixed $value, ValidationContext $context): void {}
 
     /**
+     * Whether the item being updated already stores a reference at the place of a value: the
+     * id of a related item or a media, at the value's path, where the indices of blocks and of
+     * the entries of a list are `*` (a block can move, a list can be reordered). A stored entry
+     * that names another resource doesn't count. Validation checks such a reference within the
+     * scope of its resource, but doesn't ask whether the user may view it, so that a value the
+     * user can't view doesn't stop the save of an item that keeps it.
+     *
+     * @internal
+     */
+    protected function storesReference(ValidationContext $context, string $path, string $id, ?string $resource = null): bool
+    {
+        if ($context->item === null) {
+            return false;
+        }
+        $segments = array_map(fn (string $segment): string => ctype_digit($segment) ? '*' : $segment, explode('.', $path));
+        if ($segments[0] === $this->name && $this->resolveUsing !== null) {
+            $value = ($this->resolveUsing)($context->item, $this);
+            $stored = count($segments) > 1 ? data_get($value, implode('.', array_slice($segments, 1))) : $value;
+        } else {
+            $stored = data_get($context->item, implode('.', $segments));
+        }
+
+        return in_array($id, self::referencedIds($stored, $resource), true);
+    }
+
+    /**
+     * The ids that a stored value references: ids, objects with an `id` (an entity, a model, a
+     * reference), and lists or locales of them.
+     *
+     * @return list<string>
+     */
+    private static function referencedIds(mixed $value, ?string $resource): array
+    {
+        if (is_int($value) || is_string($value) && $value !== '') {
+            return [(string) $value];
+        }
+        $isEntry = is_array($value) ? array_key_exists('id', $value) : is_object($value) && ! is_iterable($value);
+        if ($isEntry) {
+            $named = data_get($value, 'resource');
+            if (is_string($named) && $resource !== null && $named !== $resource) {
+                return [];
+            }
+            $id = data_get($value, 'id');
+            if (is_int($id) || is_string($id) && $id !== '') {
+                return [(string) $id];
+            }
+            if ($value instanceof \stdClass) {
+                // The locales of a value decoded from JSON
+                return self::referencedIds(get_object_vars($value), $resource);
+            }
+
+            return [];
+        }
+        if (is_iterable($value)) {
+            $ids = [];
+            foreach ($value as $entry) {
+                array_push($ids, ...self::referencedIds($entry, $resource));
+            }
+
+            return $ids;
+        }
+
+        return [];
+    }
+
+    /**
      * The portable rules, as Laravel rules: those that apply in a mode, or all of them.
      *
      * @return list<mixed>

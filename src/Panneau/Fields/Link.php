@@ -435,7 +435,8 @@ class Link extends Field
 
                 return;
             }
-            if ($context->relationExists !== null && ! ($context->relationExists)($resource, $id)) {
+            if ($context->relationExists !== null
+                && ! ($context->relationExists)($resource, $id, fn (): bool => $this->storesReference($context, $attribute, $id, $resource))) {
                 $fail(__('The selected :attribute is invalid.'));
             }
         };

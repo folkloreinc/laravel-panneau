@@ -130,7 +130,7 @@ class Relation extends Field
                 return;
             }
             if ($this->resource !== null && $context->relationExists !== null
-                && ! ($context->relationExists)($this->resource, $id)) {
+                && ! ($context->relationExists)($this->resource, $id, fn (): bool => $this->storesReference($context, $attribute, $id))) {
                 $fail(__('The selected :attribute is invalid.'));
             }
         };

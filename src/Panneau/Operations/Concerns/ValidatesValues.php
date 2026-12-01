@@ -9,11 +9,12 @@ use Panneau\Forms\FormMode;
 use Panneau\Forms\ValidationContext;
 use Panneau\Media\MediaReferences;
 use Panneau\Resources\MediaResource;
+use Panneau\Resources\Resource;
 use Panneau\Uploads\Upload;
 
 /**
  * The context to validate values in, with the uploads of the user. The class that uses it has
- * `$resources`, `$definition` and `$uploads`, and uses `ResolvesItems`.
+ * `$resources`, `$definition`, `$uploads` and `$authorizer`, and uses `ResolvesItems`.
  *
  * @internal
  */
@@ -25,7 +26,7 @@ trait ValidatesValues
      * @param  (Closure(string, string, ?string, ?Closure): bool)|null  $valueExists  For unique
      *                                                                                slugs, from `FieldChecks::lookup()`.
      */
-    protected function validationContext(Request $request, FormMode $mode, Closure $uploads, bool $partial = false, ?object $item = null, ?MediaReferences $media = null, ?Closure $valueExists = null): ValidationContext
+    protected function validationContext(?Authenticatable $user, Request $request, FormMode $mode, Closure $uploads, bool $partial = false, ?object $item = null, ?MediaReferences $media = null, ?Closure $valueExists = null): ValidationContext
     {
         $media ??= $this->mediaReferences($request);
 
@@ -34,9 +35,9 @@ trait ValidatesValues
             locales: $this->definition->locales(),
             partial: $partial,
             item: $item,
-            relationExists: $this->relationExists($media),
+            relationExists: $this->relationExists($user, $media),
             uploads: $uploads,
-            media: fn (?string $library, string $id): ?array => $media->media($library, $id),
+            media: $this->viewableMedia($user, $media),
             valueExists: $valueExists,
             libraries: fn (array $libraries): array => array_map(
                 fn (MediaResource $library): string => $library->id(),
@@ -71,17 +72,18 @@ trait ValidatesValues
     }
 
     /**
-     * Whether an id exists in a resource, within its scope: found with the ids queued for the
-     * same resource, once per request.
+     * Whether an id is of an item of a resource, within its scope, that the user may reference:
+     * found with the ids queued for the same resource, once per request.
      *
-     * @return Closure(string, string): bool
+     * @return Closure(string, string, (Closure(): bool)|null=): bool
      */
-    private function relationExists(MediaReferences $media): Closure
+    private function relationExists(?Authenticatable $user, MediaReferences $media): Closure
     {
-        return function (string $resource, string $id) use ($media): bool {
+        return function (string $resource, string $id, ?Closure $stored = null) use ($user, $media): bool {
             $related = $this->resources->resolve($resource);
+            $item = $related !== null ? $media->item($related, $id) : null;
 
-            return $related !== null && $media->item($related, $id) !== null;
+            return $related !== null && $item !== null && $this->mayReference($user, $related, $item, $stored);
         };
     }
 
@@ -98,5 +100,35 @@ trait ValidatesValues
                 $media->queue($related, $id);
             }
         };
+    }
+
+    /**
+     * The `MediaInfo` of a media of a library, within its scope, that the user may reference.
+     *
+     * @return Closure(string|null, string, (Closure(): bool)|null=): (array<string, mixed>|null)
+     */
+    private function viewableMedia(?Authenticatable $user, MediaReferences $media): Closure
+    {
+        return function (?string $library, string $id, ?Closure $stored = null) use ($user, $media): ?array {
+            $resource = $this->resources->library($library);
+            $item = $resource !== null ? $media->find($resource, $id) : null;
+
+            return $resource !== null && $item !== null && $this->mayReference($user, $resource, $item, $stored)
+                ? $resource->media($item)
+                : null;
+        };
+    }
+
+    /**
+     * Whether a value may reference a related item, found within the scope of its resource: the
+     * user may view it (the `view` of its policy, as the show operation checks), or the item
+     * being updated already stores it at the value's place.
+     *
+     * @param  (Closure(): bool)|null  $stored
+     */
+    private function mayReference(?Authenticatable $user, Resource $related, object $item, ?Closure $stored): bool
+    {
+        return $this->authorizer->allowsItem($user, $related, 'view', $item)
+            || ($stored !== null && $stored());
     }
 }
