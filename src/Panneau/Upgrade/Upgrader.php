@@ -148,7 +148,7 @@ final class Upgrader
 
             return;
         }
-        $converted = (new ConfigConverter($stub, $config, $this->audit->guard(), $this->audit->middleware(), $this->audit->entry()))->convert();
+        $converted = (new ConfigConverter($stub, $config, $this->audit->guard(), $this->audit->middleware(), $this->audit->entry(), $this->audit->localesResolver()))->convert();
         $this->write(Audit::CONFIG, $converted, true);
     }
 
