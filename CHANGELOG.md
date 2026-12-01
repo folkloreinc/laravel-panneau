@@ -18,6 +18,10 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 - `composer.json` declares a `conflict` with `folklore/laravel-mediatheque` `>=2.0.0-alpha.1 <2.0.0-alpha.8`, the alphas that can't replace a media's file or give its transform: `MediathequeResource` would fail at runtime with them. 1.x stays allowed (#103).
 - Items give `relation` and `media` values, and the pages and files of `link` values, as references at every level: in groups, in the blocks of repeaters (with the fields of each block's type) and in each locale of a localized group or repeater, as at the top. A related item given as an object (an entity, a model) is a reference instead of `{}`; ids stored in JSON are found within the scope of the related resource, in one query per resource for a page of items; a media given as a model of its library is referenced by the id the library finds it with. Nested `media` values were `{ "id", "resource", "transform" }`: they are now `MediaReference`s, with `label` and `media`, which saving accepts as before. Saving an item back unchanged keeps every relation and media (#117).
 
+### Removed
+
+- `MediaReferences::preload()`: nothing calls it since the global search preloads its results with `ItemSerializer::preload()`, which also finds the media of `media` fields (#343).
+
 ### Fixed
 
 - `panneau:install --upgrade --check`: a class that extends or implements a 1.x contract is one finding, with the other uses of its file under it, and the lines of a flow list of branches over several lines (`branches: [\n  develop,\n  panneau-5 ]`) in a workflow's triggers are no longer reported (#126).
