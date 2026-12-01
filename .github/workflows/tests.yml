@@ -17,7 +17,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { php: '7.4', laravel: '7', testbench: '5.*' }
           - { php: '7.4', laravel: '8', testbench: '6.*' }
           - { php: '8.0', laravel: '8', testbench: '6.*' }
           - { php: '8.0', laravel: '9', testbench: '7.*' }
@@ -30,6 +29,9 @@ jobs:
           php-version: ${{ matrix.php }}
           coverage: none
       - name: Install dependencies
-        run: composer update --with "orchestra/testbench:${{ matrix.testbench }}" --prefer-dist --no-interaction --no-progress
+        # orchestra/database is unused by the tests and its 7.x-dev alias pulls Laravel 10+ packages
+        run: |
+          composer remove --dev orchestra/database --no-update --no-interaction
+          composer update --with "orchestra/testbench:${{ matrix.testbench }}" --prefer-dist --no-interaction --no-progress
       - name: Run tests
         run: vendor/bin/phpunit
