@@ -4,7 +4,6 @@ namespace Panneau\Fields;
 
 use Closure;
 use InvalidArgumentException;
-use Panneau\Fields\Concerns\ValidatesEachLocale;
 use Panneau\Forms\RuleSet;
 use Panneau\Forms\ValidationContext;
 use Panneau\Forms\Values;
@@ -28,8 +27,6 @@ use Panneau\Rules\PostalCode;
  */
 class Address extends Field
 {
-    use ValidatesEachLocale;
-
     /**
      * The parts of an address, in the order of the value.
      */
