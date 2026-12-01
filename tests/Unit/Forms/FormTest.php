@@ -2,6 +2,7 @@
 
 namespace Panneau\Tests\Unit\Forms;
 
+use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Panneau\Contracts\EmbedResolver;
@@ -923,6 +924,84 @@ class FormTest extends TestCase
         );
         $this->assertSame(['https://www.youtube.com/watch?v=1', 'https://example.com/post'], $resolved);
         $this->assertSame(['video' => null], Form::prepare($fields, ['video' => null], new SaveContext));
+    }
+
+    public function test_an_unchanged_embed_keeps_the_stored_value_of_an_entity_wherever_it_is(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake();
+
+        $youtube = ['url' => 'https://www.youtube.com/watch?v=1', 'type' => 'video', 'title' => 'Stored', 'html' => '<iframe></iframe>'];
+        // A provider outside `panneau.embeds.providers`: its extra keys can't be resolved again
+        $facebook = ['url' => 'https://www.facebook.com/watch/?v=2', 'title' => 'Kept', 'thumbnail_url' => 'https://example.com/2.jpg'];
+        $entity = new class($youtube, $facebook)
+        {
+            /**
+             * @param  array<string, string>  $youtube
+             * @param  array<string, string>  $facebook
+             */
+            public function __construct(private array $youtube, private array $facebook) {}
+
+            /** @return array<string, string> */
+            public function video(): array
+            {
+                return $this->youtube;
+            }
+
+            /** @return array<string, array<string, string>> */
+            public function localizedVideo(): array
+            {
+                return ['fr' => $this->youtube, 'en' => $this->facebook];
+            }
+
+            /** @return array<string, mixed> */
+            public function details(): array
+            {
+                return ['credits' => 'Someone', 'video' => $this->facebook];
+            }
+
+            /** @return list<array<string, mixed>> */
+            public function blocks(): array
+            {
+                return [
+                    ['type' => 'text', 'body' => 'Hi'],
+                    ['type' => 'video', 'video' => ['embed' => $this->youtube]],
+                    ['type' => 'video', 'video' => ['embed' => $this->facebook]],
+                ];
+            }
+        };
+        $fields = [
+            Embed::make('video')->resolveUsing(fn (object $item): mixed => $item->video()),
+            Embed::make('localized_video')->localized()->resolveUsing(fn (object $item): mixed => $item->localizedVideo()),
+            Group::make('details')->fields([Text::make('credits'), Embed::make('video')])->resolveUsing(fn (object $item): mixed => $item->details()),
+            Repeater::make('blocks')->types([
+                BlockType::make('text', 'Text', [Text::make('body')]),
+                BlockType::make('video', 'Video', [Group::make('video')->fields([Embed::make('embed')])]),
+            ])->resolveUsing(fn (object $item): mixed => $item->blocks()),
+        ];
+
+        $values = $this->validate($fields, [
+            'video' => ['url' => $youtube['url']],
+            'localized_video' => ['fr' => ['url' => $youtube['url']], 'en' => ['url' => $facebook['url']]],
+            'details' => ['credits' => 'Someone else', 'video' => ['url' => $facebook['url']]],
+            'blocks' => [
+                ['type' => 'text', 'body' => 'Hi'],
+                ['type' => 'video', 'video' => ['embed' => ['url' => $youtube['url']]]],
+                ['type' => 'video', 'video' => ['embed' => ['url' => $facebook['url']]]],
+            ],
+        ]);
+
+        $this->assertSame([
+            'video' => $youtube,
+            'localized_video' => ['fr' => $youtube, 'en' => $facebook],
+            'details' => ['credits' => 'Someone else', 'video' => $facebook],
+            'blocks' => [
+                ['type' => 'text', 'body' => 'Hi'],
+                ['type' => 'video', 'video' => ['embed' => $youtube]],
+                ['type' => 'video', 'video' => ['embed' => $facebook]],
+            ],
+        ], Form::prepare($fields, $values, new SaveContext(FormMode::Update, $entity)));
+        Http::assertNothingSent();
     }
 
     public function test_the_providers_of_an_embed_are_checked_with_its_resolved_url(): void

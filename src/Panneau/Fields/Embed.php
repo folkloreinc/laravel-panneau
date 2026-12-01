@@ -17,8 +17,9 @@ use Panneau\Forms\ValidationContext;
  *
  * Only the URL is taken from the request. Saving resolves it again through the
  * `EmbedResolver` (from its cache, usually), so the title, the thumbnail and the HTML always
- * come from the provider. A URL that doesn't change keeps the value the item has, and a URL
- * that can't be resolved is saved alone, `{ "url" }`.
+ * come from the provider. A URL that doesn't change keeps the value the item has, as it is
+ * serialized (`SaveContext::previous()`), without resolving it, and a URL that can't be resolved
+ * is saved alone, `{ "url" }`.
  *
  * `providers()` limits the providers: the server then resolves the URL when it validates it,
  * and refuses a URL that it can't resolve, or whose provider isn't listed.
@@ -133,7 +134,7 @@ class Embed extends Field
             return $value;
         }
         $url = $value['url'];
-        $previous = $context->item !== null ? data_get($context->item, $path) : null;
+        $previous = $context->previous($path);
         if (is_array($previous) && ($previous['url'] ?? null) === $url) {
             return $previous;
         }
