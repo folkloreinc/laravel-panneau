@@ -15,15 +15,21 @@ final readonly class ValidationContext
      * @param  list<string>  $locales  Locales of localized fields.
      * @param  bool  $partial  Only the fields present in the values are validated (`PATCH`).
      * @param  object|null  $item  The item being updated.
-     * @param  (Closure(string, string): bool)|null  $relationExists  Whether an id exists in a
-     *                                                                resource, for relation fields.
+     * @param  (Closure(string, string, (Closure(): bool)|null=): bool)|null  $relationExists
+     *                                                                                         Whether an id is of an item of a resource, within its scope,
+     *                                                                                         that the user may view (its policy's `view`), for relation
+     *                                                                                         fields and the pages of link fields. The third argument tells
+     *                                                                                         whether the item being updated already stores the id at the
+     *                                                                                         value's place: it is asked only when the user may not view the
+     *                                                                                         related item, and such a value is accepted.
      * @param  (Closure(mixed): ?Upload)|null  $uploads  Resolves an upload reference
      *                                                   (`{ "upload": "upl_…" }`) for the user,
      *                                                   for file fields.
-     * @param  (Closure(string|null, string): (array<string, mixed>|null))|null  $media  The
-     *                                                                                   media of an id in a library (by id or class, or
-     *                                                                                   null for the only library), within its scope, for
-     *                                                                                   media fields: the protocol's `MediaInfo`, or null.
+     * @param  (Closure(string|null, string, (Closure(): bool)|null=): (array<string, mixed>|null))|null  $media
+     *                                                                                                            The media of an id in a library (by id or class, or null for the only
+     *                                                                                                            library), within its scope, that the user may view, for media fields:
+     *                                                                                                            the protocol's `MediaInfo`, or null. The third argument is as for
+     *                                                                                                            `$relationExists`.
      * @param  (Closure(string, string, ?string, ?Closure): bool)|null  $valueExists  Whether
      *                                                                                another item of the resource, within its scope, has a value
      *                                                                                of a field at the top of the resource (name, value, locale),

@@ -73,6 +73,7 @@ final class CreateItem
             $fields,
             $values,
             $this->validationContext(
+                $user,
                 $request,
                 FormMode::Create,
                 uploads: $uploads,

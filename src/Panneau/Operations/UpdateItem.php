@@ -89,6 +89,7 @@ final class UpdateItem
             $fields,
             $values,
             $this->validationContext(
+                $user,
                 $request,
                 FormMode::Update,
                 uploads: $uploads,
