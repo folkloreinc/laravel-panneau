@@ -336,6 +336,35 @@ class UpgradeCommandTest extends TestCase
         $this->assertSame('app/Panneau/Resources/BlockWithBlocks.php:7', $this->finding('contracts', 'BlockWithBlocks implements ResourceType')->location);
     }
 
+    public function test_the_check_lists_a_helper_that_implements_a_1x_contract_once(): void
+    {
+        $this->project('v1.3');
+        file_put_contents($this->project.'/app/Panneau/Resources/BlockWithBlocks.php', <<<'PHP'
+            <?php
+
+            namespace App\Panneau\Resources;
+
+            use Panneau\Contracts\Resource;
+            use Panneau\Contracts\ResourceItem;
+            use Panneau\Contracts\ResourceType;
+
+            class BlockWithBlocks implements ResourceType
+            {
+                public function blocks(ResourceItem $item, Resource $resource): array
+                {
+                    return $item instanceof ResourceItem ? [] : [$resource];
+                }
+            }
+            PHP);
+
+        $contracts = $this->audit()->section('contracts');
+        $helper = $this->finding('contracts', 'BlockWithBlocks implements ResourceType');
+        $this->assertSame('app/Panneau/Resources/BlockWithBlocks.php:9', $helper->location);
+        $this->assertSame('app/Panneau/Resources/BlockWithBlocks.php:11', $helper->detail('Panneau\\Contracts\\ResourceItem ×2')?->location);
+        $this->assertNotNull($helper->detail('Panneau\\Contracts\\Resource'));
+        $this->assertCount(1, array_filter($contracts->findings, fn (Finding $finding): bool => str_starts_with((string) $finding->location, 'app/Panneau/Resources/BlockWithBlocks.php')));
+    }
+
     public function test_the_check_lists_the_uses_of_1x_contracts_once_by_file(): void
     {
         $this->project('v1.3');
@@ -421,6 +450,33 @@ class UpgradeCommandTest extends TestCase
         $this->assertNull($deployment->find('"on": { push: { branches: [panneau-5] } }'));
         // A branches: key of a step isn't a trigger
         $this->assertSame('.github/workflows/deploy-admin.yml:9', $this->finding('deployment', 'branches: panneau-admin')->location);
+    }
+
+    public function test_the_check_skips_a_flow_list_of_branches_over_several_lines(): void
+    {
+        $this->project('v1.3');
+        file_put_contents($this->project.'/.github/workflows/deploy-admin.yml', <<<'YAML'
+            on:
+                push:
+                    branches: [
+                        develop,
+                        panneau-5 ]
+                    tags: [ # releases
+                        'panneau-*'
+                    ]
+
+            jobs:
+                deploy:
+                    runs-on: ubuntu-24.04
+                    steps:
+                        - run: ./deploy-panneau.sh
+            YAML);
+        $deployment = $this->audit()->section('deployment');
+
+        $this->assertNull($deployment->find('panneau-5 ]'));
+        $this->assertNull($deployment->find("'panneau-*'"));
+        // The lines after the list are read again
+        $this->assertSame('.github/workflows/deploy-admin.yml:14', $this->finding('deployment', '- run: ./deploy-panneau.sh')->location);
     }
 
     public function test_an_on_key_of_a_step_is_not_a_trigger(): void
