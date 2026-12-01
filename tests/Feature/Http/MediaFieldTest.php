@@ -127,8 +127,12 @@ class MediaFieldTest extends HttpTestCase
         $response->assertJsonPath('data.gallery.1.transform', ['rotate' => 180]);
         $response->assertJsonPath('data.attachment.label', 'Terms')->assertJsonPath('data.attachment.media.type', 'document');
         $this->assertArrayNotHasKey('transform', $response->json('data.attachment'));
-        // In blocks, values keep their id and transform
-        $response->assertJsonPath('data.blocks.0.image', ['id' => (string) $first->id, 'transform' => ['flipY' => true]]);
+        // In blocks, values are references too, with their transform (#117)
+        $response->assertJsonPath('data.blocks.0.image.id', (string) $first->id)
+            ->assertJsonPath('data.blocks.0.image.resource', 'images')
+            ->assertJsonPath('data.blocks.0.image.media.type', 'image')
+            ->assertJsonPath('data.blocks.0.image.transform', ['flipY' => true]);
+        $this->assertMatchesComponent($response->json('data.blocks.0.image'), 'MediaReference');
         $this->assertReferences($response->json('data'));
 
         $this->getJson(self::API.'/resources/articles/'.$article->id)->assertOk()->assertJsonPath('data.cover.transform', self::TRANSFORM + ['tool' => ['strength' => 2]]);
@@ -305,7 +309,9 @@ class MediaFieldTest extends HttpTestCase
 
         $id = $this->postJson(self::API.'/resources/articles', ['title' => 'An article', 'video' => $video])
             ->assertCreated()
-            ->assertJsonPath('data.video', $video)
+            ->assertJsonPath('data.video.fr.media.id', (string) $image->id)
+            ->assertJsonPath('data.video.fr.embed', null)
+            ->assertJsonPath('data.video.en', null)
             ->json('data.id');
         $this->assertSame($video, Article::query()->findOrFail($id)->video);
 

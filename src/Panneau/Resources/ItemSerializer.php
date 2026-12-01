@@ -2,21 +2,29 @@
 
 namespace Panneau\Resources;
 
+use Closure;
 use LogicException;
 use Panneau\Contracts\Repositories\PreloadsFields;
 use Panneau\Fields\Field;
+use Panneau\Fields\Group;
 use Panneau\Fields\Link;
 use Panneau\Fields\Media;
 use Panneau\Fields\Relation;
+use Panneau\Fields\Repeater;
 use Panneau\Media\MediaReferences;
 use ReflectionMethod;
 
 /**
  * Turns an item into its protocol form: its values, from `toItem()` (then the `toItem()` of its
  * type, in a resource with types), with `id`, `version`, `abilities` and `type`. Related items
- * become references (`{ "id": "12", "label": "Ada" }`), and the values of `media` fields media references (`{ "id", "label", "media", "transform" }`). The
- * pages and files of `link` fields become references too, with their URL. The items of a media
- * library also get their `media`.
+ * become references (`{ "id": "12", "label": "Ada" }`), and the values of `media` fields media
+ * references (`{ "id", "label", "media", "transform" }`). The pages and files of `link` fields
+ * become references too, with their URL. The items of a media library also get their `media`.
+ *
+ * Values are references at every level: in groups and repeaters (with the fields of each
+ * block's type), in each locale of a localized one. There, a related item kept as an id, as
+ * repositories often store them in JSON, is found within the scope of its resource, with the
+ * ids of the same resource at once: a page of items makes one query per resource.
  *
  * An item asked for some fields has those, with its title and its image. Only their values are
  * read, unless the resource or the item's type has its own `toItem()`, which gets every value.
@@ -66,6 +74,9 @@ final class ItemSerializer
                     if ($field instanceof Link) {
                         $this->queueLink($field, $field->resolve($item), $references);
                     }
+                    if ($field instanceof Group || $field instanceof Repeater) {
+                        $this->mapNested($field, $field->resolve($item), $this->queueNested($references));
+                    }
                 }
             }
         }
@@ -103,7 +114,22 @@ final class ItemSerializer
                 $values[Resource::ITEM_TYPE] = $type;
             }
         }
-        foreach ($resource->itemFields($item) as $field) {
+        $itemFields = $resource->itemFields($item);
+        // The relations and media in groups and repeaters: their ids queued, found at once
+        $nested = array_values(array_filter(
+            $itemFields,
+            fn (Field $field): bool => ($field instanceof Group || $field instanceof Repeater) && array_key_exists($field->name(), $values),
+        ));
+        if ($references !== null) {
+            foreach ($nested as $field) {
+                $this->mapNested($field, $values[$field->name()], $this->queueNested($references));
+            }
+            $references->loadQueued();
+        }
+        foreach ($nested as $field) {
+            $values[$field->name()] = $this->mapNested($field, $values[$field->name()], $this->convertNested($references));
+        }
+        foreach ($itemFields as $field) {
             if ($field instanceof Relation && array_key_exists($field->name(), $values)) {
                 $values[$field->name()] = $this->references($field, $values[$field->name()]);
             }
@@ -266,6 +292,210 @@ final class ItemSerializer
         }
 
         return $convert($value);
+    }
+
+    /**
+     * Maps the values of the `relation`, `media` and `link` fields in the value of a group or a
+     * repeater, at every level: in each group, in each block with the fields of its type, and in
+     * each locale of a localized group or repeater.
+     *
+     * @param  Closure(Relation|Media|Link, mixed): mixed  $map
+     */
+    private function mapNested(Field $field, mixed $value, Closure $map): mixed
+    {
+        if ($field instanceof Relation || $field instanceof Media || $field instanceof Link) {
+            return $map($field, $value);
+        }
+        if (! ($field instanceof Group || $field instanceof Repeater) || ! is_array($value)) {
+            return $value;
+        }
+        if ($field->isLocalized() && ! array_is_list($value)) {
+            foreach ($value as $locale => $localized) {
+                $value[$locale] = $this->mapContainer($field, $localized, $map);
+            }
+
+            return $value;
+        }
+
+        return $this->mapContainer($field, $value, $map);
+    }
+
+    /**
+     * Maps the values of one group, or of one list of blocks.
+     *
+     * @param  Closure(Relation|Media|Link, mixed): mixed  $map
+     */
+    private function mapContainer(Group|Repeater $field, mixed $value, Closure $map): mixed
+    {
+        if (! is_array($value)) {
+            return $value;
+        }
+        if ($field instanceof Group) {
+            return $this->mapFields($field->getFields(), $value, $map);
+        }
+        if (! array_is_list($value)) {
+            return $value;
+        }
+        foreach ($value as $index => $block) {
+            if (is_array($block)) {
+                $value[$index] = $this->mapFields($field->fieldsOfBlock($block), $block, $map);
+            }
+        }
+
+        return $value;
+    }
+
+    /**
+     * @param  list<Field>  $fields
+     * @param  array<array-key, mixed>  $values
+     * @param  Closure(Relation|Media|Link, mixed): mixed  $map
+     * @return array<array-key, mixed>
+     */
+    private function mapFields(array $fields, array $values, Closure $map): array
+    {
+        foreach ($fields as $field) {
+            if (array_key_exists($field->name(), $values)) {
+                $values[$field->name()] = $this->mapNested($field, $values[$field->name()], $map);
+            }
+        }
+
+        return $values;
+    }
+
+    /**
+     * Queues what the nested values of `relation`, `media` and `link` fields reference.
+     *
+     * @return Closure(Relation|Media|Link, mixed): mixed
+     */
+    private function queueNested(MediaReferences $references): Closure
+    {
+        return function (Relation|Media|Link $field, mixed $value) use ($references): mixed {
+            if ($field instanceof Media) {
+                $references->queueMedia($field, $value);
+            } elseif ($field instanceof Link) {
+                $this->queueLink($field, $value, $references);
+            } else {
+                $related = $this->relatedResource($field);
+                foreach ($this->relationEntries($field, $value) as $entry) {
+                    $id = self::relationIdToFind($entry);
+                    if ($id !== null && $related !== null) {
+                        $references->queue($related, $id);
+                    }
+                }
+            }
+
+            return $value;
+        };
+    }
+
+    /**
+     * Turns the nested values of `relation`, `media` and `link` fields into references.
+     *
+     * @return Closure(Relation|Media|Link, mixed): mixed
+     */
+    private function convertNested(?MediaReferences $references): Closure
+    {
+        return function (Relation|Media|Link $field, mixed $value) use ($references): mixed {
+            if ($field instanceof Relation) {
+                return $this->nestedReferences($field, $value, $references);
+            }
+            if (self::isEmpty($value)) {
+                return $value;
+            }
+
+            return $field instanceof Media
+                ? self::needs($references, $field)->references($field, $value)
+                : $this->link($field, $value, self::needs($references, $field));
+        };
+    }
+
+    /**
+     * The value of a nested `relation` field as references: related items, and the ids kept as
+     * they are, found within the scope of the related resource. An id that isn't found, or found
+     * without the references of a request, stays a reference with its id only.
+     */
+    private function nestedReferences(Relation $field, mixed $value, ?MediaReferences $references): mixed
+    {
+        $related = $this->relatedResource($field);
+        $convert = function (mixed $entry) use ($related, $references): mixed {
+            if (is_object($entry)) {
+                return $this->reference($related, $entry);
+            }
+            $id = self::relationIdToFind($entry);
+            if ($id === null) {
+                return $entry;
+            }
+            $item = $related !== null && $references !== null ? $references->item($related, $id) : null;
+
+            return $item !== null ? $this->reference($related, $item) : ['id' => $id];
+        };
+        if (self::isLocalizedRelation($field, $value)) {
+            return array_map(fn (mixed $localized): mixed => $this->mapRelation($field, $localized, $convert), $value);
+        }
+
+        return $this->mapRelation($field, $value, $convert);
+    }
+
+    /**
+     * @param  Closure(mixed): mixed  $convert
+     */
+    private function mapRelation(Relation $field, mixed $value, Closure $convert): mixed
+    {
+        if ($field->isMultiple() || (is_array($value) && array_is_list($value))) {
+            return is_array($value) ? array_values(array_map($convert, $value)) : $value;
+        }
+
+        return $convert($value);
+    }
+
+    /**
+     * The entries of the value of a `relation` field: one, a list, or those of every locale.
+     *
+     * @return list<mixed>
+     */
+    private function relationEntries(Relation $field, mixed $value): array
+    {
+        $values = self::isLocalizedRelation($field, $value) ? array_values($value) : [$value];
+        $entries = [];
+        foreach ($values as $localized) {
+            if (is_array($localized) && array_is_list($localized)) {
+                array_push($entries, ...$localized);
+            } else {
+                $entries[] = $localized;
+            }
+        }
+
+        return $entries;
+    }
+
+    /**
+     * Whether the value of a `relation` field is an object of values keyed by locale.
+     *
+     * @phpstan-assert-if-true array<array-key, mixed> $value
+     */
+    private static function isLocalizedRelation(Relation $field, mixed $value): bool
+    {
+        return $field->isLocalized() && is_array($value) && $value !== [] && ! array_is_list($value) && ! array_key_exists('id', $value);
+    }
+
+    /**
+     * The id of a related item to find: an id, or an object with an `id` and no `label` (a
+     * reference has one already). Null for a reference, or a value without an id.
+     */
+    private static function relationIdToFind(mixed $entry): ?string
+    {
+        if (is_array($entry) && array_key_exists('label', $entry)) {
+            return null;
+        }
+
+        return Media::idOf($entry);
+    }
+
+    private function relatedResource(Relation $field): ?Resource
+    {
+        $resource = $field->relatedResource();
+
+        return $resource !== null ? $this->resources->resolve($resource) : null;
     }
 
     /**

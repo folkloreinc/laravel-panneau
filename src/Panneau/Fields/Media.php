@@ -38,8 +38,8 @@ use Panneau\Resources\ResourceRegistry;
  *   and the height of the crop), within one pixel.
  * - **Items** give the protocol's `MediaReference`: `{ "id", "resource", "label", "media",
  *   "transform" }`, where `resource` is the media's library, `label` its `itemTitle` and `media`
- *   its `MediaInfo`. In groups and blocks, values give `{ "id", "resource", "transform" }`, as
- *   the repository received them.
+ *   its `MediaInfo`, at every level: in groups and blocks too. A media given as an item of its
+ *   library (a model) is referenced by the id its library finds it with.
  */
 class Media extends Field
 {

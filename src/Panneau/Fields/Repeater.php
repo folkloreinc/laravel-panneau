@@ -189,6 +189,18 @@ class Repeater extends Field
     }
 
     /**
+     * The fields of a block: the repeater's, or those of the block's type. None for a block
+     * whose type isn't one of the repeater's.
+     *
+     * @param  array<array-key, mixed>  $block
+     * @return list<Field>
+     */
+    public function fieldsOfBlock(array $block): array
+    {
+        return $this->blockFields($block);
+    }
+
+    /**
      * @param  array<array-key, mixed>  $block
      * @return list<Field>
      */
