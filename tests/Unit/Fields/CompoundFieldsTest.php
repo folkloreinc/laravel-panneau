@@ -67,4 +67,12 @@ class CompoundFieldsTest extends TestCase
             array_column(Credits::make('credits')->people('people')->names(false)->toDefinition()['fields'], 'name'),
         );
     }
+
+    public function test_a_repeater_gives_its_fields(): void
+    {
+        $fields = [Text::make('role')];
+
+        $this->assertSame($fields, Repeater::make('team')->fields($fields)->getFields());
+        $this->assertSame([], Repeater::make('team')->getFields());
+    }
 }
