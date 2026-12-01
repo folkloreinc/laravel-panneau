@@ -5,7 +5,6 @@ namespace Panneau\Fields;
 use Closure;
 use Illuminate\Validation\Rule as LaravelRule;
 use InvalidArgumentException;
-use Panneau\Fields\Concerns\ValidatesEachLocale;
 use Panneau\Forms\RuleSet;
 use Panneau\Forms\ValidationContext;
 
@@ -34,8 +33,6 @@ use Panneau\Forms\ValidationContext;
  */
 class Link extends Field
 {
-    use ValidatesEachLocale;
-
     /**
      * The built-in types of links.
      */

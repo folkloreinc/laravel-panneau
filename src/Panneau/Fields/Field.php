@@ -771,6 +771,7 @@ abstract class Field
                 ...$this->valueRules($context),
                 ...$this->portableLaravelRules($rules, $localePath, $prefix, $context->mode),
             ]);
+            $this->collectNestedRules($rules, $localePath, is_array($value) ? ($value[$locale] ?? null) : null, $context);
         }
     }
 
@@ -785,7 +786,8 @@ abstract class Field
     }
 
     /**
-     * Adds the rules of nested values, for groups and repeaters.
+     * Adds the rules of the parts of a value: the fields of a group, the blocks of a repeater,
+     * the ids of a relation… A localized field adds them for the value of each locale.
      */
     protected function collectNestedRules(RuleSet $rules, string $path, mixed $value, ValidationContext $context): void {}
 

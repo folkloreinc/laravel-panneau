@@ -2,7 +2,6 @@
 
 namespace Panneau\Fields;
 
-use Panneau\Fields\Concerns\ValidatesEachLocale;
 use Panneau\Forms\Form;
 use Panneau\Forms\RuleSet;
 use Panneau\Forms\SaveContext;
@@ -19,8 +18,6 @@ use Panneau\Forms\ValidationContext;
  */
 class Group extends Field
 {
-    use ValidatesEachLocale;
-
     /**
      * @var list<Field>
      */
