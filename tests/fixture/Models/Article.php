@@ -21,6 +21,8 @@ class Article extends Model
             'video' => 'array',
             'credits' => 'array',
             'sections' => 'array',
+            'byline' => 'array',
+            'contributors' => 'array',
         ];
     }
 }

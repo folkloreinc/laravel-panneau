@@ -21,8 +21,8 @@ use ReflectionMethod;
  * references (`{ "id", "label", "media", "transform" }`). The pages and files of `link` fields
  * become references too, with their URL. The items of a media library also get their `media`.
  *
- * Values are references at every level: in groups and repeaters (with the fields of each
- * block's type), in each locale of a localized one. There, a related item kept as an id, as
+ * Values are references at every level: at the top, in groups and repeaters (with the fields
+ * of each block's type), in each locale of a localized one. A related item kept as an id, as
  * repositories often store them in JSON, is found within the scope of its resource, with the
  * ids of the same resource at once: a page of items makes one query per resource.
  *
@@ -74,7 +74,7 @@ final class ItemSerializer
                     if ($field instanceof Link) {
                         $this->queueLink($field, $field->resolve($item), $references);
                     }
-                    if ($field instanceof Group || $field instanceof Repeater) {
+                    if ($field instanceof Relation || $field instanceof Group || $field instanceof Repeater) {
                         $this->mapNested($field, $field->resolve($item), $this->queueNested($references));
                     }
                 }
@@ -115,10 +115,11 @@ final class ItemSerializer
             }
         }
         $itemFields = $resource->itemFields($item);
-        // The relations and media in groups and repeaters: their ids queued, found at once
+        // The relations, at the top and in groups and repeaters, and the media in groups and
+        // repeaters: their ids queued, found at once, the same way at every level
         $nested = array_values(array_filter(
             $itemFields,
-            fn (Field $field): bool => ($field instanceof Group || $field instanceof Repeater) && array_key_exists($field->name(), $values),
+            fn (Field $field): bool => ($field instanceof Relation || $field instanceof Group || $field instanceof Repeater) && array_key_exists($field->name(), $values),
         ));
         if ($references !== null) {
             foreach ($nested as $field) {
@@ -130,9 +131,6 @@ final class ItemSerializer
             $values[$field->name()] = $this->mapNested($field, $values[$field->name()], $this->convertNested($references));
         }
         foreach ($itemFields as $field) {
-            if ($field instanceof Relation && array_key_exists($field->name(), $values)) {
-                $values[$field->name()] = $this->references($field, $values[$field->name()]);
-            }
             if ($field instanceof Media && array_key_exists($field->name(), $values) && ! self::isEmpty($values[$field->name()])) {
                 $values[$field->name()] = self::needs($references, $field)->references($field, $values[$field->name()]);
             }
@@ -276,24 +274,6 @@ final class ItemSerializer
         return $this->ownToItem[$object::class] ??= (new ReflectionMethod($object, 'toItem'))->getDeclaringClass()->getName() !== $base;
     }
 
-    private function references(Relation $field, mixed $value): mixed
-    {
-        $resource = $field->relatedResource();
-        $related = $resource !== null ? $this->resources->resolve($resource) : null;
-        $convert = fn (mixed $item): mixed => is_object($item) ? $this->reference($related, $item) : $item;
-
-        if (is_iterable($value)) {
-            $references = [];
-            foreach ($value as $item) {
-                $references[] = $convert($item);
-            }
-
-            return $references;
-        }
-
-        return $convert($value);
-    }
-
     /**
      * Maps the values of the `relation`, `media` and `link` fields in the value of a group or a
      * repeater, at every level: in each group, in each block with the fields of its type, and in
@@ -410,8 +390,9 @@ final class ItemSerializer
     }
 
     /**
-     * The value of a nested `relation` field as references: related items, and the ids kept as
-     * they are, found within the scope of the related resource. An id that isn't found, or found
+     * The value of a `relation` field, at any level, as references: related items, and the ids
+     * kept as they are, found within the scope of the related resource, in each locale of a
+     * localized one. An id that isn't found, or found
      * without the references of a request, stays a reference with its id only.
      */
     private function nestedReferences(Relation $field, mixed $value, ?MediaReferences $references): mixed
