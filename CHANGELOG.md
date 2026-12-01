@@ -16,8 +16,14 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 - Items give `relation` and `media` values, and the pages and files of `link` values, as references at every level: in groups, in the blocks of repeaters (with the fields of each block's type) and in each locale of a localized group or repeater, as at the top. A related item given as an object (an entity, a model) is a reference instead of `{}`; ids stored in JSON are found within the scope of the related resource, in one query per resource for a page of items; a media given as a model of its library is referenced by the id the library finds it with. Nested `media` values were `{ "id", "resource", "transform" }`: they are now `MediaReference`s, with `label` and `media`, which saving accepts as before. Saving an item back unchanged keeps every relation and media (#117).
 
+### Changed
+
+- `docs/architecture.md` describes the `laravel-folklore` adapter as it is built: on the typed query, with its scope, version, ids and unique slugs (#116).
+- `composer.json` declares a `conflict` with `folklore/laravel-mediatheque` `>=2.0.0-alpha.1 <2.0.0-alpha.8`, the alphas that can't replace a media's file or give its transform: `MediathequeResource` would fail at runtime with them. 1.x stays allowed (#103).
+
 ### Fixed
 
+- An `embed` field whose URL doesn't change keeps the value the item has, without resolving the URL again, when the item is an entity, the field is localized, or it sits in a group or a block: the field reads it as the item is serialized, with the `resolveUsing()` of the field at the root of its path. The extra keys of an embed from a provider outside `panneau.embeds.providers` are no longer lost on save. `SaveContext::previous()` gives that value to other fields (#327).
 - A localized `Group` or `Repeater` is serialized, validated and prepared per locale, each locale as a group or a list of blocks: its value no longer comes out empty, nor is erased when the item is saved back (#324).
 
 ## [5.0.0-alpha.34] - 2026-11-30
