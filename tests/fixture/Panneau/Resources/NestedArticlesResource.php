@@ -26,6 +26,10 @@ class NestedArticlesResource extends Resource
     {
         return [
             Text::make('title')->required(),
+            // Relations at the top, kept as ids (#342)
+            Relation::make('editor')->resource(AuthorsResource::class),
+            Relation::make('byline')->resource(AuthorsResource::class)->localized(),
+            Relation::make('contributors')->resource(AuthorsResource::class)->localized()->multiple(),
             Group::make('credits')->fields([
                 Relation::make('author')->resource(AuthorsResource::class),
                 Media::make('portrait')->resource(ImagesResource::class),

@@ -75,6 +75,16 @@ class Relation extends Field
         return $this->multiple ? ['array'] : [$this->idRule($context)];
     }
 
+    /**
+     * Queues the ids of the value before its rules, so that the ids of a resource, at every
+     * level of the values, are found at once when the rules run.
+     */
+    public function collectRules(RuleSet $rules, string $path, mixed $value, array $siblings, string $prefix, ValidationContext $context): void
+    {
+        $this->queueIds($value, $context);
+        parent::collectRules($rules, $path, $value, $siblings, $prefix, $context);
+    }
+
     protected function collectNestedRules(RuleSet $rules, string $path, mixed $value, ValidationContext $context): void
     {
         if ($this->multiple) {
@@ -124,6 +134,27 @@ class Relation extends Field
                 $fail(__('The selected :attribute is invalid.'));
             }
         };
+    }
+
+    /**
+     * Queues the ids of a value: one, a list, or those of every locale.
+     */
+    private function queueIds(mixed $value, ValidationContext $context): void
+    {
+        if ($this->resource === null || $context->queueRelation === null) {
+            return;
+        }
+        $values = $this->localized && is_array($value) && ! array_is_list($value) && ! array_key_exists('id', $value)
+            ? array_values($value)
+            : [$value];
+        foreach ($values as $localized) {
+            foreach (is_array($localized) && array_is_list($localized) ? $localized : [$localized] as $entry) {
+                $id = self::idOf($entry);
+                if ($id !== null) {
+                    ($context->queueRelation)($this->resource, $id);
+                }
+            }
+        }
     }
 
     private static function idOf(mixed $value): ?string

@@ -159,4 +159,74 @@ class NestedReferencesTest extends HttpTestCase
         $this->assertCount(1, array_filter($queries, fn (string $query): bool => str_starts_with($query, 'select * from "authors"')));
         $this->assertCount(1, array_filter($queries, fn (string $query): bool => str_starts_with($query, 'select * from "assets"')));
     }
+
+    /**
+     * Relations at the top, kept as ids: one, localized, and localized with `multiple()` (#342).
+     *
+     * @return array{editor: string, byline: array<string, string>, contributors: array<string, list<string>>}
+     */
+    private function storedAtTheTop(Author $ada, Author $grace): array
+    {
+        return [
+            'editor' => (string) $ada->id,
+            'byline' => ['fr' => (string) $ada->id, 'en' => (string) $grace->id],
+            'contributors' => ['fr' => [(string) $ada->id, (string) $grace->id], 'en' => [(string) $grace->id]],
+        ];
+    }
+
+    public function test_relations_at_the_top_are_references_keyed_by_locale(): void
+    {
+        $ada = Author::query()->create(['name' => 'Ada']);
+        $grace = Author::query()->create(['name' => 'Grace']);
+        $article = Article::query()->create(['title' => 'An article', ...$this->storedAtTheTop($ada, $grace)]);
+
+        $item = $this->getJson(self::API.'/resources/nested-articles/'.$article->id)->assertOk()->json('data');
+
+        $adaReference = ['id' => (string) $ada->id, 'label' => 'Ada'];
+        $graceReference = ['id' => (string) $grace->id, 'label' => 'Grace'];
+        $this->assertSame($adaReference, $item['editor']);
+        $this->assertSame(['fr' => $adaReference, 'en' => $graceReference], $item['byline']);
+        $this->assertSame(['fr' => [$adaReference, $graceReference], 'en' => [$graceReference]], $item['contributors']);
+    }
+
+    public function test_an_id_at_the_top_outside_the_scope_of_its_resource_is_not_found(): void
+    {
+        $article = Article::query()->create(['title' => 'An article', 'editor' => '999']);
+
+        $item = $this->getJson(self::API.'/resources/nested-articles/'.$article->id)->assertOk()->json('data');
+
+        $this->assertSame(['id' => '999'], $item['editor']);
+    }
+
+    public function test_an_item_saved_back_unchanged_keeps_its_relations_at_the_top(): void
+    {
+        $ada = Author::query()->create(['name' => 'Ada']);
+        $grace = Author::query()->create(['name' => 'Grace']);
+        $stored = $this->storedAtTheTop($ada, $grace);
+        $article = Article::query()->create(['title' => 'An article', ...$stored]);
+
+        $item = $this->getJson(self::API.'/resources/nested-articles/'.$article->id)->assertOk()->json('data');
+        $this->patchJson(self::API.'/resources/nested-articles/'.$article->id, array_intersect_key($item, array_flip(['title', 'editor', 'byline', 'contributors'])))->assertOk();
+
+        $article->refresh();
+        $this->assertSame($stored['editor'], $article->editor);
+        $this->assertSame($stored['byline'], $article->byline);
+        $this->assertSame($stored['contributors'], $article->contributors);
+    }
+
+    public function test_the_ids_at_the_top_of_a_page_of_items_are_found_at_once(): void
+    {
+        foreach (range(1, 4) as $index) {
+            $ada = Author::query()->create(['name' => 'Ada '.$index]);
+            $grace = Author::query()->create(['name' => 'Grace '.$index]);
+            Article::query()->create(['title' => 'Article '.$index, ...$this->storedAtTheTop($ada, $grace)]);
+        }
+
+        DB::enableQueryLog();
+        $items = $this->getJson(self::API.'/resources/nested-articles')->assertOk()->json('data');
+        $queries = array_column(DB::getQueryLog(), 'query');
+
+        $this->assertSame('Grace 4', $items[3]['byline']['en']['label']);
+        $this->assertCount(1, array_filter($queries, fn (string $query): bool => str_starts_with($query, 'select * from "authors"')));
+    }
 }

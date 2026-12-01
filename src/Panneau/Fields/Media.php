@@ -9,7 +9,6 @@ use Illuminate\Support\Collection;
 use InvalidArgumentException;
 use LogicException;
 use Panneau\Fields\Concerns\AcceptsFiles;
-use Panneau\Fields\Concerns\ValidatesEachLocale;
 use Panneau\Forms\RuleSet;
 use Panneau\Forms\ValidationContext;
 use Panneau\Media\MediaTransform;
@@ -46,7 +45,6 @@ class Media extends Field
     use AcceptsFiles {
         typeDefinition as filesTypeDefinition;
     }
-    use ValidatesEachLocale;
 
     /**
      * @var list<string>

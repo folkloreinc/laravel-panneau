@@ -35,7 +35,7 @@ trait ValidatesValues
             locales: $this->definition->locales(),
             partial: $partial,
             item: $item,
-            relationExists: $this->relationExists($user, $request),
+            relationExists: $this->relationExists($user, $media),
             uploads: $uploads,
             media: $this->viewableMedia($user, $media),
             valueExists: $valueExists,
@@ -44,6 +44,7 @@ trait ValidatesValues
                 $this->resources->mediaLibraries($libraries),
             ),
             resourceId: fn (string $resource): ?string => $this->resources->resolve($resource)?->id(),
+            queueRelation: $this->queueRelation($media),
         );
     }
 
@@ -71,17 +72,33 @@ trait ValidatesValues
     }
 
     /**
-     * Whether an id is of an item of a resource, within its scope, that the user may reference.
+     * Whether an id is of an item of a resource, within its scope, that the user may reference:
+     * found with the ids queued for the same resource, once per request.
      *
      * @return Closure(string, string, (Closure(): bool)|null=): bool
      */
-    private function relationExists(?Authenticatable $user, Request $request): Closure
+    private function relationExists(?Authenticatable $user, MediaReferences $media): Closure
     {
-        return function (string $resource, string $id, ?Closure $stored = null) use ($user, $request): bool {
+        return function (string $resource, string $id, ?Closure $stored = null) use ($user, $media): bool {
             $related = $this->resources->resolve($resource);
-            $item = $related !== null ? $this->resources->repository($related)->find($id, $related->repositoryScope($request)) : null;
+            $item = $related !== null ? $media->item($related, $id) : null;
 
             return $related !== null && $item !== null && $this->mayReference($user, $related, $item, $stored);
+        };
+    }
+
+    /**
+     * Queues an id of a resource, which `relationExists()` finds with the others.
+     *
+     * @return Closure(string, string): void
+     */
+    private function queueRelation(MediaReferences $media): Closure
+    {
+        return function (string $resource, string $id) use ($media): void {
+            $related = $this->resources->resolve($resource);
+            if ($related !== null) {
+                $media->queue($related, $id);
+            }
         };
     }
 

@@ -3,7 +3,6 @@
 namespace Panneau\Fields;
 
 use Illuminate\Validation\Rule as LaravelRule;
-use Panneau\Fields\Concerns\ValidatesEachLocale;
 use Panneau\Forms\Form;
 use Panneau\Forms\RuleSet;
 use Panneau\Forms\SaveContext;
@@ -22,8 +21,6 @@ use Panneau\Forms\ValidationContext;
  */
 class Repeater extends Field
 {
-    use ValidatesEachLocale;
-
     /**
      * @var list<Field>
      */

@@ -9,13 +9,20 @@ use Panneau\Agents\ToolCall;
 use Panneau\Agents\Tools\Describe;
 use Panneau\Agents\Tools\SaveItem;
 use Panneau\Contracts\EmbedResolver;
+use Panneau\Definition\DefinitionBuilder;
+use Panneau\Fields\BlockType;
 use Panneau\Fields\Credits;
+use Panneau\Fields\Embed;
 use Panneau\Fields\Field;
+use Panneau\Fields\Media;
+use Panneau\Fields\Relation;
+use Panneau\Fields\Repeater;
 use Panneau\Fields\Sessions;
 use Panneau\Fields\Text;
 use Panneau\Resources\Resource;
 use Panneau\Support\Facade as Panneau;
 use Panneau\Tests\Feature\Http\HttpTestCase;
+use TestApp\Models\Article;
 use TestApp\Models\Asset;
 use TestApp\Models\Author;
 use TestApp\Models\Post;
@@ -41,7 +48,7 @@ class FieldExamplesTest extends HttpTestCase
         Panneau::allowWithoutPolicies();
         Panneau::resources([
             ExamplePostsResource::class, ExampleCompoundsResource::class,
-            ImagesResource::class, DocumentsResource::class, ArticlesResource::class,
+            ImagesResource::class, DocumentsResource::class, ArticlesResource::class, ExampleBlocksResource::class,
         ]);
         $this->app->instance(EmbedResolver::class, new class implements EmbedResolver
         {
@@ -118,6 +125,54 @@ class FieldExamplesTest extends HttpTestCase
             'link' => [['dates' => $session]],
         ], $examples);
         $this->assertSaved('example-compounds', ['title' => 'Examples', ...$examples]);
+    }
+
+    public function test_fields_give_examples_at_every_level_that_save(): void
+    {
+        $this->asset('image/png');
+        $definition = collect($this->app->make(DefinitionBuilder::class)->build()['resources'])->firstWhere('id', 'example-blocks');
+        $this->assertArrayHasKey('typeSet', array_column($definition['fields'], null, 'name')['sections']);
+        $fields = $this->describedFields('example-blocks');
+
+        // A localized field: keyed by the first locale
+        $this->assertSame(['fr' => '1'], $fields['credits']['example']);
+        // The fields of a repeater, and of the block types of a type set, shared by two repeaters
+        $this->assertSame('1', array_column($fields['video']['fields'], null, 'name')['author']['example']);
+        foreach (['sections', 'blocks'] as $repeater) {
+            $types = array_column($fields[$repeater]['types'], null, 'id');
+            $people = array_column($types['people']['fields'], null, 'name');
+            $this->assertSame('1', $people['author']['example'], $repeater);
+            $this->assertSame(['fr' => '1', 'en' => '1'], $people['byline']['example'], $repeater);
+            $this->assertSame('1', $people['image']['example'], $repeater);
+            $this->assertArrayHasKey('example', array_column($types['video']['fields'], null, 'name')['video'], $repeater);
+        }
+
+        $this->assertSaved('example-blocks', ['title' => 'Examples', ...$this->valuesOf($fields)]);
+    }
+
+    /**
+     * Values made of the examples of fields: a block of each type in a repeater.
+     *
+     * @param  array<string, array<string, mixed>>  $fields
+     * @return array<string, mixed>
+     */
+    private function valuesOf(array $fields): array
+    {
+        $values = [];
+        foreach ($fields as $name => $field) {
+            if (array_key_exists('example', $field)) {
+                $values[$name] = $field['example'];
+            } elseif (isset($field['types'])) {
+                $values[$name] = array_map(
+                    fn (array $type): array => ['type' => $type['id'], ...$this->valuesOf(array_column($type['fields'] ?? [], null, 'name'))],
+                    $field['types'],
+                );
+            } elseif ($field['type'] === 'repeater' && isset($field['fields'])) {
+                $values[$name] = [$this->valuesOf(array_column($field['fields'], null, 'name'))];
+            }
+        }
+
+        return array_filter($values, fn (mixed $value): bool => $value !== [] && $value !== [[]]);
     }
 
     /**
@@ -222,6 +277,39 @@ class ExampleCompoundsResource extends Resource
             Credits::make('blocks'),
             Sessions::make('details')->venues(AuthorsResource::class),
             Sessions::make('link'),
+        ];
+    }
+}
+
+/**
+ * Relations, media and embeds in repeaters, and localized relations, kept in the JSON columns of
+ * articles. `sections` and `blocks` have the same block types: the definition shares them in a
+ * type set.
+ */
+class ExampleBlocksResource extends Resource
+{
+    public function model(): string
+    {
+        return Article::class;
+    }
+
+    public function fields(): array
+    {
+        $types = fn (): array => [
+            BlockType::make('people', 'People', [
+                Relation::make('author')->resource(AuthorsResource::class),
+                Relation::make('byline')->resource(AuthorsResource::class)->localized()->required(),
+                Media::make('image')->resource(ImagesResource::class),
+            ]),
+            BlockType::make('video', 'Video', [Embed::make('video')]),
+        ];
+
+        return [
+            Text::make('title')->required(),
+            Relation::make('credits')->resource(AuthorsResource::class)->localized(),
+            Repeater::make('video')->fields([Relation::make('author')->resource(AuthorsResource::class)]),
+            Repeater::make('sections')->types($types()),
+            Repeater::make('blocks')->types($types()),
         ];
     }
 }
