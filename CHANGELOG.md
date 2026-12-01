@@ -10,6 +10,10 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 - `Repeater::getFields()`, as on `Group` (#326).
 
+### Changed
+
+- `composer.json` declares a `conflict` with `folklore/laravel-mediatheque` `>=2.0.0-alpha.1 <2.0.0-alpha.8`, the alphas that can't replace a media's file or give its transform: `MediathequeResource` would fail at runtime with them. 1.x stays allowed (#103).
+
 ## [5.0.0-alpha.34] - 2026-11-30
 
 Goes with `@panneau/*` `5.0.0-alpha.54`: the protocol doesn't change, so the API and the definition stay as they were.
