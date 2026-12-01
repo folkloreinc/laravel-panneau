@@ -4,6 +4,7 @@ namespace Panneau\Forms;
 
 use Closure;
 use Panneau\Agents\AgentCaller;
+use Panneau\Fields\Field;
 use Panneau\Uploads\Upload;
 use Throwable;
 
@@ -31,6 +32,13 @@ final class SaveContext
     private array $shared = [];
 
     /**
+     * The fields of the form, by name, that read the item's previous values.
+     *
+     * @var array<string, Field>
+     */
+    private array $fields = [];
+
+    /**
      * @param  object|null  $item  The item being updated, as it was before this save. Null on create.
      * @param  (Closure(mixed): ?Upload)|null  $uploads  Resolves an upload reference for the user.
      * @param  AgentCaller|null  $agent  The agent that saves the item through a tool, for the
@@ -50,6 +58,44 @@ final class SaveContext
     public function upload(mixed $value): ?Upload
     {
         return $this->uploads !== null ? ($this->uploads)($value) : null;
+    }
+
+    /**
+     * The value the item had at a dot path of the form (`blocks.3.video.embed`, `title.fr`), as
+     * the item is serialized: the field at the root of the path reads it from the item
+     * (`Field::resolve()`), with its `resolveUsing()`, and the rest of the path is followed in
+     * that value. Null on create, or when the item has no value there.
+     */
+    public function previous(string $path): mixed
+    {
+        if ($this->item === null) {
+            return null;
+        }
+        $segments = explode('.', $path, 2);
+        $name = $segments[0];
+        $field = $this->fields[$name] ?? null;
+        if ($field === null) {
+            return data_get($this->item, $path);
+        }
+        $item = $this->item;
+        $value = $this->shared('panneau:previous:'.$name, fn (): mixed => $field->resolve($item));
+
+        return isset($segments[1]) ? data_get($value, $segments[1]) : $value;
+    }
+
+    /**
+     * Called by `Form::prepare()` with the fields of the form, which read the item's previous
+     * values.
+     *
+     * @internal
+     *
+     * @param  list<Field>  $fields
+     */
+    public function readWith(array $fields): void
+    {
+        foreach ($fields as $field) {
+            $this->fields[$field->name()] ??= $field;
+        }
     }
 
     /**
