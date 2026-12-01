@@ -1482,7 +1482,7 @@ Page::dashboard('activity')->label(__('Activity'))->period(['7d', '30d', 'month'
 ## laravel-folklore
 
 - **Entities and repositories stay.** They remain the way Folklore projects access data. Only their contracts stop extending Panneau's: `Entity` keeps its own `id()`, and `Entities` no longer extends `Panneau\Contracts\Repository`.
-- **Plugin**, built in `laravel-folklore` 2, in PHP only ([its decision 0018](https://github.com/folkloreinc/laravel-folklore/blob/v2.x/docs/decisions/0018-panneau-plugin-php-only.md)), in `laravel-folklore` since 2.0.0-alpha.10, behind the `site.modules.panneau` module. It registers:
+- **Plugin**, built in `laravel-folklore` 2, in PHP only ([its decision 0018](https://github.com/folkloreinc/laravel-folklore/blob/v2.x/docs/decisions/0018-panneau-plugin-php-only.md)), in `laravel-folklore` since 2.0.0-alpha.6, behind the `site.modules.panneau` module. It registers:
   - the `ResourceRepository` adapter for `Folklore\Contracts\Repositories\QueriesEntities`, on its typed query ([Adapters](#repositories)), which implements `ChecksSlugs` for unique slugs;
   - the `Page`, `Pages`, `Blocks` and `PageSlug` fields, PHP classes that configure the built-in types: `Page` and `Pages` are relations to the pages resource, `Blocks` a repeater whose types come from the block type registry, and `PageSlug` a `Slug` with `unique()`, whose `url()` the pages module gives (the page's URL, which follows its parent), and `disabledWhen()` for the home page ([panneau-js decision 0032](https://github.com/folkloreinc/panneau-js/blob/v5.x/docs/decisions/0032-field-checks-and-slugs.md));
   - what its Entities need to reference media of a library;
