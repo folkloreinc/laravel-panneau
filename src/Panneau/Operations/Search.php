@@ -66,8 +66,10 @@ final class Search
                 continue;
             }
             $left -= count($items);
-            $references->preload($resource, $items);
             $only = $fields !== null ? $fields($resource) : null;
+            // What the values of the results read, as a list loads them: in one query for each
+            // relation, library or resource
+            $this->serializer->preload($resource, $items, $only, $references);
             $data[] = [
                 'resource' => $id,
                 'items' => array_map(fn (object $item): array => $this->serializer->serialize(
