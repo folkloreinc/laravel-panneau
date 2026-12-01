@@ -34,7 +34,7 @@ trait ValidatesValues
             locales: $this->definition->locales(),
             partial: $partial,
             item: $item,
-            relationExists: $this->relationExists($request),
+            relationExists: $this->relationExists($media),
             uploads: $uploads,
             media: fn (?string $library, string $id): ?array => $media->media($library, $id),
             valueExists: $valueExists,
@@ -43,6 +43,7 @@ trait ValidatesValues
                 $this->resources->mediaLibraries($libraries),
             ),
             resourceId: fn (string $resource): ?string => $this->resources->resolve($resource)?->id(),
+            queueRelation: $this->queueRelation($media),
         );
     }
 
@@ -70,17 +71,32 @@ trait ValidatesValues
     }
 
     /**
-     * Whether an id exists in a resource, within its scope.
+     * Whether an id exists in a resource, within its scope: found with the ids queued for the
+     * same resource, once per request.
      *
      * @return Closure(string, string): bool
      */
-    private function relationExists(Request $request): Closure
+    private function relationExists(MediaReferences $media): Closure
     {
-        return function (string $resource, string $id) use ($request): bool {
+        return function (string $resource, string $id) use ($media): bool {
             $related = $this->resources->resolve($resource);
 
-            return $related !== null
-                && $this->resources->repository($related)->find($id, $related->repositoryScope($request)) !== null;
+            return $related !== null && $media->item($related, $id) !== null;
+        };
+    }
+
+    /**
+     * Queues an id of a resource, which `relationExists()` finds with the others.
+     *
+     * @return Closure(string, string): void
+     */
+    private function queueRelation(MediaReferences $media): Closure
+    {
+        return function (string $resource, string $id) use ($media): void {
+            $related = $this->resources->resolve($resource);
+            if ($related !== null) {
+                $media->queue($related, $id);
+            }
         };
     }
 }

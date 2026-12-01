@@ -40,6 +40,11 @@ final readonly class ValidationContext
      *                                                       or class, or null when there is
      *                                                       none, for the pages of link fields.
      *                                                       Without it, names are ids.
+     * @param  (Closure(string, string): void)|null  $queueRelation  Queues an id of a resource
+     *                                                               (by id or class), which
+     *                                                               `relationExists` then finds
+     *                                                               with the others of the
+     *                                                               same resource, at once.
      */
     public function __construct(
         public FormMode $mode = FormMode::Create,
@@ -52,6 +57,7 @@ final readonly class ValidationContext
         public ?Closure $valueExists = null,
         public ?Closure $libraries = null,
         public ?Closure $resourceId = null,
+        public ?Closure $queueRelation = null,
     ) {}
 
     /**
@@ -60,6 +66,6 @@ final readonly class ValidationContext
      */
     public function nested(): self
     {
-        return new self($this->mode, $this->locales, false, $this->item, $this->relationExists, $this->uploads, $this->media, libraries: $this->libraries, resourceId: $this->resourceId);
+        return new self($this->mode, $this->locales, false, $this->item, $this->relationExists, $this->uploads, $this->media, libraries: $this->libraries, resourceId: $this->resourceId, queueRelation: $this->queueRelation);
     }
 }
