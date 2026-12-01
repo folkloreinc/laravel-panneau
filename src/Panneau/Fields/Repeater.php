@@ -34,6 +34,16 @@ class Repeater extends Field
     }
 
     /**
+     * The fields of each block, when the repeater has no types.
+     *
+     * @return list<Field>
+     */
+    public function getFields(): array
+    {
+        return $this->fields;
+    }
+
+    /**
      * @param  list<Field>  $fields
      */
     public function fields(array $fields): static
