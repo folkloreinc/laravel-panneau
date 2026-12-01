@@ -139,6 +139,8 @@ return new class extends Migration
             $table->json('blocks')->nullable();
             $table->json('download')->nullable();
             $table->json('video')->nullable();
+            $table->json('credits')->nullable();
+            $table->json('sections')->nullable();
             $table->timestamps();
         });
 

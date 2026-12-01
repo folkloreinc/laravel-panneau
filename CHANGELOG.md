@@ -10,6 +10,11 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 - `requiredLocales([...])` requires a localized field in some locales only, for content that only has its main locale; the definition sends them in the rule, `{ "rule": "required", "locales": ["fr"] }`, and `isRequiredIn($locale)` tells whether a locale is required (#325).
 - `Repeater::getFields()`, as on `Group` (#326).
+- `Repeater::fieldsOfBlock($block)`: the fields of a block, those of its type in a repeater with types (#117).
+
+### Changed
+
+- Items give `relation` and `media` values, and the pages and files of `link` values, as references at every level: in groups, in the blocks of repeaters (with the fields of each block's type) and in each locale of a localized group or repeater, as at the top. A related item given as an object (an entity, a model) is a reference instead of `{}`; ids stored in JSON are found within the scope of the related resource, in one query per resource for a page of items; a media given as a model of its library is referenced by the id the library finds it with. Nested `media` values were `{ "id", "resource", "transform" }`: they are now `MediaReference`s, with `label` and `media`, which saving accepts as before. Saving an item back unchanged keeps every relation and media (#117).
 
 ### Fixed
 

@@ -182,8 +182,10 @@ class MediaLibrariesFieldTest extends HttpTestCase
             ->assertJsonPath('data.gallery.0.media.type', 'image')
             ->assertJsonPath('data.gallery.1.resource', 'documents')
             ->assertJsonPath('data.gallery.1.media.type', 'document');
-        // In blocks, values keep their id and library
-        $response->assertJsonPath('data.blocks.0.media', ['id' => (string) $image->id, 'resource' => 'images']);
+        // In blocks, values are references too, in their library (#117)
+        $response->assertJsonPath('data.blocks.0.media.id', (string) $image->id)
+            ->assertJsonPath('data.blocks.0.media.resource', 'images')
+            ->assertJsonPath('data.blocks.0.media.media.type', 'image');
         $this->assertReferences($response->json('data'));
 
         // The references the item gave can be sent back

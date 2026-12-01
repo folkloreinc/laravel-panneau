@@ -19,6 +19,8 @@ class Article extends Model
             'blocks' => 'array',
             'download' => 'array',
             'video' => 'array',
+            'credits' => 'array',
+            'sections' => 'array',
         ];
     }
 }
