@@ -125,6 +125,9 @@ final class Form
      */
     public static function prepare(array $fields, array $values, SaveContext $context, string $prefix = '', bool $nested = false): array
     {
+        if ($prefix === '' && ! $nested) {
+            $context->readWith($fields);
+        }
         foreach ($fields as $field) {
             $path = $prefix.$field->name();
             if (array_key_exists($field->name(), $values)) {
