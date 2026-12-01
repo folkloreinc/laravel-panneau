@@ -11,8 +11,14 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 - `requiredLocales([...])` requires a localized field in some locales only, for content that only has its main locale; the definition sends them in the rule, `{ "rule": "required", "locales": ["fr"] }`, and `isRequiredIn($locale)` tells whether a locale is required (#325).
 - `Repeater::getFields()`, as on `Group` (#326).
 
+### Changed
+
+- `docs/architecture.md` describes the `laravel-folklore` adapter as it is built: on the typed query, with its scope, version, ids and unique slugs (#116).
+- `composer.json` declares a `conflict` with `folklore/laravel-mediatheque` `>=2.0.0-alpha.1 <2.0.0-alpha.8`, the alphas that can't replace a media's file or give its transform: `MediathequeResource` would fail at runtime with them. 1.x stays allowed (#103).
+
 ### Fixed
 
+- An `embed` field whose URL doesn't change keeps the value the item has, without resolving the URL again, when the item is an entity, the field is localized, or it sits in a group or a block: the field reads it as the item is serialized, with the `resolveUsing()` of the field at the root of its path. The extra keys of an embed from a provider outside `panneau.embeds.providers` are no longer lost on save. `SaveContext::previous()` gives that value to other fields (#327).
 - A localized `Group` or `Repeater` is serialized, validated and prepared per locale, each locale as a group or a list of blocks: its value no longer comes out empty, nor is erased when the item is saved back (#324).
 
 ## [5.0.0-alpha.34] - 2026-11-30

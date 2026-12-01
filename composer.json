@@ -50,6 +50,9 @@
         "phpunit/phpunit": "^11.5|^12.0",
         "rector/rector": "^2.0"
     },
+    "conflict": {
+        "folklore/laravel-mediatheque": ">=2.0.0-alpha.1 <2.0.0-alpha.8"
+    },
     "suggest": {
         "folklore/laravel-image": "Thumbnails of the images of a library on the mediatheque (^2.0)",
         "folklore/laravel-mediatheque": "Media libraries on the mediatheque: MediathequeResource (^2.0; 2.0.0-alpha.8 or later, for the media's transform)",
