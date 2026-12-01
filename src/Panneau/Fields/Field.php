@@ -395,11 +395,25 @@ abstract class Field
 
     /**
      * Required, in every mode, or only to create (or update) the item with `mode`. In the other
-     * mode, the field can be left empty.
+     * mode, the field can be left empty. A localized field is required in every locale.
      */
     public function required(?string $message = null, ?FormMode $mode = null): static
     {
         return $this->rule('required', message: $message, mode: $mode);
+    }
+
+    /**
+     * Required in some locales only, for a localized field: the other locales can be left empty,
+     * for content that only has its main locale. It replaces `required()`, in every mode or in
+     * `mode`. The definition sends the locales in the rule (`{ "rule": "required", "locales":
+     * ["fr"] }`), so that clients mark those inputs only. A field that isn't localized is simply
+     * required.
+     *
+     * @param  list<string>  $locales
+     */
+    public function requiredLocales(array $locales, ?string $message = null, ?FormMode $mode = null): static
+    {
+        return $this->rule('required', message: $message, extra: ['locales' => array_values(array_unique($locales))], mode: $mode);
     }
 
     /**
@@ -412,6 +426,42 @@ abstract class Field
         }
 
         return $this->hasRule('required', FormMode::Create) && $this->hasRule('required', FormMode::Update);
+    }
+
+    /**
+     * Whether a localized field is required in a locale, in a mode. Without a mode: in every
+     * mode. A `required` rule without `locales` requires every locale.
+     */
+    public function isRequiredIn(string $locale, ?FormMode $mode = null): bool
+    {
+        if ($mode === null) {
+            return $this->isRequiredIn($locale, FormMode::Create) && $this->isRequiredIn($locale, FormMode::Update);
+        }
+        foreach ($this->portableRules as $rule) {
+            if ($rule['rule'] === 'required' && self::appliesIn($rule, $mode)
+                && (! is_array($rule['locales'] ?? null) || in_array($locale, $rule['locales'], true))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether a localized field is required in one of the locales of a form: its value, the
+     * object of its locales, is then required.
+     *
+     * @param  list<string>  $locales
+     */
+    protected function isRequiredInAny(array $locales, FormMode $mode): bool
+    {
+        foreach ($locales as $locale) {
+            if ($this->isRequiredIn($locale, $mode)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -712,12 +762,12 @@ abstract class Field
             return;
         }
 
-        $rules->add($path, [$this->isRequired($context->mode) ? 'required' : 'nullable', 'array', ...$server]);
+        $rules->add($path, [$this->isRequiredInAny($context->locales, $context->mode) ? 'required' : 'nullable', 'array', ...$server]);
         foreach ($context->locales as $locale) {
             $localePath = $path.'.'.$locale;
             $rules->attribute($localePath, ($this->label ?? str_replace('_', ' ', $this->name)).' ('.$locale.')');
             $rules->add($localePath, [
-                $this->isRequired($context->mode) ? 'required' : 'nullable',
+                $this->isRequiredIn($locale, $context->mode) ? 'required' : 'nullable',
                 ...$this->valueRules($context),
                 ...$this->portableLaravelRules($rules, $localePath, $prefix, $context->mode),
             ]);

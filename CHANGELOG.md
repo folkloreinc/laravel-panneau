@@ -8,6 +8,7 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ### Added
 
+- `requiredLocales([...])` requires a localized field in some locales only, for content that only has its main locale; the definition sends them in the rule, `{ "rule": "required", "locales": ["fr"] }`, and `isRequiredIn($locale)` tells whether a locale is required (#325).
 - `Repeater::getFields()`, as on `Group` (#326).
 
 ### Fixed

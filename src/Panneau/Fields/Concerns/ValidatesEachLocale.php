@@ -26,12 +26,12 @@ trait ValidatesEachLocale
         $attribute = $this->label ?? str_replace('_', ' ', $this->name);
         $rules->attribute($path, $attribute);
         $server = $this->serverRules instanceof Closure ? ($this->serverRules)($context) : $this->serverRules;
-        $rules->add($path, [$this->isRequired($context->mode) ? 'required' : 'nullable', 'array', ...$server]);
+        $rules->add($path, [$this->isRequiredInAny($context->locales, $context->mode) ? 'required' : 'nullable', 'array', ...$server]);
         foreach ($context->locales as $locale) {
             $localePath = $path.'.'.$locale;
             $rules->attribute($localePath, $attribute.' ('.$locale.')');
             $rules->add($localePath, [
-                $this->isRequired($context->mode) ? 'required' : 'nullable',
+                $this->isRequiredIn($locale, $context->mode) ? 'required' : 'nullable',
                 ...$this->valueRules($context),
                 ...$this->portableLaravelRules($rules, $localePath, $prefix, $context->mode),
             ]);

@@ -288,6 +288,7 @@ class HomeType extends ResourceType
 - **Common modifiers:**
   - `label()`, `help()`, `default()`;
   - `localized()`, `readOnly()`, `visibleWhen()`;
+  - `required()`, in every mode or one (`mode:`). A localized field is required in every locale, or in some only with `requiredLocales()`: `Text::make('title')->localized()->requiredLocales(['fr'])` lets the other locales be left empty, for content that only has its main locale. The definition sends `{ "rule": "required", "locales": ["fr"] }`;
   - `canSee()` and `canUpdate()`, below;
   - `createOnly()`, `updateOnly()`;
   - `notInForm()`, below.
