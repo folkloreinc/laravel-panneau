@@ -9,6 +9,9 @@ on:
 jobs:
   tests:
     runs-on: ubuntu-latest
+    env:
+      # Old Laravel lines are end of life and flagged by advisories; this only installs dev dependencies to test the package
+      COMPOSER_NO_SECURITY_BLOCKING: 1
     name: PHP ${{ matrix.php }} / Laravel ${{ matrix.laravel }}
     strategy:
       fail-fast: false
