@@ -124,27 +124,6 @@ final class MediaReferences
     }
 
     /**
-     * Finds the media of the top-level `media` fields of items at once.
-     *
-     * @param  iterable<object>  $items
-     */
-    public function preload(Resource $resource, iterable $items): void
-    {
-        $typed = $resource->hasTypes();
-        // The fields of each type, in a resource with types
-        $fieldsOf = [];
-        foreach ($items as $item) {
-            $type = $typed ? $resource->typeOf($item) : null;
-            $key = $type ?? '';
-            $fieldsOf[$key] ??= array_values(array_filter($resource->typeFields($type), fn ($field): bool => $field instanceof Media));
-            foreach ($fieldsOf[$key] as $field) {
-                $this->queueMedia($field, $field->resolve($item));
-            }
-        }
-        $this->loadQueued();
-    }
-
-    /**
      * The value of a `media` field as references: `{ id, resource, label, media, transform }`, a
      * list of them, or an object of them keyed by locale. A media that isn't in its library
      * anymore keeps its id, library and transform.

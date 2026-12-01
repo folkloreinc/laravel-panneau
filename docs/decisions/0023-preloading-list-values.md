@@ -25,4 +25,4 @@ Eager loading is Eloquent's, and resources are backed by repositories, not model
 - Adding the title and the image to an item asked for some fields adds values the client didn't ask for. Clients ignore them, and they're what a gallery or a picker shows anyway.
 - A custom repository gets the same savings by implementing `PreloadsFields`. A repository adapter (`Panneau::repositoryAdapter()`) implements it itself when the repository it wraps can preload.
 - Relations of related items (the title of an author that is itself a relation, the parent of a page) and the media inside blocks aren't preloaded yet: they still load item by item.
-- The global search serializes every field of its items and doesn't call `preload()` yet.
+- The global search serializes every field of its items. It preloads them with `ItemSerializer::preload()`, as a list does ([#343](https://github.com/folkloreinc/laravel-panneau/issues/343)), which replaced `MediaReferences::preload()`, now removed.
