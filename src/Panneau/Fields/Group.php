@@ -2,6 +2,7 @@
 
 namespace Panneau\Fields;
 
+use Panneau\Fields\Concerns\ValidatesEachLocale;
 use Panneau\Forms\Form;
 use Panneau\Forms\RuleSet;
 use Panneau\Forms\SaveContext;
@@ -12,9 +13,14 @@ use Panneau\Forms\ValidationContext;
  *
  * A subclass whose `type()` isn't `group` is a compound field (panneau-js decision 0065): a type
  * of a plugin, with `fields`, that clients without the plugin render as a group.
+ *
+ * A localized group has a group per locale: `{ "fr": { … }, "en": null }`, each serialized,
+ * validated and prepared as a group.
  */
 class Group extends Field
 {
+    use ValidatesEachLocale;
+
     /**
      * @var list<Field>
      */
@@ -70,19 +76,27 @@ class Group extends Field
         if (is_array($value)) {
             return Form::prepare($this->fields, $value, $context, $path.'.', nested: true);
         }
-        $this->prepareAbsent($path, $context);
+        $this->prepareAbsentAt($path, $context);
 
         return $value;
     }
 
     public function prepareAbsent(string $path, SaveContext $context): void
     {
+        $this->prepareAbsentAt($this->localized ? $path.'.*' : $path, $context);
+    }
+
+    /**
+     * Tells the fields that their values in one group (one locale of a localized group) are gone.
+     */
+    private function prepareAbsentAt(string $path, SaveContext $context): void
+    {
         foreach ($this->fields as $field) {
             $field->prepareAbsent($path.'.'.$field->name(), $context);
         }
     }
 
-    public function serialize(mixed $value): mixed
+    protected function serializeValue(mixed $value): mixed
     {
         if (! is_array($value) && ! is_object($value)) {
             return $value;

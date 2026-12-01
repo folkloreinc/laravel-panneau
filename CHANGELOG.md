@@ -10,6 +10,10 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 - `Repeater::getFields()`, as on `Group` (#326).
 
+### Fixed
+
+- A localized `Group` or `Repeater` is serialized, validated and prepared per locale, each locale as a group or a list of blocks: its value no longer comes out empty, nor is erased when the item is saved back (#324).
+
 ## [5.0.0-alpha.34] - 2026-11-30
 
 Goes with `@panneau/*` `5.0.0-alpha.54`: the protocol doesn't change, so the API and the definition stay as they were.

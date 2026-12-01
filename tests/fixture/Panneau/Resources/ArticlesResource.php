@@ -3,6 +3,7 @@
 namespace TestApp\Panneau\Resources;
 
 use Panneau\Fields\BlockType;
+use Panneau\Fields\Group;
 use Panneau\Fields\Link;
 use Panneau\Fields\Media;
 use Panneau\Fields\Repeater;
@@ -30,6 +31,10 @@ class ArticlesResource extends Resource
             Link::make('download')->types(['file', 'url'])->libraries([DocumentsResource::class])->linkLabel('required'),
             Repeater::make('blocks')->types([
                 BlockType::make('image', 'Image', [Media::make('image')->resource(ImagesResource::class)->required()]),
+            ]),
+            Group::make('video')->localized()->fields([
+                Media::make('media')->resource(ImagesResource::class),
+                Text::make('embed'),
             ]),
         ];
     }

@@ -138,6 +138,7 @@ return new class extends Migration
             $table->string('attachment')->nullable();
             $table->json('blocks')->nullable();
             $table->json('download')->nullable();
+            $table->json('video')->nullable();
             $table->timestamps();
         });
 
