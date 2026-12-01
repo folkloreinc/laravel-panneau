@@ -6,6 +6,12 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
+### Added
+
+- `Repeater::getFields()`, as on `Group` (#326).
+
+### Changed
+
 - `docs/architecture.md` describes the `laravel-folklore` adapter as it is built: on the typed query, with its scope, version, ids and unique slugs (#116).
 
 ## [5.0.0-alpha.34] - 2026-11-30
