@@ -1782,6 +1782,8 @@ final class Audit
         $entity = 'Folklore\\Contracts\\Entities\\Entity';
         foreach (array_diff($this->sourceFiles(), $this->listedFiles, $this->generatedFiles) as $file) {
             $declared = [];
+            // The other uses of a file whose class extends or implements one go under it (#126)
+            $main = null;
             foreach ($this->code->find($file, Stmt\ClassLike::class) as $class) {
                 [$extends, $implements] = match (true) {
                     $class instanceof Stmt\Class_ => [$class->extends !== null ? [$class->extends] : [], $class->implements],
@@ -1796,13 +1798,14 @@ final class Audit
                     if (! isset(V1::CONTRACTS[$contract])) {
                         continue;
                     }
-                    $section->add(
+                    $finding = ($main === null ? $section : $main)->add(
                         sprintf('%s %s %s', $class->name?->toString() ?? 'class', in_array($name, $extends, true) ? 'extends' : 'implements', class_basename($contract)),
                         $contract === 'Panneau\\Contracts\\ResourceItem' && in_array($entity, $names, true)
                             ? 'manual: remove it: Entity, which it extends too, declares id()'
                             : 'manual: '.V1::CONTRACTS[$contract],
                         $file.':'.$name->getStartLine(),
                     );
+                    $main ??= $finding;
                 }
             }
             // Types, instanceof, ::class, once by contract: names in use statements aren't resolved
@@ -1814,7 +1817,7 @@ final class Audit
                 }
             }
             foreach ($uses as $contract => $lines) {
-                $section->add($contract.(count($lines) > 1 ? ' ×'.count($lines) : ''), 'manual: '.V1::CONTRACTS[$contract], $file.':'.min($lines));
+                ($main === null ? $section : $main)->add($contract.(count($lines) > 1 ? ' ×'.count($lines) : ''), 'manual: '.V1::CONTRACTS[$contract], $file.':'.min($lines));
             }
         }
     }
@@ -1903,6 +1906,7 @@ final class Audit
         $lines = [];
         $on = null;
         $indent = null;
+        $flow = false;
         foreach (explode("\n", $workflow) as $index => $text) {
             $depth = strlen($text) - strlen(ltrim($text));
             $blank = trim($text) === '' || str_starts_with(ltrim($text), '#');
@@ -1922,9 +1926,18 @@ final class Audit
             if ($on === null) {
                 continue;
             }
+            if ($flow) {
+                // The rest of a flow list over several lines: branches: [\n  a,\n  b ]
+                $lines[] = $index + 1;
+                $flow = ! str_contains($text, ']');
+
+                continue;
+            }
             if (preg_match('/^(\s*)(branches|branches-ignore|tags|tags-ignore):(.*)$/', $text, $matches) === 1) {
                 $lines[] = $index + 1;
-                $indent = trim($matches[3]) === '' ? strlen($matches[1]) : null;
+                $value = trim(preg_replace('/\s#.*$/', '', $matches[3]) ?? '');
+                $indent = $value === '' ? strlen($matches[1]) : null;
+                $flow = str_starts_with($value, '[') && ! str_contains($value, ']');
 
                 continue;
             }
