@@ -211,7 +211,10 @@ class UpgradeCommandTest extends TestCase
         $this->assertSame('creating()', $this->finding('controllers', 'ProjectsController of Projects')->detail('getStoreDataFromRequest()')?->target);
 
         $provider = $this->finding('providers', 'PanneauServiceProvider');
-        $this->assertSame("'locales' in config/panneau.php", $provider->detail('LocalizedField::setLocalesResolver()')?->target);
+        $resolver = $provider->detail('LocalizedField::setLocalesResolver()');
+        $this->assertSame("manual: 'locales' in config/panneau.php, which --upgrade leaves null with a TODO: it overrides intl.locales and returns config('locale.locales')", $resolver?->target);
+        $this->assertSame('app/Panneau/PanneauServiceProvider.php:23', $resolver->location);
+        $this->assertTrue((bool) $this->finding('config', "intl.locales: ['fr', 'en']")->detail('overridden by LocalizedField::setLocalesResolver()')?->isManual());
         $this->assertNotNull($provider->detail('Upload::setEndpoint()'));
         $this->assertNotNull($provider->detail('PageSlug::setRoutesResolver()'));
         $this->assertNotNull($provider->detail('Gate::policy(Panneau::class, …)'));
@@ -725,7 +728,9 @@ class UpgradeCommandTest extends TestCase
 
         $config = require $this->project.'/config/panneau.php';
         $this->assertSame('Example Agency', $config['name']);
-        $this->assertSame(['fr', 'en'], $config['locales']);
+        // LocalizedField::setLocalesResolver() overrode intl.locales (#197)
+        $this->assertNull($config['locales']);
+        $this->assertStringContainsString("// TODO(panneau-5): the 1.x admin took its locales from LocalizedField::setLocalesResolver() in app/Panneau/PanneauServiceProvider.php:23, which returns config('locale.locales'), not from intl.locales (['fr', 'en']): set them here.\n    'locales' => null,", $this->read('config/panneau.php'));
         $this->assertSame('panneau', $config['path']);
         $this->assertSame(['web', 'panneau.auth'], $config['middleware']);
         $this->assertSame([
@@ -966,6 +971,112 @@ class UpgradeCommandTest extends TestCase
             $this->audit()->section('routes')->findings,
             fn (Finding $finding): bool => str_contains($finding->subject, 'PanneauServiceProvider'),
         ));
+    }
+
+    public function test_the_upgrade_keeps_intl_locales_without_a_resolver(): void
+    {
+        $this->project('v1.3');
+        $provider = $this->read('app/Providers/PanneauServiceProvider.php');
+        file_put_contents($this->project.'/app/Providers/PanneauServiceProvider.php', str_replace(
+            "        LocalizedField::setLocalesResolver(function () {\n            return config('locale.locales');\n        });\n",
+            '',
+            $provider,
+        ));
+        $this->assertNull($this->audit()->localesResolver());
+
+        $this->panneau(['--upgrade' => true, '--no-js' => true]);
+
+        $config = require $this->project.'/config/panneau.php';
+        $this->assertSame(['fr', 'en'], $config['locales']);
+    }
+
+    public function test_the_check_reads_the_request_macros_of_bootstrap_app_and_the_routes(): void
+    {
+        $this->project('v1.3');
+        file_put_contents($this->project.'/bootstrap/app.php', <<<'PHP'
+            <?php
+
+            use Illuminate\Auth\Access\AuthorizationException;
+            use Illuminate\Foundation\Application;
+            use Illuminate\Http\Request;
+
+            return Application::configure(basePath: dirname(__DIR__))
+                ->withExceptions(function ($exceptions) {
+                    $exceptions->render(function (AuthorizationException $exception, Request $request) {
+                        if ($request->isPanneau() && ! $request->expectsJson()) {
+                            return response()->view('panneau::app', ['statusCode' => 403], 403);
+                        }
+                    });
+                })
+                ->create();
+            PHP);
+        file_put_contents($this->project.'/routes/web.php', "<?php\n\nRoute::get('/', fn () => request()?->isPanneau() ? 'admin' : 'site');\n");
+
+        $locations = array_map(
+            fn (Finding $finding): ?string => $finding->location,
+            array_values(array_filter($this->audit()->section('macros')->findings, fn (Finding $finding): bool => $finding->subject === 'isPanneau()')),
+        );
+        $this->assertContains('bootstrap/app.php:10', $locations);
+        $this->assertContains('routes/web.php:3', $locations);
+    }
+
+    public function test_the_check_leaves_out_the_route_names_the_project_declares(): void
+    {
+        $this->project('v1.3');
+        file_put_contents($this->project.'/routes/panneau.php', <<<'PHP'
+            <?php
+
+            use Illuminate\Support\Facades\Route;
+            use Panneau\Support\Facade as Panneau;
+
+            Panneau::routes();
+
+            Route::middleware('web')->name('admin.ai.')->group(function () {
+                Route::post('ai/form-builder', fn () => null)->name('form_builder');
+            });
+            Route::get('stats', fn () => null)->name('admin.stats');
+            PHP);
+        file_put_contents($this->project.'/routes/web.php', <<<'PHP'
+            <?php
+
+            Route::group(['as' => 'admin.site.'], function () {
+                Route::get('/', fn () => null)->name('home');
+            });
+            PHP);
+        file_put_contents($this->project.'/app/Http/Responses/AiLinks.php', <<<'PHP'
+            <?php
+
+            namespace App\Http\Responses;
+
+            class AiLinks
+            {
+                public function links(): array
+                {
+                    return [route('admin.ai.form_builder'), route('admin.stats'), route('admin.site.home'), route('admin.home'), route('admin.statsx')];
+                }
+            }
+            PHP);
+
+        $section = $this->audit()->section('route-names');
+        $this->assertNull($section->find("route('admin.ai.form_builder')"));
+        $this->assertNull($section->find("route('admin.stats')"));
+        $this->assertNull($section->find("route('admin.site.home')"));
+        $this->assertNotNull($section->find("route('admin.home')"));
+        $this->assertNotNull($section->find("route('admin.statsx')"));
+    }
+
+    public function test_the_check_lists_the_route_names_of_a_1x_routes_file(): void
+    {
+        $this->project('v1.3');
+        file_put_contents($this->project.'/routes/panneau.php', str_replace(
+            'Panneau::router()->resources();',
+            "Panneau::router()->resources();\n        Route::get('stats', fn () => null)->name('admin.stats');",
+            $this->read('routes/panneau.php'),
+        ));
+        file_put_contents($this->project.'/routes/web.php', "<?php\n\nRoute::redirect('/stats', route('admin.stats'));\n");
+
+        // --upgrade replaces the 1.x routes file: its names go
+        $this->assertNotNull($this->audit()->section('route-names')->find("route('admin.stats')"));
     }
 
     public function test_the_upgrade_replaces_a_provider_registered_by_its_short_name(): void

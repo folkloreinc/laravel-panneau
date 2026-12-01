@@ -19,6 +19,7 @@ final class ConfigConverter
      * @param  string  $stub  The package's config.
      * @param  list<string>  $middleware  The project's own middleware, from the 1.x routes and config (Audit::middleware()).
      * @param  string  $entry  The JS entry, in the project's JS directory (Audit::entry()).
+     * @param  string|null  $localesResolver  The resolver of the locales of localized fields (Audit::localesResolver()).
      */
     public function __construct(
         private readonly string $stub,
@@ -26,6 +27,7 @@ final class ConfigConverter
         private readonly ?string $guard,
         private readonly array $middleware = [],
         private readonly string $entry = JsInstaller::ENTRY,
+        private readonly ?string $localesResolver = null,
     ) {}
 
     public function convert(): string
@@ -36,7 +38,12 @@ final class ConfigConverter
             $config = $this->replace($config, "'name' => null,", "'name' => ".Php::print($name).',');
         }
         $locales = Php::get($this->config, 'intl.locales') ?? Php::get($this->config, 'locales');
-        if ($locales !== null) {
+        if ($this->localesResolver !== null) {
+            // A closure isn't run: its value may not be readable from the config (#197)
+            $config = $this->replace($config, "    'locales' => null,", '    // TODO(panneau-5): the 1.x admin took its locales from '.$this->localesResolver
+                .($locales !== null ? ', not from intl.locales ('.Php::describe($locales).')' : '')
+                .": set them here.\n    'locales' => null,");
+        } elseif ($locales !== null) {
             $config = $this->replace($config, "'locales' => null,", "'locales' => ".Php::print($locales).',');
         }
         $prefix = Php::get($this->config, 'routes.prefix');
