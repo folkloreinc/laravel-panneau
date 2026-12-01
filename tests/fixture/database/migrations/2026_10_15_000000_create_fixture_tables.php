@@ -141,6 +141,10 @@ return new class extends Migration
             $table->json('video')->nullable();
             $table->json('credits')->nullable();
             $table->json('sections')->nullable();
+            // Relations at the top, kept as ids: NestedArticlesResource
+            $table->string('editor')->nullable();
+            $table->json('byline')->nullable();
+            $table->json('contributors')->nullable();
             $table->timestamps();
         });
 
