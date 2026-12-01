@@ -1488,3 +1488,5 @@ Page::dashboard('activity')->label(__('Activity'))->period(['7d', '30d', 'month'
 ## Supported versions
 
 5.x requires PHP 8.3+ and Laravel 12+ (see [decisions/0006](decisions/0006-supported-versions.md)). The CI tests every supported PHP × Laravel combination.
+
+`folklore/laravel-mediatheque` is suggested, not required. 1.x stays allowed, since a project can use it without `MediathequeResource`. Of the 2.0 alphas, `composer.json` declares a `conflict` with those before 2.0.0-alpha.8 (`>=2.0.0-alpha.1 <2.0.0-alpha.8`): `MediathequeResource` replaces a media's file with `Mediatheque::replaceOriginal()` (2.0.0-alpha.5) and gives the media's `transform` (2.0.0-alpha.8), so an earlier alpha would fail at runtime.
