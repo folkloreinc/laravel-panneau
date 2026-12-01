@@ -171,6 +171,7 @@ final class Audit
         $this->auditFields();
         $this->auditControllers();
         $this->auditRoutes();
+        $this->auditRoutesLoaders();
         $this->auditRouteNames();
         $this->auditProviders();
         $this->auditGeneratedFiles();
@@ -1314,6 +1315,69 @@ final class Audit
         if (str_contains($this->code->read(self::ROUTES) ?? '', 'name_prefix')) {
             $section->add('route names with panneau.routes.name_prefix', 'nothing: the 5.x routes are named panneau.app and panneau.api.*', self::ROUTES);
         }
+    }
+
+    /**
+     * Where the project loads routes/panneau.php itself, outside its Panneau provider:
+     * `bootstrap/app.php` (`withRouting(using: ...)`), a route provider, another routes file.
+     * The provider that `--upgrade` writes loads it too, and `panneau.domain` replaces the
+     * domain such a line mounts the routes on (#196).
+     */
+    private function auditRoutesLoaders(): void
+    {
+        $section = $this->sections['routes'];
+        $finder = new NodeFinder;
+        foreach (['bootstrap/app.php', ...$this->code->phpFiles(['app/Providers', 'routes'])] as $file) {
+            if ($file === self::ROUTES || str_contains(basename($file), 'Panneau')
+                || ! str_contains($this->code->read($file) ?? '', self::ROUTES)) {
+                continue;
+            }
+            $lines = [];
+            foreach ($this->code->find($file, Expr\CallLike::class) as $call) {
+                if ($call instanceof Expr\New_ || ! in_array($this->callName($call), ['group', 'loadRoutesFrom'], true)) {
+                    continue;
+                }
+                $loads = $finder->findFirst(
+                    array_map(fn (Arg $arg): Expr => $arg->value, Php::args($call)),
+                    fn (Node $node): bool => $node instanceof String_ && str_contains($node->value, self::ROUTES),
+                );
+                if ($loads === null || isset($lines[$call->getStartLine()])) {
+                    continue;
+                }
+                $lines[$call->getStartLine()] = true;
+                $domain = $this->routesDomain($call);
+                $section->add(
+                    $file.' loads '.self::ROUTES.($domain !== null ? ' on the domain '.$domain : ''),
+                    'manual: remove the line, the service provider loads '.self::ROUTES
+                        .($domain !== null ? ", and set 'domain' => {$domain} in ".self::CONFIG : '')
+                        .'; as long as the routes call Panneau::router(), the app boots only for panneau:install --upgrade',
+                    $file.':'.$call->getStartLine(),
+                );
+            }
+        }
+    }
+
+    /**
+     * The domain a call that loads routes mounts them on: `Route::domain(…)->group(…)`, or
+     * `Route::group(['domain' => …], …)`.
+     */
+    private function routesDomain(Expr\CallLike $call): ?string
+    {
+        foreach (Php::args($call) as $arg) {
+            if ($arg->value instanceof Expr\Array_ && ($domain = Php::get($arg->value, 'domain')) !== null) {
+                return Php::describe($domain);
+            }
+        }
+        $var = $call instanceof Expr\MethodCall ? $call->var : null;
+        while ($var instanceof Expr\MethodCall || $var instanceof Expr\StaticCall) {
+            $domain = Php::args($var)[0]->value ?? null;
+            if ($this->callName($var) === 'domain' && $domain !== null) {
+                return Php::describe($domain);
+            }
+            $var = $var instanceof Expr\MethodCall ? $var->var : null;
+        }
+
+        return null;
     }
 
     private function auditMiddleware(Section $section, string $middleware, string $location): void

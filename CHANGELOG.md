@@ -14,6 +14,10 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 - `composer.json` declares a `conflict` with `folklore/laravel-mediatheque` `>=2.0.0-alpha.1 <2.0.0-alpha.8`, the alphas that can't replace a media's file or give its transform: `MediathequeResource` would fail at runtime with them. 1.x stays allowed (#103).
 
+### Fixed
+
+- `panneau:install --upgrade` and `--check` run on a 1.x project that loads 1.x code at boot: while they run (and in `package:discover` as long as `config/panneau.php` is a 1.x config), the 1.x contracts are empty interfaces and the 1.x methods of the facade, like `Panneau::router()`, do nothing. A class resolved at boot that implements `Panneau\Contracts\ResourceItem` (#192), or a `routes/panneau.php` that `bootstrap/app.php` loads itself (#196), no longer stops `artisan`. `--check` lists the lines that load `routes/panneau.php` outside the project's Panneau provider, with the domain they mount the routes on for `panneau.domain` (#196).
+
 ## [5.0.0-alpha.34] - 2026-11-30
 
 Goes with `@panneau/*` `5.0.0-alpha.54`: the protocol doesn't change, so the API and the definition stay as they were.

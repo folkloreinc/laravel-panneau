@@ -916,6 +916,58 @@ class UpgradeCommandTest extends TestCase
         $this->assertSame('editors', $converted['auth']['guard']);
     }
 
+    public function test_the_check_lists_the_lines_that_load_the_routes_outside_the_provider(): void
+    {
+        $this->project('v1.3');
+        file_put_contents($this->project.'/bootstrap/app.php', <<<'PHP'
+            <?php
+
+            use Illuminate\Foundation\Application;
+            use Illuminate\Support\Facades\Route;
+
+            return Application::configure(basePath: dirname(__DIR__))
+                ->withRouting(
+                    using: function () {
+                        Route::domain(config('app.admin_domain'))->group(base_path('routes/panneau.php'));
+                        Route::middleware('web')->group(base_path('routes/web.php'));
+                    },
+                )
+                ->create();
+            PHP);
+        mkdir($this->project.'/app/Providers/Routing');
+        file_put_contents($this->project.'/app/Providers/Routing/RouteServiceProvider.php', <<<'PHP'
+            <?php
+
+            namespace App\Providers\Routing;
+
+            use Illuminate\Support\Facades\Route;
+            use Illuminate\Support\ServiceProvider;
+
+            class RouteServiceProvider extends ServiceProvider
+            {
+                public function boot(): void
+                {
+                    Route::group(['domain' => 'admin.example.com'], base_path('routes/panneau.php'));
+                    $this->loadRoutesFrom(base_path('routes/panneau.php'));
+                }
+            }
+            PHP);
+
+        $domain = $this->finding('routes', "bootstrap/app.php loads routes/panneau.php on the domain config('app.admin_domain')");
+        $this->assertSame('bootstrap/app.php:9', $domain->location);
+        $this->assertStringContainsString("set 'domain' => config('app.admin_domain') in config/panneau.php", $domain->target);
+        $this->assertTrue($domain->isManual());
+        $this->assertSame('app/Providers/Routing/RouteServiceProvider.php:12', $this->finding('routes', "app/Providers/Routing/RouteServiceProvider.php loads routes/panneau.php on the domain 'admin.example.com'")->location);
+        $loads = $this->finding('routes', 'app/Providers/Routing/RouteServiceProvider.php loads routes/panneau.php');
+        $this->assertSame('app/Providers/Routing/RouteServiceProvider.php:13', $loads->location);
+        $this->assertStringNotContainsString("'domain'", $loads->target);
+        // The project's Panneau provider is the one --upgrade rewrites
+        $this->assertCount(0, array_filter(
+            $this->audit()->section('routes')->findings,
+            fn (Finding $finding): bool => str_contains($finding->subject, 'PanneauServiceProvider'),
+        ));
+    }
+
     public function test_the_upgrade_replaces_a_provider_registered_by_its_short_name(): void
     {
         $this->project('v1.4');
