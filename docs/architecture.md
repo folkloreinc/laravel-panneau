@@ -39,7 +39,7 @@ A resource describes how a set of items appears in the admin: its fields, layout
 
 ### With Folklore entities and repositories
 
-Folklore projects keep their Entities and Repositories. The resource points to the repository contract, and the `Entities` adapter registered by the `laravel-folklore` plugin does the rest.
+Folklore projects keep their Entities and Repositories. The resource points to the repository contract, and the adapter registered by the `panneau` module of `laravel-folklore` (`site.modules.panneau`) does the rest. The resource gives `toItem()`, since entities have no public properties for `data_get()`.
 
 ```php
 final class PagesResource extends Resource
@@ -162,7 +162,12 @@ interface ResourceRepository
 - **Search.** A `Searchable` repository applies `$query->search` to `$query->searchFields`, within the scope. The fields can be empty for a resource in the global search through its `features()` alone: the repository searches its own fields then (a search index), or finds nothing, but never ignores the search. `EloquentRepository` finds the items with every word of the search, in any of the fields, whatever its case and its accents. See [Search and dashboard](#search-and-dashboard).
 - **Adapters:**
   - `EloquentRepository` (package) implements the contract for a model.
-  - The `laravel-folklore` adapter wraps any `Folklore\Contracts\Repositories\Entities`. It maps the `ResourceQuery` to `get(params, page, count)` (`queryColumns`, `order`, `order_direction`, the `offset_paginator`), and values to `create()` and `update()`. It reads the version from `updated_at` through `HasModel`, or from the Entity's `version()`.
+  - The `laravel-folklore` adapter (`Folklore\Panneau\EntitiesRepository`) wraps any `Folklore\Contracts\Repositories\Entities&QueriesEntities`, the repositories with the typed query. It is registered by the `panneau` module of `laravel-folklore` (`site.modules.panneau`), with `SearchableEntitiesRepository` (`Searchable`) for the repositories that implement `SearchesEntities`. A repository that only implements the 1.x `Entities` contract has no adapter; a project can register a subclass for one of its contracts.
+    - **Lists** go through `queryEntities(EntitiesQuery)`, not `get()`. The filters are the repository's params, so its `buildQueryFromParams()` applies them (a `DateRangeFilter` reaches it as `['from' => …, 'to' => …]`). The sorts are the `order` param, which the repository's orderable columns allow, then the entity key for stable pages. `q` is the `search` param, applied by the repository to its own fields (`searchFields` isn't passed), only for the repositories that opt in. The filters that name a param of the scope, of the resolver's context or a reserved param are dropped. `ids` and `except` are entity keys.
+    - **Scope** is the repository's query context (`withGlobalQuery()`), for lists, finds, creates and slug checks. Scope params are the repository's, not columns, so they aren't written on create (unlike `EloquentRepository`): the resource sets the values in `creating()`. A create and its re-find run in a transaction, and an entity created outside its scope is rolled back with a `LogicException`.
+    - **Public ids** are the entities' `id()`: the model's entity key (`HasEntityKey`), or its key.
+    - **Version** is a hash of the raw attributes of the entity's model, as read or last saved (`getRawOriginal()`), for an entity that implements `HasModel`; null otherwise, which disables the `If-Match` check. It isn't `updated_at`, whose resolution is one second, and Folklore entities have no `version()`. Creates and updates find the entity again, so the version they return is the one the next `If-Match` compares.
+    - **Unique slugs.** The adapter implements `ChecksSlugs` and asks the repository's `slugExists()` (`Folklore\Contracts\Repositories\ChecksSlugs`). A repository opts in with the `Folklore\Repositories\Concerns\ChecksSlugs` trait, which looks the slug up in `{field}` or `{field}_{locale}` (`slug_fr`), within the query context, and overrides it to narrow the lookup with the form's values. A repository without it throws a `LogicException` when a slug is checked.
   - Other packages or projects register their own adapters by contract: `Panneau::repositoryAdapter(Contract::class, Adapter::class)`. Niche, for example, would register one for its workspace-scoped repositories.
 - **Items** are any object. Panneau never asks them to implement one of its interfaces.
 - **Filter values** reach `query()` normalized by the list's filters, keyed by filter id: a scalar, a list, or for a `DateRangeFilter` the bounds of the range, `['from' => '2026-01-01', 'to' => '2026-01-31']`, both inclusive, either one left out for an open end. `EloquentRepository` applies the bounds with `whereDate()`, so `to` includes the whole day.
@@ -1477,8 +1482,8 @@ Page::dashboard('activity')->label(__('Activity'))->period(['7d', '30d', 'month'
 ## laravel-folklore
 
 - **Entities and repositories stay.** They remain the way Folklore projects access data. Only their contracts stop extending Panneau's: `Entity` keeps its own `id()`, and `Entities` no longer extends `Panneau\Contracts\Repository`.
-- **Plugin**, built in `laravel-folklore` 2, in PHP only ([its decision 0018](https://github.com/folkloreinc/laravel-folklore/blob/v2.x/docs/decisions/0018-panneau-plugin-php-only.md)); **not built yet**. It registers:
-  - the `ResourceRepository` adapter for `Folklore\Contracts\Repositories\Entities`, on its typed query, which implements `ChecksSlugs` for unique slugs;
+- **Plugin**, built in `laravel-folklore` 2, in PHP only ([its decision 0018](https://github.com/folkloreinc/laravel-folklore/blob/v2.x/docs/decisions/0018-panneau-plugin-php-only.md)), in `laravel-folklore` since 2.0.0-alpha.6, behind the `site.modules.panneau` module. It registers:
+  - the `ResourceRepository` adapter for `Folklore\Contracts\Repositories\QueriesEntities`, on its typed query ([Adapters](#repositories)), which implements `ChecksSlugs` for unique slugs;
   - the `Page`, `Pages`, `Blocks` and `PageSlug` fields, PHP classes that configure the built-in types: `Page` and `Pages` are relations to the pages resource, `Blocks` a repeater whose types come from the block type registry, and `PageSlug` a `Slug` with `unique()`, whose `url()` the pages module gives (the page's URL, which follows its parent), and `disabledWhen()` for the home page ([panneau-js decision 0032](https://github.com/folkloreinc/panneau-js/blob/v5.x/docs/decisions/0032-field-checks-and-slugs.md));
   - what its Entities need to reference media of a library;
   - the policies' base class for Entity contracts, if useful.
