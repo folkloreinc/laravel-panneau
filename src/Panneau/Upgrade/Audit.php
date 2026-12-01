@@ -109,6 +109,12 @@ final class Audit
 
     private ?string $routesShape = null;
 
+    /**
+     * Where the project sets the locales of localized fields with a resolver, which overrides
+     * `intl.locales` (#197).
+     */
+    private ?string $localesResolver = null;
+
     private ?string $guard = null;
 
     private bool $usesPanneauLogin = false;
@@ -171,6 +177,7 @@ final class Audit
         $this->auditFields();
         $this->auditControllers();
         $this->auditRoutes();
+        $this->auditRoutesLoaders();
         $this->auditRouteNames();
         $this->auditProviders();
         $this->auditGeneratedFiles();
@@ -217,6 +224,15 @@ final class Audit
     public function resources(): array
     {
         return $this->resources;
+    }
+
+    /**
+     * `LocalizedField::setLocalesResolver()` and its file and line, with what it returns when
+     * the resolver returns one expression, or null without a resolver.
+     */
+    public function localesResolver(): ?string
+    {
+        return $this->localesResolver;
     }
 
     /**
@@ -506,6 +522,30 @@ final class Audit
                 default => 'manual: not a 1.x key',
             }, $location($value));
         }
+    }
+
+    /**
+     * A resolver of the locales of localized fields overrides `intl.locales`: `--upgrade`
+     * leaves `locales` null with a TODO naming it, since a closure is read, not run (#197).
+     */
+    private function auditLocalesResolver(Expr\StaticCall $call, string $location): string
+    {
+        $resolver = Php::args($call)[0]->value ?? null;
+        $returns = match (true) {
+            $resolver instanceof Expr\ArrowFunction => $resolver->expr,
+            $resolver instanceof Expr\Closure && count($resolver->stmts) === 1 && $resolver->stmts[0] instanceof Stmt\Return_ => $resolver->stmts[0]->expr,
+            default => null,
+        };
+        $this->localesResolver = 'LocalizedField::setLocalesResolver() in '.$location
+            .($returns !== null ? ', which returns '.Php::describe($returns) : '');
+        foreach ($this->sections['config']->findings as $finding) {
+            if (str_starts_with($finding->subject, 'intl.locales:')) {
+                $finding->add('overridden by LocalizedField::setLocalesResolver()', "manual: the 1.x admin didn't use these locales", $location);
+            }
+        }
+
+        return "manual: 'locales' in config/panneau.php, which --upgrade leaves null with a TODO: it overrides intl.locales"
+            .($returns !== null ? ' and returns '.Php::describe($returns) : '');
     }
 
     /**
@@ -1316,6 +1356,69 @@ final class Audit
         }
     }
 
+    /**
+     * Where the project loads routes/panneau.php itself, outside its Panneau provider:
+     * `bootstrap/app.php` (`withRouting(using: ...)`), a route provider, another routes file.
+     * The provider that `--upgrade` writes loads it too, and `panneau.domain` replaces the
+     * domain such a line mounts the routes on (#196).
+     */
+    private function auditRoutesLoaders(): void
+    {
+        $section = $this->sections['routes'];
+        $finder = new NodeFinder;
+        foreach (['bootstrap/app.php', ...$this->code->phpFiles(['app/Providers', 'routes'])] as $file) {
+            if ($file === self::ROUTES || str_contains(basename($file), 'Panneau')
+                || ! str_contains($this->code->read($file) ?? '', self::ROUTES)) {
+                continue;
+            }
+            $lines = [];
+            foreach ($this->code->find($file, Expr\CallLike::class) as $call) {
+                if ($call instanceof Expr\New_ || ! in_array($this->callName($call), ['group', 'loadRoutesFrom'], true)) {
+                    continue;
+                }
+                $loads = $finder->findFirst(
+                    array_map(fn (Arg $arg): Expr => $arg->value, Php::args($call)),
+                    fn (Node $node): bool => $node instanceof String_ && str_contains($node->value, self::ROUTES),
+                );
+                if ($loads === null || isset($lines[$call->getStartLine()])) {
+                    continue;
+                }
+                $lines[$call->getStartLine()] = true;
+                $domain = $this->routesDomain($call);
+                $section->add(
+                    $file.' loads '.self::ROUTES.($domain !== null ? ' on the domain '.$domain : ''),
+                    'manual: remove the line, the service provider loads '.self::ROUTES
+                        .($domain !== null ? ", and set 'domain' => {$domain} in ".self::CONFIG : '')
+                        .'; as long as the routes call Panneau::router(), the app boots only for panneau:install --upgrade',
+                    $file.':'.$call->getStartLine(),
+                );
+            }
+        }
+    }
+
+    /**
+     * The domain a call that loads routes mounts them on: `Route::domain(…)->group(…)`, or
+     * `Route::group(['domain' => …], …)`.
+     */
+    private function routesDomain(Expr\CallLike $call): ?string
+    {
+        foreach (Php::args($call) as $arg) {
+            if ($arg->value instanceof Expr\Array_ && ($domain = Php::get($arg->value, 'domain')) !== null) {
+                return Php::describe($domain);
+            }
+        }
+        $var = $call instanceof Expr\MethodCall ? $call->var : null;
+        while ($var instanceof Expr\MethodCall || $var instanceof Expr\StaticCall) {
+            $domain = Php::args($var)[0]->value ?? null;
+            if ($this->callName($var) === 'domain' && $domain !== null) {
+                return Php::describe($domain);
+            }
+            $var = $var instanceof Expr\MethodCall ? $var->var : null;
+        }
+
+        return null;
+    }
+
     private function auditMiddleware(Section $section, string $middleware, string $location): void
     {
         if ($section->find("middleware {$middleware}") !== null) {
@@ -1416,6 +1519,16 @@ final class Audit
         $prefix = Php::value(Php::get($this->config, 'routes.prefix'));
         $prefix = is_string($prefix) ? str_replace('/', '.', trim($prefix, '/')) : 'panneau';
         $target = 'manual: the 5.x routes are panneau.app and panneau.api.*';
+        $own = $this->declaredRouteNames($prefix);
+        $isOwn = function (string $name) use ($own): bool {
+            foreach ($own as $declared) {
+                if ($name === $declared || (str_ends_with($declared, '.') && str_starts_with($name, $declared))) {
+                    return true;
+                }
+            }
+
+            return false;
+        };
         foreach ([...$this->sourceFiles(), ...$this->code->phpFiles(['routes', 'config'])] as $file) {
             // route(), to_route(), redirect()->route(), URL::route(), Redirect::route()
             foreach ($this->code->find($file, Expr\CallLike::class) as $call) {
@@ -1426,14 +1539,48 @@ final class Audit
                 }
                 $name = Php::args($call)[0]->value ?? null;
                 $value = $name instanceof String_ ? $name->value : ($name instanceof Expr\BinaryOp\Concat ? Php::value($name->left) : null);
-                if (is_string($value) && str_starts_with($value, $prefix.'.')) {
+                if (is_string($value) && str_starts_with($value, $prefix.'.') && ! $isOwn($value)) {
                     $section->add("{$function}('{$value}')", $target, $file.':'.$call->getStartLine());
                 }
             }
         }
         foreach ($this->code->phpFiles(['resources/views'], '*.blade.php') as $file) {
-            $this->grep($section, $file, '/(route|to_route)\(\s*[\'"]('.preg_quote($prefix, '/').'\.[^\'"]*)/', fn (array $match): string => "{$match[1]}('{$match[2]}')", $target);
+            $this->grep($section, $file, '/(route|to_route)\(\s*[\'"]('.preg_quote($prefix, '/').'\.[^\'"]*)/', fn (array $match): string => "{$match[1]}('{$match[2]}')", $target, fn (array $match): bool => ! $isOwn($match[2]));
         }
+    }
+
+    /**
+     * The route names, and name prefixes (ending with a dot), that the project's routes files
+     * declare under the 1.x prefix: `->name()`, `Route::name()`, `->as()` and `'as' =>`. They
+     * stay once 5.x is installed, unlike those of a 1.x routes/panneau.php, which `--upgrade`
+     * replaces (#197). The prefix itself (`panneau.`) is left out.
+     *
+     * @return list<string>
+     */
+    private function declaredRouteNames(string $prefix): array
+    {
+        $names = [];
+        foreach ($this->code->phpFiles(['routes']) as $file) {
+            if ($file === self::ROUTES && $this->routesShape === '1.x') {
+                continue;
+            }
+            foreach ($this->code->find($file, Expr\CallLike::class) as $call) {
+                $first = in_array($this->callName($call), ['name', 'as'], true) ? (Php::args($call)[0]->value ?? null) : null;
+                if ($first instanceof String_) {
+                    $names[] = $first->value;
+                }
+            }
+            foreach ($this->code->find($file, Node\ArrayItem::class) as $item) {
+                if ($item->key instanceof String_ && $item->key->value === 'as' && $item->value instanceof String_) {
+                    $names[] = $item->value->value;
+                }
+            }
+        }
+
+        return array_values(array_unique(array_filter(
+            $names,
+            fn (string $name): bool => str_starts_with($name, $prefix.'.') && $name !== $prefix.'.',
+        )));
     }
 
     // Providers and resolvers
@@ -1451,7 +1598,9 @@ final class Audit
                 }
                 $key = $name.'::'.$method;
                 $location = $class->file.':'.$call->getStartLine();
-                if (isset(V1::RESOLVERS[$key])) {
+                if ($key === V1::LOCALIZED_FIELD.'::setLocalesResolver') {
+                    $findings[] = [class_basename($name).'::'.$method.'()', $this->auditLocalesResolver($call, $location), $location];
+                } elseif (isset(V1::RESOLVERS[$key])) {
                     $findings[] = [class_basename($name).'::'.$method.'()', V1::RESOLVERS[$key], $location];
                 } elseif (in_array($name, self::PANNEAU_FACADES, true) && in_array($method, ['serving', 'router', 'resource'], true)) {
                     // resources() and routes() are 5.x's too: a 5.x provider calls them
@@ -1597,7 +1746,9 @@ final class Audit
     private function auditRequestMacros(): void
     {
         $section = $this->sections['macros'];
-        foreach ($this->sourceFiles() as $file) {
+        // bootstrap/app.php renders and routes requests too, outside the PSR-4 directories (#197)
+        $files = array_values(array_unique([...$this->sourceFiles(), 'bootstrap/app.php', ...$this->code->phpFiles(['routes'])]));
+        foreach ($files as $file) {
             foreach ([...$this->code->find($file, Expr\MethodCall::class), ...$this->code->find($file, Expr\NullsafeMethodCall::class)] as $call) {
                 $name = $this->callName($call);
                 if ($name !== null && isset(V1::REQUEST_MACROS[$name])) {
@@ -1631,6 +1782,8 @@ final class Audit
         $entity = 'Folklore\\Contracts\\Entities\\Entity';
         foreach (array_diff($this->sourceFiles(), $this->listedFiles, $this->generatedFiles) as $file) {
             $declared = [];
+            // The other uses of a file whose class extends or implements one go under it (#126)
+            $main = null;
             foreach ($this->code->find($file, Stmt\ClassLike::class) as $class) {
                 [$extends, $implements] = match (true) {
                     $class instanceof Stmt\Class_ => [$class->extends !== null ? [$class->extends] : [], $class->implements],
@@ -1645,13 +1798,14 @@ final class Audit
                     if (! isset(V1::CONTRACTS[$contract])) {
                         continue;
                     }
-                    $section->add(
+                    $finding = ($main === null ? $section : $main)->add(
                         sprintf('%s %s %s', $class->name?->toString() ?? 'class', in_array($name, $extends, true) ? 'extends' : 'implements', class_basename($contract)),
                         $contract === 'Panneau\\Contracts\\ResourceItem' && in_array($entity, $names, true)
                             ? 'manual: remove it: Entity, which it extends too, declares id()'
                             : 'manual: '.V1::CONTRACTS[$contract],
                         $file.':'.$name->getStartLine(),
                     );
+                    $main ??= $finding;
                 }
             }
             // Types, instanceof, ::class, once by contract: names in use statements aren't resolved
@@ -1663,7 +1817,7 @@ final class Audit
                 }
             }
             foreach ($uses as $contract => $lines) {
-                $section->add($contract.(count($lines) > 1 ? ' ×'.count($lines) : ''), 'manual: '.V1::CONTRACTS[$contract], $file.':'.min($lines));
+                ($main === null ? $section : $main)->add($contract.(count($lines) > 1 ? ' ×'.count($lines) : ''), 'manual: '.V1::CONTRACTS[$contract], $file.':'.min($lines));
             }
         }
     }
@@ -1752,6 +1906,7 @@ final class Audit
         $lines = [];
         $on = null;
         $indent = null;
+        $flow = false;
         foreach (explode("\n", $workflow) as $index => $text) {
             $depth = strlen($text) - strlen(ltrim($text));
             $blank = trim($text) === '' || str_starts_with(ltrim($text), '#');
@@ -1771,9 +1926,18 @@ final class Audit
             if ($on === null) {
                 continue;
             }
+            if ($flow) {
+                // The rest of a flow list over several lines: branches: [\n  a,\n  b ]
+                $lines[] = $index + 1;
+                $flow = ! str_contains($text, ']');
+
+                continue;
+            }
             if (preg_match('/^(\s*)(branches|branches-ignore|tags|tags-ignore):(.*)$/', $text, $matches) === 1) {
                 $lines[] = $index + 1;
-                $indent = trim($matches[3]) === '' ? strlen($matches[1]) : null;
+                $value = trim(preg_replace('/\s#.*$/', '', $matches[3]) ?? '');
+                $indent = $value === '' ? strlen($matches[1]) : null;
+                $flow = str_starts_with($value, '[') && ! str_contains($value, ']');
 
                 continue;
             }

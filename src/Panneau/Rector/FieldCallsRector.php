@@ -150,10 +150,19 @@ final class FieldCallsRector extends AbstractRector
             return null;
         }
         $todos = [];
+        // Fields that arrow functions make, such as in array_map() (#197)
+        $inArrows = false;
+        foreach ($this->arrowFunctions($chain) as $arrow) {
+            $field = $this->convert($arrow->expr, $todos);
+            if ($field !== null) {
+                $arrow->expr = $field;
+                $inArrows = true;
+            }
+        }
         $converted = $this->convert($chain, $todos);
         if ($converted === null) {
             // A 1.x class that keeps its name, with something left to do
-            return Todo::add($node, $todos) ? $node : null;
+            return Todo::add($node, $todos) || $inArrows ? $node : null;
         }
         if ($assign !== null) {
             $assign->expr = $converted;
@@ -283,6 +292,31 @@ final class FieldCallsRector extends AbstractRector
         }
 
         return $field;
+    }
+
+    /**
+     * The arrow functions in an expression, outside the array items and statements in it, which
+     * the rule visits on their own: their comments go above them.
+     *
+     * @return list<Expr\ArrowFunction>
+     */
+    private function arrowFunctions(Node $node): array
+    {
+        $found = [];
+        foreach ($node->getSubNodeNames() as $name) {
+            $children = $node->{$name};
+            foreach (is_array($children) ? $children : [$children] as $child) {
+                if (! $child instanceof Node || $child instanceof ArrayItem || $child instanceof Stmt) {
+                    continue;
+                }
+                if ($child instanceof Expr\ArrowFunction) {
+                    $found[] = $child;
+                }
+                array_push($found, ...$this->arrowFunctions($child));
+            }
+        }
+
+        return $found;
     }
 
     /**

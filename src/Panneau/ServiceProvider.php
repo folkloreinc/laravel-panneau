@@ -53,6 +53,7 @@ use Panneau\Resources\ResourceRegistry;
 use Panneau\Roles\Contracts\RoleStore;
 use Panneau\Roles\DatabaseRoleStore;
 use Panneau\Roles\RoleManager;
+use Panneau\Upgrade\Shims\V1Shims;
 use Panneau\Uploads\S3UploadStorage;
 use Panneau\Uploads\Uploads;
 use PragmaRX\Google2FA\Google2FA;
@@ -62,6 +63,13 @@ class ServiceProvider extends BaseServiceProvider
     public function register(): void
     {
         $this->mergeConfig();
+        if ($this->app->runningInConsole()) {
+            $argv = $_SERVER['argv'] ?? [];
+            $config = $this->app->make('config')->get('panneau', []);
+            if (V1Shims::requested(is_array($argv) ? array_values(array_map('strval', $argv)) : [], is_array($config) ? $config : [])) {
+                V1Shims::register($this->app);
+            }
+        }
 
         $this->app->singleton('panneau', fn (): Panneau => new Panneau);
         $this->app->alias('panneau', Contracts\Panneau::class);
