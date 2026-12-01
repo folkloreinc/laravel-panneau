@@ -3,6 +3,7 @@
 namespace Panneau\Fields;
 
 use Illuminate\Validation\Rule as LaravelRule;
+use Panneau\Fields\Concerns\ValidatesEachLocale;
 use Panneau\Forms\Form;
 use Panneau\Forms\RuleSet;
 use Panneau\Forms\SaveContext;
@@ -15,9 +16,14 @@ use Panneau\Forms\ValidationContext;
  * A subclass whose `type()` isn't `repeater` is a compound field (panneau-js decision 0065): a
  * type of a plugin, with `fields` and `multiple`, that clients without the plugin render as a
  * repeater. `Credits` and `Sessions` are two.
+ *
+ * A localized repeater has a list of blocks per locale: `{ "fr": [ … ], "en": [] }`, each
+ * serialized, validated and prepared as a list.
  */
 class Repeater extends Field
 {
+    use ValidatesEachLocale;
+
     /**
      * @var list<Field>
      */
@@ -129,19 +135,28 @@ class Repeater extends Field
                 }
             }
         }
-        $this->prepareAbsent($path, $context);
+        $this->prepareAbsentAt($path, $context);
 
         return $value;
     }
 
     public function prepareAbsent(string $path, SaveContext $context): void
     {
+        $this->prepareAbsentAt($this->localized ? $path.'.*' : $path, $context);
+    }
+
+    /**
+     * Tells the fields of the blocks that their values in one list (one locale of a localized
+     * repeater) may be gone.
+     */
+    private function prepareAbsentAt(string $path, SaveContext $context): void
+    {
         foreach ($this->allFields() as $field) {
             $field->prepareAbsent($path.'.*.'.$field->name(), $context);
         }
     }
 
-    public function serialize(mixed $value): mixed
+    protected function serializeValue(mixed $value): mixed
     {
         if (! is_iterable($value)) {
             return $value;

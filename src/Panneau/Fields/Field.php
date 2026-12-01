@@ -585,6 +585,10 @@ abstract class Field
      */
     public function serialize(mixed $value): mixed
     {
+        // The locales of a value decoded from JSON as an object, or cast to an `ArrayObject`
+        if ($this->localized && ($value instanceof \stdClass || $value instanceof \ArrayObject)) {
+            $value = $value instanceof \ArrayObject ? $value->getArrayCopy() : get_object_vars($value);
+        }
         if ($this->localized && is_array($value)) {
             return array_map(fn (mixed $localized): mixed => $this->serializeValue($localized), $value);
         }

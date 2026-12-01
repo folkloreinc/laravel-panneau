@@ -296,4 +296,26 @@ class MediaFieldTest extends HttpTestCase
             ->assertJsonPath('data.gallery.1.media.type', 'image');
         $this->assertReferences($response->json('data'));
     }
+
+    public function test_a_localized_group_with_a_media_is_saved_back_unchanged(): void
+    {
+        config(['panneau.locales' => ['fr', 'en']]);
+        $image = $this->asset('image/png');
+        $video = ['fr' => ['media' => ['id' => (string) $image->id], 'embed' => null], 'en' => null];
+
+        $id = $this->postJson(self::API.'/resources/articles', ['title' => 'An article', 'video' => $video])
+            ->assertCreated()
+            ->assertJsonPath('data.video', $video)
+            ->json('data.id');
+        $this->assertSame($video, Article::query()->findOrFail($id)->video);
+
+        $item = $this->getJson(self::API.'/resources/articles/'.$id)->assertOk()->json('data');
+        $this->patchJson(self::API.'/resources/articles/'.$id, ['title' => $item['title'], 'video' => $item['video']])->assertOk();
+        $this->assertSame($video, Article::query()->findOrFail($id)->video);
+
+        // Each locale is checked as a group
+        $this->patchJson(self::API.'/resources/articles/'.$id, ['video' => ['fr' => ['media' => ['id' => '999999']], 'en' => null]])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['video.fr.media']);
+    }
 }

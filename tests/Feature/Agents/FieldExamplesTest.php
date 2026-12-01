@@ -146,7 +146,8 @@ class FieldExamplesTest extends HttpTestCase
             if (array_key_exists('example', $field)) {
                 $examples[$prefix.$name] = $field['example'];
             }
-            if ($field['type'] === 'group') {
+            // The fields of a localized group are under a locale: `video.fr.media`
+            if ($field['type'] === 'group' && ! ($field['localized'] ?? false)) {
                 $examples = [...$examples, ...$this->examples(array_column($field['fields'], null, 'name'), $prefix.$name.'.')];
             }
         }
