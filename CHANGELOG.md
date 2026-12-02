@@ -6,11 +6,14 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
+Goes with `@panneau/*` `5.0.0-alpha.57`, whose protocol adds the text and no data of the built-in widgets (panneau-js decision 0119) and dashboard pages with params with items that open a page (panneau-js decision 0120). Earlier versions draw the descriptions of lists on one line, refuse a text column or a `metric` without a value as data in the wrong shape, open the form of an item whose resource opens a page, and draw a page with params without asking for it, whose widgets this package then answers with a `404`.
+
 ### Added
 
 - `requiredLocales([...])` requires a localized field in some locales only, for content that only has its main locale; the definition sends them in the rule, `{ "rule": "required", "locales": ["fr"] }`, and `isRequiredIn($locale)` tells whether a locale is required (#325).
 - `Repeater::getFields()`, as on `Group` (#326).
 - `Repeater::fieldsOfBlock($block)`: the fields of a block, those of its type in a repeater with types (#117).
+- Text and no data in widgets (panneau-js decision 0119), with `@panneau/*` `5.0.0-alpha.57` or later: `Widget::list(...)->wrap()` shows the whole description of each item (`settings.wrap`); the data of a `table` takes columns of text (`'type' => 'text'`, cells that are strings or `null`, counted in the 6 columns); the data of a `metric` takes `'value' => null` for no data, drawn "—" with its help, where a project had to send 0 (#367).
 - Dashboard pages with params (panneau-js decision 0120, with `@panneau/*` `5.0.0-alpha.57` or later): `Page::resolveItem($resource)` finds the item of the page through the repository, `scope()`, the context and the `view` policy (and by default for a page that a resource opens), `resolve()` for anything else, `params(['content' => 'integer'])` formats, `unresolved()` for params that name nothing to look up (one of them is required, and ambiguous resolvers throw when the definition is built), `can()` of the page and of its widgets with the `PageParams` once resolved, and `Page::title()`, at `GET {api}/dashboard/pages/{page}?params[...]`; a user who can't view the page gets a `404` for any params. The data of their widgets gets the params (`WidgetRequest::$params`, `param()`, `resolved()`), checked the same way and cached per params. `Resource::open()` can return `Open::page('content-stats')`, `"open": "page:content-stats"`, with `otherwise()` for a user without the page (#369).
 
 ### Changed
