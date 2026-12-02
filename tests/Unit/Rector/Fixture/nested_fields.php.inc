@@ -17,6 +17,8 @@ class Contacts extends Resource
             TextLocalized::make('summary')->isRequired(['fr']),
             Fields::make('contact')->withFields([
                 Text::make('internal')->hideInForm(),
+                Text::make('email')->isRequired(),
+                TextLocalized::make('city')->isRequired(['fr']),
                 ...array_map(fn (string $name) => Text::make($name)->hideInForm(), ['a', 'b']),
             ]),
         ];
@@ -54,6 +56,10 @@ class Contacts extends Resource
             Group::make('contact')->fields([
                 // TODO(panneau-5): 'internal' was hidden from the form (hideInForm()): notInForm() only applies to the fields at the top of a resource, not in a group or a block
                 Text::make('internal')->notInForm(),
+                // TODO(panneau-5): 'email' was required in the form only (isRequired()): 1.x never validated the fields of a group or a block, 5.x does. Check that existing items have a value, or remove required()
+                Text::make('email')->required(),
+                // TODO(panneau-5): 'city' was required in the form only (isRequired()): 1.x never validated the fields of a group or a block, 5.x does. Check that existing items have a value, or remove requiredLocales()
+                Text::make('city')->localized()->requiredLocales(['fr']),
                 // TODO(panneau-5): The field was hidden from the form (hideInForm()): notInForm() only applies to the fields at the top of a resource, not in a group or a block
                 ...array_map(fn (string $name) => Text::make($name)->notInForm(), ['a', 'b']),
             ]),

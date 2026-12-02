@@ -33,6 +33,7 @@ class Venues extends Resource
             Relation::make('events')->multiple(),
             Group::make('address')->fields([
                 Text::make('street')->label(__('fields.street')),
+                // TODO(panneau-5): 'city' was required in the form only (isRequired()): 1.x never validated the fields of a group or a block, 5.x does. Check that existing items have a value, or remove requiredLocales()
                 Text::make('city')->localized()->requiredLocales(['fr']),
             ]),
             Select::make('status')->options(['open' => 'Open', 'closed' => 'Closed'])->default('open'),
