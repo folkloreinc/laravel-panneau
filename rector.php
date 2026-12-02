@@ -8,7 +8,9 @@ use Panneau\Rector\ResourceTypesRector;
 use Rector\Config\RectorConfig;
 
 // The Rector rules of the upgrade from laravel-panneau 1.3 and 1.4. In the project:
-// vendor/bin/rector process app --config vendor/folklore/laravel-panneau/rector.php
+// vendor/bin/rector process app/Panneau --config vendor/folklore/laravel-panneau/rector.php
+// Only the directories of the resources and fields: the rules import names and remove unused
+// imports in every file they process.
 
 // A cache of its own for each run, removed at its end. Rector skips the files it cached as
 // unchanged while their contents stay the same, but the rules also read the project's parents
