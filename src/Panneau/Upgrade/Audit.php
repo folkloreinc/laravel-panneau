@@ -997,6 +997,7 @@ final class Audit
         foreach ($counts as $class => $count) {
             $uses->add(class_basename($class).' ×'.$count.' ('.V1::FIELDS[$class][0].')', V1::FIELDS[$class][1]);
         }
+        $this->auditFieldMethods($uses);
         $this->auditPasswords($uses);
         $this->auditPhones($uses);
         $this->auditRangesAndAmounts($uses);
@@ -1139,6 +1140,43 @@ final class Audit
         }
 
         return false;
+    }
+
+    /**
+     * The 1.x builder methods called on a field class that 5.x has under the same name
+     * (`Text::make('x')->withTransLabel('…')`), which the count of 1.x fields leaves out: outside
+     * the directories the Rector rules ran on, they throw an undefined method once called (#365).
+     * One finding by chain.
+     */
+    private function auditFieldMethods(Section $uses): void
+    {
+        foreach ($this->sourceFiles() as $file) {
+            foreach ($this->code->find($file, Expr\MethodCall::class) as $call) {
+                if ($this->isInnerCall($file, $call)) {
+                    continue;
+                }
+                $methods = [];
+                $root = $call;
+                while ($root instanceof Expr\MethodCall) {
+                    $name = $this->callName($root);
+                    if ($name !== null && isset(V1::FIELD_METHODS[$name])) {
+                        array_unshift($methods, $name);
+                    }
+                    $root = $root->var;
+                }
+                $class = ($root instanceof Expr\StaticCall || $root instanceof Expr\New_) && $root->class instanceof Node\Name ? $root->class->toString() : null;
+                if ($methods === [] || $class === null || ! str_starts_with($class, 'Panneau\\Fields\\') || ! class_exists($class)
+                    || ($root instanceof Expr\StaticCall && $this->callName($root) !== 'make')) {
+                    continue;
+                }
+                $targets = array_map(fn (string $method): string => V1::FIELD_METHODS[$method][0] !== null ? V1::FIELD_METHODS[$method][0].'()' : 'removed', array_unique($methods));
+                $uses->add(
+                    sprintf('%s(%s) calls %s', $root instanceof Expr\New_ ? 'new '.class_basename($class) : class_basename($class).'::make', Php::describe(Php::args($root)[0]->value ?? null, 30), implode(', ', array_map(fn (string $method): string => $method.'()', array_unique($methods)))),
+                    'manual: 1.x builder methods, which 5.x fields don\'t have or use otherwise ('.implode(', ', $targets).'): run the Rector rules on this file, or convert them by hand',
+                    $file.':'.$root->getStartLine(),
+                );
+            }
+        }
     }
 
     /**
@@ -1823,6 +1861,14 @@ final class Audit
                 $name = $this->callName($call);
                 if ($name !== null && isset(V1::REQUEST_MACROS[$name])) {
                     $section->add("{$name}()", 'manual: '.V1::REQUEST_MACROS[$name].' (5.x has no such macro)', $file.':'.$call->getStartLine());
+                }
+            }
+            // url()->resourceRoute() (or URL::), and $request->resource() or $route->resource(),
+            // without arguments: a relation's resource() takes one (#365)
+            foreach ([...$this->code->find($file, Expr\MethodCall::class), ...$this->code->find($file, Expr\NullsafeMethodCall::class), ...$this->code->find($file, Expr\StaticCall::class)] as $call) {
+                $name = $this->callName($call);
+                if (($name === 'resourceRoute' || ($name === 'resource' && ! $call instanceof Expr\StaticCall && ! $call->isFirstClassCallable() && $call->getArgs() === []))) {
+                    $section->add("{$name}()", 'manual: '.V1::ROUTE_MACROS[$name].' (5.x has no such macro)', $file.':'.$call->getStartLine());
                 }
             }
             foreach ($this->code->find($file, Expr\FuncCall::class) as $call) {

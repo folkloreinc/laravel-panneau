@@ -700,6 +700,84 @@ class UpgradeCommandTest extends TestCase
         $this->assertNull($this->audit()->section('field-uses')->find("Tel::make('fax') without its column in panneau.phones.columns"));
     }
 
+    public function test_the_check_lists_the_url_route_and_request_macros_of_1x(): void
+    {
+        $this->project('v1.4');
+        file_put_contents($this->project.'/app/Http/Controllers/ExportController.php', <<<'PHP'
+            <?php
+
+            namespace App\Http\Controllers;
+
+            use Illuminate\Http\Request;
+            use Illuminate\Support\Facades\URL;
+            use Panneau\Fields\Relation;
+
+            class ExportController
+            {
+                public function show(Request $request): array
+                {
+                    return [
+                        url()->resourceRoute('pages', 'index'),
+                        URL::resourceRoute('pages', 'show', ['id' => 1]),
+                        $request->resource(),
+                        $request->route()?->resource(),
+                        Relation::make('page')->resource('pages'),
+                    ];
+                }
+            }
+            PHP);
+
+        // #365
+        $macros = array_values(array_filter(
+            $this->audit()->section('macros')->findings,
+            fn (Finding $finding): bool => str_starts_with((string) $finding->location, 'app/Http/Controllers/ExportController.php'),
+        ));
+        usort($macros, fn (Finding $a, Finding $b): int => strnatcmp((string) $a->location, (string) $b->location));
+        $this->assertSame(
+            ['resourceRoute() :14', 'resourceRoute() :15', 'resource() :16', 'resource() :17'],
+            array_map(fn (Finding $finding): string => $finding->subject.' '.str_replace('app/Http/Controllers/ExportController.php', '', (string) $finding->location), $macros),
+        );
+        foreach ($macros as $finding) {
+            $this->assertTrue($finding->isManual());
+        }
+        $this->assertStringContainsString("route('panneau.api.resources.…'", $macros[0]->target);
+        $this->assertStringContainsString("\$request->route('resource')", $macros[2]->target);
+    }
+
+    public function test_the_check_lists_1x_methods_on_fields_that_keep_their_name(): void
+    {
+        $this->project('v1.4');
+        file_put_contents($this->project.'/app/Http/Fields.php', <<<'PHP'
+            <?php
+
+            namespace App\Http;
+
+            use Panneau\Fields\Text;
+
+            class Fields
+            {
+                public function all(): array
+                {
+                    return [
+                        Text::make('x')->withTransLabel('fields.x')->isRequired(),
+                        Text::make('y')->label(__('fields.y'))->required(),
+                    ];
+                }
+            }
+            PHP);
+
+        // Outside the Rector rules' folder: an undefined method once called (#365)
+        $finding = $this->finding('field-uses', "Text::make('x') calls withTransLabel(), isRequired()");
+        $this->assertSame('app/Http/Fields.php:12', $finding->location);
+        $this->assertTrue($finding->isManual());
+        $this->assertStringContainsString('(label(), required())', $finding->target);
+        $this->assertNull($this->audit()->section('field-uses')->find("Text::make('y') calls label(), required()"));
+        $this->assertSame([], array_values(array_filter(
+            $this->audit()->section('field-uses')->findings,
+            fn (Finding $finding): bool => $finding->location === 'app/Http/Fields.php:13',
+        )));
+    }
+
     public function test_the_check_reads_first_class_callables(): void
     {
         // A first-class callable (`foo(...)`, PHP 8.1) has no arguments to read: getArgs() failed

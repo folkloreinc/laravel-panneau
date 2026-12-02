@@ -94,48 +94,6 @@ final class FieldCallsRector extends AbstractRector
     ];
 
     /**
-     * 1.x builder methods: the 5.x method (null: removed), and what's left to do.
-     *
-     * @var array<string, array{0: string|null, 1?: string}>
-     */
-    private const METHODS = [
-        'withTransLabel' => ['label'],
-        'withLabel' => ['label'],
-        'withTransHelpText' => ['help'],
-        'withHelpText' => ['help'],
-        'isRequired' => ['required'],
-        'isNotRequired' => [null],
-        'isDisabled' => ['readOnly'],
-        'isEnabled' => [null],
-        'isText' => [null],
-        'isNullable' => [null],
-        'isNotNullable' => [null],
-        'showInForm' => [null],
-        // A TODO in a group or a block, where notInForm() doesn't apply (#357)
-        'hideInForm' => ['notInForm'],
-        'withFields' => ['fields'],
-        // onlyForTypes() and exceptForTypes() are 5.x methods, with the same ids
-        'onlyTypes' => [null, '%s was only for some types (onlyTypes()): onlyForTypes()'],
-        'exceptTypes' => [null, '%s was not for some types (exceptTypes()): exceptForTypes()'],
-        'withDefaultValue' => ['default'],
-        'withOptions' => ['options'],
-        'withRules' => ['rules'],
-        'withSettings' => ['settings'],
-        'withResource' => ['resource'],
-        'withButton' => [null],
-        'withoutReset' => [null],
-        'uploadOnly' => [null],
-        'withEndpoint' => [null],
-        'withAttributes' => [null, '%s had attributes for the JS (withAttributes()): settings(), or a JS plugin'],
-        'withComponents' => [null, '%s had its own components (withComponents()): a JS plugin'],
-        'withComponent' => [null, '%s had its own component (withComponent()): a JS plugin'],
-        'withSiblingFields' => [null, '%s had sibling fields (withSiblingFields()): the layout()'],
-        'withQuery' => [null, '%s had a query (withQuery()): the scope() of the related resource'],
-        'withTypes' => [null, '%s had types (withTypes()): a resource whose scope() has the types'],
-        'withoutType' => [null, "%s left out a type (withoutType()): exceptTypes('id'), by id"],
-    ];
-
-    /**
      * Methods that a 5.x class keeps, by class.
      *
      * @var array<string, list<string>>
@@ -271,7 +229,7 @@ final class FieldCallsRector extends AbstractRector
 
                 continue;
             }
-            if (! isset(self::METHODS[$method]) && $method !== 'isTextarea') {
+            if (! isset(V1::FIELD_METHODS[$method]) && $method !== 'isTextarea') {
                 // A 1.x method that the 5.x class doesn't have would throw: it's left out
                 if (! $isOwnClass && $this->lacks($target, $method)) {
                     $changed = true;
@@ -293,9 +251,9 @@ final class FieldCallsRector extends AbstractRector
 
                 continue;
             }
-            [$new] = self::METHODS[$method];
-            if (isset(self::METHODS[$method][1])) {
-                $todos[] = sprintf(self::METHODS[$method][1], $name);
+            [$new] = V1::FIELD_METHODS[$method];
+            if (isset(V1::FIELD_METHODS[$method][1])) {
+                $todos[] = sprintf(V1::FIELD_METHODS[$method][1], $name);
             }
             if ($new === null) {
                 continue;

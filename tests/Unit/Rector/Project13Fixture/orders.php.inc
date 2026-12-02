@@ -70,15 +70,30 @@ class Invoices extends Resource
     {
         return \App\Repositories\Invoices::class;
     }
+
     // TODO(panneau-5): this toItem() resolves the 1.x JsonResource, which shaped items for the 1.x admin. 5.x reads the value of each field without it; with a toItem() of its own, lists read every value, relations included, and relations and media are referenced from what it returns, which should be the stored values (ids, not nested JsonResources). Keep it for computed values only, or delete it
     public function toItem(object $item): array
     {
         return InvoiceResource::make($item)->resolve();
     }
+
     // TODO(panneau-5): canCreate is false: the create() of the policy denies it
+
 
     // TODO(panneau-5): 5.x never calls translationsNamespace() ('panneau.' . $this->id()): its name, plural and singular keys go to pluralLabel() and singularLabel(), with __()
 
+
+    // TODO(panneau-5): the rest of the 1.x index, then delete it: the label of the column email ('Email'), which 5.x takes from the field
+    public function index(): ?array
+    {
+        return [
+            'columns' => [
+                'number',
+                ['label' => 'Email', 'component' => 'text', 'path' => 'email'],
+                ['id' => 'actions', 'actions' => ['show', 'edit']],
+            ],
+        ];
+    }
     public function list(ResourceList $list): ResourceList
     {
         return $list->columns(['number', 'email']);
@@ -87,6 +102,7 @@ class Invoices extends Resource
     {
         return ['show', 'edit'];
     }
+
     public function fields(): array
     {
         return [

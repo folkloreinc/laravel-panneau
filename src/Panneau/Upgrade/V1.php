@@ -206,6 +206,61 @@ final class V1
     ];
 
     /**
+     * Builder methods of 1.x fields: the 5.x method (null: removed), and what's left to do, with
+     * the field's name for `%s`. `FieldCallsRector` converts them, and `--check` lists those it
+     * didn't, called on a 5.x field class.
+     *
+     * @var array<string, array{0: string|null, 1?: string}>
+     */
+    public const FIELD_METHODS = [
+        'withTransLabel' => ['label'],
+        'withLabel' => ['label'],
+        'withTransHelpText' => ['help'],
+        'withHelpText' => ['help'],
+        'isRequired' => ['required'],
+        'isNotRequired' => [null],
+        'isDisabled' => ['readOnly'],
+        'isEnabled' => [null],
+        'isText' => [null],
+        'isNullable' => [null],
+        'isNotNullable' => [null],
+        'showInForm' => [null],
+        // A TODO in a group or a block, where notInForm() doesn't apply (#357)
+        'hideInForm' => ['notInForm'],
+        'withFields' => ['fields'],
+        // onlyForTypes() and exceptForTypes() are 5.x methods, with the same ids
+        'onlyTypes' => [null, '%s was only for some types (onlyTypes()): onlyForTypes()'],
+        'exceptTypes' => [null, '%s was not for some types (exceptTypes()): exceptForTypes()'],
+        'withDefaultValue' => ['default'],
+        'withOptions' => ['options'],
+        'withRules' => ['rules'],
+        'withSettings' => ['settings'],
+        'withResource' => ['resource'],
+        'withButton' => [null],
+        'withoutReset' => [null],
+        'uploadOnly' => [null],
+        'withEndpoint' => [null],
+        'withAttributes' => [null, '%s had attributes for the JS (withAttributes()): settings(), or a JS plugin'],
+        'withComponents' => [null, '%s had its own components (withComponents()): a JS plugin'],
+        'withComponent' => [null, '%s had its own component (withComponent()): a JS plugin'],
+        'withSiblingFields' => [null, '%s had sibling fields (withSiblingFields()): the layout()'],
+        'withQuery' => [null, '%s had a query (withQuery()): the scope() of the related resource'],
+        'withTypes' => [null, '%s had types (withTypes()): a resource whose scope() has the types'],
+        'withoutType' => [null, "%s left out a type (withoutType()): exceptTypes('id'), by id"],
+    ];
+
+    /**
+     * The macros of the URL generator, of routes and of requests that 1.x registers besides
+     * `REQUEST_MACROS` (`resource()` takes no arguments), and what replaces them.
+     *
+     * @var array<string, string>
+     */
+    public const ROUTE_MACROS = [
+        'resourceRoute' => "route('panneau.api.resources.…', ['resource' => …]): the routes are panneau.app and panneau.api.*",
+        'resource' => "\$request->route('resource'), the id of the resource, and ResourceRegistry::find() for the resource",
+    ];
+
+    /**
      * Request macros of 1.x, and what replaces them.
      *
      * @var array<string, string>
