@@ -74,14 +74,22 @@ class Widget
     public const TABLE_MAX_ROWS = 8;
 
     /**
-     * The most columns of numbers of the data of a `table`, after the column of the labels.
+     * The most columns of the data of a `table`, after the column of the labels: columns of
+     * numbers and of text alike.
      */
     public const TABLE_MAX_COLUMNS = 6;
 
     /**
-     * How the columns of the data of a `table` align their numbers: `end` by default.
+     * How the columns of the data of a `table` align their cells: `end` for numbers, `start` for
+     * text, by default.
      */
     public const TABLE_ALIGNS = ['start', 'end'];
+
+    /**
+     * What the cells of a column of the data of a `table` hold (its `type`): numbers (the
+     * default), or text, strings written as they are (panneau-js decision 0117).
+     */
+    public const TABLE_COLUMN_TYPES = ['number', 'text'];
 
     /**
      * Whether a rise or a fall of a `metric` or a `table` is good news (`goodWhen()`).
@@ -145,6 +153,8 @@ class Widget
     private ?string $goodWhen = null;
 
     private bool $stacked = false;
+
+    private bool $wrap = false;
 
     /**
      * @var class-string<WidgetData>|Closure|null
@@ -604,6 +614,20 @@ class Widget
     }
 
     /**
+     * Shows the whole description of each item of a `list`, wrapped, instead of one line cut
+     * with an ellipsis (panneau-js decision 0117).
+     */
+    protected function wrap(bool $wrap = true): static
+    {
+        if ($this->type !== 'list') {
+            throw new InvalidArgumentException(sprintf('The %s "%s" has no descriptions to wrap: only a list does.', $this->type, $this->id));
+        }
+        $this->wrap = $wrap;
+
+        return $this;
+    }
+
+    /**
      * The data of the widget: a class that implements `WidgetData`, built from the container,
      * or a closure called through the container with the user as `$user`. Either returns the
      * data in the shape of the type, with texts translated.
@@ -900,6 +924,7 @@ class Widget
             'hideEmpty' => $this->hideEmpty ? true : null,
             'goodWhen' => $this->goodWhen,
             'stacked' => $this->stacked ? true : null,
+            'wrap' => $this->wrap ? true : null,
         ], $notNull)];
         if ($this->followsList !== null) {
             $settings['followsList'] = $this->followsList;

@@ -88,6 +88,7 @@ In the order the contests platform moves its admin ([its tranches](https://githu
 - [x] A search that finds every word, in any search field, whatever its case and its accents ([decisions/0031](decisions/0031-search-words.md), [#292](https://github.com/folkloreinc/laravel-panneau/issues/292)) — unreleased — 5.0.0-alpha.28
 - [x] The optional keys of the definition of `@panneau/*` 5.0.0-alpha.51: the status of items, the language switch of the form, primary filters, and the description and title of block types (panneau-js decisions 0103, 0108 and 0109, [#295](https://github.com/folkloreinc/laravel-panneau/issues/295)) — unreleased — 5.0.0-alpha.29
 - [x] A sixth tool for agents, `upload_file`: a signed URL of Panneau that adds a file to a media library ([decisions/0032](decisions/0032-upload-file-tool.md), [#303](https://github.com/folkloreinc/laravel-panneau/issues/303)) — unreleased — 5.0.0-alpha.30
+- [x] Text and no data in widgets: `wrap()` on a list, columns of text in a table, a metric without a value (panneau-js decision 0117, [#367](https://github.com/folkloreinc/laravel-panneau/issues/367)) — unreleased
 - [ ] Several panels per app: each with its domain or path, its resources, pages, menus and dashboard, and its authentication ([decisions/0033](decisions/0033-several-panels.md), [#316](https://github.com/folkloreinc/laravel-panneau/issues/316))
     - the decision, the current panel and the config of each panel — unreleased;
     - per-panel registries: resources, pages, menus, dashboard, context — unreleased;

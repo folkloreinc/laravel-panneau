@@ -189,6 +189,19 @@ class WidgetTest extends TestCase
         $this->assertSame(['id' => 'a', 'type' => 'series'], Widget::series('a')->hideEmpty(false)->stacked(false)->toDefinition());
     }
 
+    public function test_a_list_that_wraps_the_descriptions_of_its_items(): void
+    {
+        $this->assertSame(
+            ['id' => 'definitions', 'type' => 'list', 'settings' => ['wrap' => true]],
+            Widget::list('definitions')->wrap()->toDefinition(),
+        );
+        $this->assertSame(
+            ['id' => 'latest', 'type' => 'list', 'settings' => ['resource' => 'runs', 'wrap' => true]],
+            Widget::list('latest')->resource('runs')->wrap()->toDefinition('runs'),
+        );
+        $this->assertSame(['id' => 'a', 'type' => 'list'], Widget::list('a')->wrap()->wrap(false)->toDefinition());
+    }
+
     /**
      * @return array<string, array{\Closure(): mixed, string}>
      */
@@ -248,13 +261,13 @@ class WidgetTest extends TestCase
         $format = ['format', 'currency', 'unit', 'percent', 'hideEmpty'];
 
         return [
-            'a stat' => [Widget::stat('a'), [...$resource, ...$measures, ...$format, 'target'], ['per', 'by', 'points', 'split', 'sources', 'rows', 'goodWhen', 'stacked']],
-            'a series' => [Widget::series('a'), [...$resource, ...$measures, ...$format, 'per', 'split', 'sources', 'stacked'], ['by', 'points', 'rows', 'target', 'goodWhen']],
-            'a breakdown' => [Widget::breakdown('a'), [...$resource, ...$measures, ...$format, 'by'], ['per', 'points', 'split', 'sources', 'rows', 'target', 'goodWhen', 'stacked']],
-            'a list' => [Widget::list('a'), [...$resource, ...$format], [...$measures, 'per', 'by', 'points', 'split', 'sources', 'rows', 'target', 'goodWhen', 'stacked']],
-            'a metric' => [Widget::metric('a'), [...$resource, ...$measures, ...$format, 'by', 'points', 'target', 'goodWhen'], ['per', 'split', 'sources', 'rows', 'stacked']],
-            'a table' => [Widget::table('a'), [...$format, 'rows', 'points', 'goodWhen'], [...$resource, ...$measures, 'per', 'by', 'split', 'sources', 'target', 'stacked']],
-            'a widget of a plugin' => [Widget::make('a', 'map'), [], [...$resource, ...$measures, ...$format, 'per', 'by', 'points', 'split', 'sources', 'rows', 'target', 'goodWhen', 'stacked']],
+            'a stat' => [Widget::stat('a'), [...$resource, ...$measures, ...$format, 'target'], ['per', 'by', 'points', 'split', 'sources', 'rows', 'goodWhen', 'stacked', 'wrap']],
+            'a series' => [Widget::series('a'), [...$resource, ...$measures, ...$format, 'per', 'split', 'sources', 'stacked'], ['by', 'points', 'rows', 'target', 'goodWhen', 'wrap']],
+            'a breakdown' => [Widget::breakdown('a'), [...$resource, ...$measures, ...$format, 'by'], ['per', 'points', 'split', 'sources', 'rows', 'target', 'goodWhen', 'stacked', 'wrap']],
+            'a list' => [Widget::list('a'), [...$resource, ...$format, 'wrap'], [...$measures, 'per', 'by', 'points', 'split', 'sources', 'rows', 'target', 'goodWhen', 'stacked']],
+            'a metric' => [Widget::metric('a'), [...$resource, ...$measures, ...$format, 'by', 'points', 'target', 'goodWhen'], ['per', 'split', 'sources', 'rows', 'stacked', 'wrap']],
+            'a table' => [Widget::table('a'), [...$format, 'rows', 'points', 'goodWhen'], [...$resource, ...$measures, 'per', 'by', 'split', 'sources', 'target', 'stacked', 'wrap']],
+            'a widget of a plugin' => [Widget::make('a', 'map'), [], [...$resource, ...$measures, ...$format, 'per', 'by', 'points', 'split', 'sources', 'rows', 'target', 'goodWhen', 'stacked', 'wrap']],
         ];
     }
 
@@ -335,6 +348,10 @@ class WidgetTest extends TestCase
                 'format' => ['style' => 'currency', 'currency' => 'USD'],
             ], []],
             'a metric of a value' => ['metric', ['value' => 3], []],
+            // No data (panneau-js decision 0117): null, not missing; a stat keeps its number
+            'a metric without data' => ['metric', ['value' => null, 'previous' => 4, 'help' => 'Not reported yet'], []],
+            'a metric without a value' => ['metric', ['help' => 'Not reported yet'], ['value']],
+            'a stat without data' => ['stat', ['value' => null], ['value']],
             'a wrong metric' => ['metric', [
                 'value' => '3', 'previous' => 'x',
                 'points' => [['date' => '2026-10-06', 'value' => 1], ['date' => '2026-10-05', 'value' => 1]],
@@ -354,6 +371,18 @@ class WidgetTest extends TestCase
                 'rows' => [['label' => 'R', 'cells' => ['a' => '3']]],
             ], ['columns.1.key', 'columns.1.align', 'rows.0.cells.a']],
             'a table without columns' => ['table', ['columns' => [], 'rows' => []], ['columns']],
+            'a table with columns of text' => ['table', [
+                'columns' => [['key' => 'contract', 'label' => 'Contract', 'type' => 'text'], ['key' => 'amount', 'label' => 'Amount', 'type' => 'number']],
+                'rows' => [
+                    ['label' => 'Spring', 'cells' => ['contract' => 'C-42', 'amount' => 1200]],
+                    ['label' => 'Fall', 'cells' => ['contract' => null, 'amount' => null]],
+                    ['label' => 'Winter', 'cells' => ['contract' => '']],
+                ],
+            ], []],
+            'a table with wrong texts' => ['table', [
+                'columns' => [['key' => 'contract', 'label' => 'Contract', 'type' => 'text'], ['key' => 'amount', 'label' => 'Amount'], ['key' => 'note', 'label' => 'Note', 'type' => 'words']],
+                'rows' => [['label' => 'Spring', 'cells' => ['contract' => 42, 'amount' => '1200']]],
+            ], ['columns.2.type', 'rows.0.cells.contract', 'rows.0.cells.amount']],
             'a table with wrong cells and formats' => ['table', [
                 'columns' => [['key' => 'a', 'label' => 'A', 'format' => ['unit' => 'parsec']]],
                 'rows' => [['label' => 'R', 'cells' => ['a' => ['tone' => 'danger'], 'b' => ['value' => 1, 'format' => ['currency' => 'usd']]], 'points' => 'x'], ['cells' => [1]]],
