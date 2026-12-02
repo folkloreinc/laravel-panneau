@@ -86,6 +86,19 @@ class DashboardEndpointTest extends HttpTestCase
             Widget::metric('posts-metric')->resource('posts'),
             Widget::series('sources')->per('day', 'published_at')->sources([Source::make('posts', 'Posts')]),
             Widget::table('rows')->rows([Row::make('posts', 'Posts')]),
+            // Text and no data (panneau-js decision 0119)
+            Widget::metric('no-data')->using(fn (): array => ['value' => null, 'help' => 'Not reported yet']),
+            Widget::table('contracts')->using(fn (): array => [
+                'columns' => [['key' => 'contract', 'label' => 'Contract', 'type' => 'text'], ['key' => 'amount', 'label' => 'Amount']],
+                'rows' => [
+                    ['label' => 'Spring', 'cells' => ['contract' => 'C-42', 'amount' => 1200]],
+                    ['label' => 'Fall', 'cells' => ['contract' => null, 'amount' => null]],
+                ],
+            ]),
+            Widget::table('wrong-texts')->using(fn (): array => [
+                'columns' => [['key' => 'contract', 'label' => 'Contract', 'type' => 'text']],
+                'rows' => [['label' => 'Spring', 'cells' => ['contract' => 42]]],
+            ]),
         ]);
         Gate::define('reports.view', fn (Authenticatable $user): bool => $user->getAuthIdentifier() === 1);
         Panneau::pages([
@@ -297,6 +310,20 @@ class DashboardEndpointTest extends HttpTestCase
             ->assertJsonPath('previous', 32)
             ->assertJsonPath('help', 'from 2026-09-20 to 2026-10-19')
             ->assertJsonPath('parts.1.label', 'Translations');
+    }
+
+    public function test_a_metric_without_data_and_a_table_with_a_column_of_text(): void
+    {
+        $this->getJson(self::API.'/dashboard/widgets/no-data')
+            ->assertOk()
+            ->assertExactJson(['value' => null, 'help' => 'Not reported yet']);
+        $this->getJson(self::API.'/dashboard/widgets/contracts')
+            ->assertOk()
+            ->assertJsonPath('columns.0.type', 'text')
+            ->assertJsonPath('rows.0.cells.contract', 'C-42')
+            ->assertJsonPath('rows.1.cells.contract', null);
+        Exceptions::fake();
+        $this->getJson(self::API.'/dashboard/widgets/wrong-texts')->assertStatus(500);
     }
 
     public function test_a_table_and_a_series_of_several_lines_of_their_own(): void

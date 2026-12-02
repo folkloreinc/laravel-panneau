@@ -40,6 +40,7 @@ use Panneau\Http\Controllers\AppController;
 use Panneau\Http\Controllers\AuthController;
 use Panneau\Http\Controllers\ConnectionController;
 use Panneau\Http\Controllers\ContextOptionsController;
+use Panneau\Http\Controllers\DashboardPageController;
 use Panneau\Http\Controllers\DashboardWidgetController;
 use Panneau\Http\Controllers\DefinitionController;
 use Panneau\Http\Controllers\EmailVerificationController;
@@ -210,6 +211,7 @@ class Panneau implements PanneauContract
                     $router->get('locale/{locale}', LocaleController::class)->withoutMiddleware(ResolveContext::class)->name('locale');
                 }
                 $router->get('context/{param}/options', ContextOptionsController::class)->name('context.options');
+                $router->get('dashboard/pages/{page}', DashboardPageController::class)->name('dashboard.pages.show');
                 $router->get('dashboard/widgets/{widget}', DashboardWidgetController::class)->name('dashboard.widgets.show');
                 if ($search) {
                     $router->get('search', SearchController::class)
