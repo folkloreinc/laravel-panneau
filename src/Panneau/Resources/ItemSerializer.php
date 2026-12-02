@@ -178,7 +178,7 @@ final class ItemSerializer
      * A reference to a related item: its id, its title, and its subtitle (`itemSubtitle`) as
      * `description`, which the card of a selected relation shows.
      *
-     * @return array{id: string, label?: mixed, description?: string}|null
+     * @return array{id: string, label?: string|null, description?: string}|null
      */
     public function reference(?Resource $related, object $item): ?array
     {
@@ -191,7 +191,13 @@ final class ItemSerializer
         $title = $related->itemTitle();
         $titleField = $title !== null ? $related->field($title) : null;
         if ($titleField !== null) {
-            $reference['label'] = $titleField->resolve($item);
+            // A text: a localized title gives the text of the current locale, or the first one
+            $label = $titleField->resolve($item);
+            if (is_array($label)) {
+                $localized = $label[app()->getLocale()] ?? null;
+                $label = is_string($localized) && $localized !== '' ? $localized : collect($label)->first(fn (mixed $text): bool => is_string($text) && $text !== '');
+            }
+            $reference['label'] = is_scalar($label) ? (string) $label : null;
         }
         $subtitle = $related->itemSubtitle();
         $subtitleField = $subtitle !== null ? $related->field($subtitle) : null;
@@ -605,10 +611,7 @@ final class ItemSerializer
         }
         $reference = ['id' => $id, 'resource' => $key];
         $label = $this->reference($related, $item)['label'] ?? null;
-        if (is_array($label)) {
-            $label = $label[app()->getLocale()] ?? collect($label)->first(fn (mixed $localized): bool => is_string($localized) && $localized !== '');
-        }
-        if (is_string($label) && $label !== '') {
+        if ($label !== null && $label !== '') {
             $reference['label'] = $label;
         }
 

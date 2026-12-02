@@ -364,10 +364,7 @@ final class ResourceAggregates
             }
             $item = $repository->find($part['key'], $scope);
             $label = $item !== null ? ($this->serializer->reference($related, $item)['label'] ?? null) : null;
-            if (is_array($label)) {
-                $label = $label[app()->getLocale()] ?? collect($label)->first(fn (mixed $localized): bool => is_string($localized) && $localized !== '');
-            }
-            if (is_string($label) && $label !== '') {
+            if ($label !== null && $label !== '') {
                 $parts[$index]['label'] = $label;
             }
         }

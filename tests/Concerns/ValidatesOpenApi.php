@@ -68,6 +68,26 @@ trait ValidatesOpenApi
     }
 
     /**
+     * The template of the operation of a path relative to the API, and the values of its
+     * parameters.
+     *
+     * @return array{string, array<string, string>}|null
+     */
+    protected static function operationOf(string $method, string $path): ?array
+    {
+        $operation = self::findOperation(strtolower($method), $path);
+        if ($operation === null) {
+            return null;
+        }
+        $template = $operation[0];
+        preg_match_all('#\{([^/]+?)\}#', $template, $names);
+        $pattern = '#^'.preg_replace('#\\\\\{[^/]+?\\\\\}#', '([^/]+)', preg_quote($template, '#')).'$#';
+        preg_match($pattern, $path, $values);
+
+        return [$template, array_combine($names[1], array_map(rawurldecode(...), array_slice($values, 1)))];
+    }
+
+    /**
      * The operation of a path relative to the API, preferring templates with the fewest
      * parameters.
      *
