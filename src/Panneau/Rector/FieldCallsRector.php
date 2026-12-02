@@ -3,6 +3,7 @@
 namespace Panneau\Rector;
 
 use LogicException;
+use Panneau\Upgrade\Legacy\LaravelFolklore;
 use Panneau\Upgrade\Php;
 use Panneau\Upgrade\Unknown;
 use Panneau\Upgrade\V1;
@@ -37,8 +38,8 @@ final class FieldCallsRector extends AbstractRector
     /**
      * 1.x field classes: the 5.x class, the calls it adds, and what's left to do. A call is a
      * method name (`localized`), `accept:` and a MIME pattern (`accept(['video/*'])`), or a method
-     * name and `:false` (`hashed(false)`): see calls(). Extensions add the classes of their
-     * packages, with their calls as a map of arguments (`FieldConversion`).
+     * name and `:false` (`hashed(false)`): see calls(). laravel-folklore 1.1's classes are in
+     * `LaravelFolklore`, with their calls as a map of arguments (`FieldConversion`).
      *
      * @var array<string, array{0: string, 1: list<string>, 2?: string}>
      */
@@ -156,7 +157,7 @@ final class FieldCallsRector extends AbstractRector
             // Visited before the fields it makes
             $this->markBlockTypeFields($node);
             $parent = $node->extends !== null ? (string) $this->getName($node->extends) : null;
-            if ($parent !== null && $this->classes->isA($parent, [V1::RESOURCE, V1::RESOURCE_TYPE, ...$this->classes->extensions()->blockTypeBases()])) {
+            if ($parent !== null && $this->classes->isA($parent, [V1::RESOURCE, V1::RESOURCE_TYPE, ...LaravelFolklore::BLOCK_TYPE_BASES])) {
                 $this->oneXFiles[$this->getFile()->getFilePath()] = true;
             }
 
@@ -219,21 +220,23 @@ final class FieldCallsRector extends AbstractRector
         }
         /** @var Expr\StaticCall|Expr\New_ $root */
         $class = (string) $this->getName($root->class);
-        $base = $this->classes->nearest($class, array_keys($this->classes->fields()));
+        $base = $this->classes->nearest($class, array_keys(LaravelFolklore::withV1Fields()));
         if ($base === null) {
             return null;
         }
-        $extensions = $this->classes->extensions();
-        $conversion = isset(self::CLASSES[$class])
-            ? ['target' => self::CLASSES[$class][0], 'calls' => self::calls(self::CLASSES[$class][1]), 'todo' => self::CLASSES[$class][2] ?? null]
-            : $extensions->conversion($class);
+        $folklore = LaravelFolklore::conversion($class);
+        $conversion = match (true) {
+            isset(self::CLASSES[$class]) => ['target' => self::CLASSES[$class][0], 'calls' => self::calls(self::CLASSES[$class][1]), 'todo' => self::CLASSES[$class][2] ?? null],
+            $folklore !== null => ['target' => $folklore->convertTo ?? $folklore->class, 'calls' => $folklore->calls, 'todo' => $folklore->todo],
+            default => null,
+        };
         $name = $this->fieldName($root);
-        $isOwnClass = $conversion === null && ! $extensions->owns($class);
+        $isOwnClass = $conversion === null && ! LaravelFolklore::owns($class);
         $target = $conversion['target'] ?? $class;
         $added = $conversion['calls'] ?? [];
         $todo = $conversion['todo'] ?? null;
-        // A class of an extension that keeps its name: its calls and its TODO in 1.x code only (a
-        // file or a chain), since 5.x code that uses the class is written for 5.x (#348)
+        // A class of laravel-folklore that keeps its name: its calls and its TODO in 1.x code only
+        // (a file or a chain), since 5.x code that uses the class is written for 5.x (#348)
         if (! isset(self::CLASSES[$class]) && $target === $class && ! $this->isOneXFile() && ! $this->isOneXChain($root, $calls)) {
             $added = [];
             $todo = null;
@@ -265,7 +268,7 @@ final class FieldCallsRector extends AbstractRector
         foreach ($calls as $call) {
             $method = $this->getName($call->name);
             $hasResource = $hasResource || in_array($method, ['resource', 'withResource'], true);
-            if ($method === null || in_array($method, $extensions->keptMethods($target), true)
+            if ($method === null || in_array($method, LaravelFolklore::keptMethods($target), true)
                 || ($isOwnClass && $this->classes->declares($class, $method))) {
                 $kept[] = $call;
 
@@ -409,7 +412,7 @@ final class FieldCallsRector extends AbstractRector
     private function markBlockTypeFields(Stmt\Class_ $class): void
     {
         $parent = $class->extends !== null ? (string) $this->getName($class->extends) : null;
-        if ($parent === null || ! $this->classes->isA($parent, [V1::RESOURCE_TYPE, ...$this->classes->extensions()->blockTypeBases()])
+        if ($parent === null || ! $this->classes->isA($parent, [V1::RESOURCE_TYPE, ...LaravelFolklore::BLOCK_TYPE_BASES])
             || ! ResourceTypesRector::isBlockType((string) $this->getName($class), $parent, $this->classes)) {
             return;
         }
@@ -465,9 +468,9 @@ final class FieldCallsRector extends AbstractRector
         if (preg_match('/(?<![\\w\\\\])Panneau\\\\Support\\\\(?!Facade\\b)/', $content) === 1) {
             return true;
         }
-        // The renamed 1.x field classes, of 1.x and of the extensions (#348)
+        // The renamed field classes of 1.x and of laravel-folklore 1.1
         $renamed = array_keys(array_filter(self::CLASSES, fn (array $conversion, string $class): bool => $conversion[0] !== $class, ARRAY_FILTER_USE_BOTH));
-        foreach ([...$renamed, ...$this->classes->extensions()->renamedFields()] as $class) {
+        foreach ([...$renamed, ...LaravelFolklore::renamedFields()] as $class) {
             if (preg_match('/(?<![\\w\\\\])'.preg_quote($class, '/').'(?![\\w\\\\])/', $content) === 1) {
                 return true;
             }

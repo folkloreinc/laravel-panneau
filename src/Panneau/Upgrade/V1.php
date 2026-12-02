@@ -4,7 +4,7 @@ namespace Panneau\Upgrade;
 
 /**
  * What the upgrade knows of laravel-panneau 1.3 and 1.4: their classes, and what each becomes in
- * 5.x. Other packages add theirs through extensions (`Extensions`).
+ * 5.x. Those of laravel-folklore 1.1 are in `Legacy\LaravelFolklore`.
  *
  * @internal
  */

@@ -6,6 +6,10 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
+### Removed
+
+- The extensions of the upgrade from 1.x, experimental in 5.0.0-alpha.35, are removed for now: `Panneau\Upgrade\Extension`, `Panneau\Upgrade\FieldConversion` as a public class (it is internal), and the discovery under `extra.panneau.upgrade`, with what `--check` listed of them under Packages. They had no user yet; the upgrade still converts and reports the Panneau classes of laravel-folklore 1.1 itself, as before (#348). **To upgrade:** nothing, unless a package declared an extension: remove it and its `extra.panneau.upgrade`.
+
 ## [5.0.0-alpha.35] - 2026-12-02
 
 Goes with `@panneau/*` `5.0.0-alpha.57`, whose protocol adds the text and no data of the built-in widgets (panneau-js decision 0119) and dashboard pages with params with items that open a page (panneau-js decision 0120). Earlier versions draw the descriptions of lists on one line, refuse a text column or a `metric` without a value as data in the wrong shape, open the form of an item whose resource opens a page, and draw a page with params without asking for it, whose widgets this package then answers with a `404`.
