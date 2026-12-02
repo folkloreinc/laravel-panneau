@@ -339,6 +339,9 @@ final class Audit
         foreach ($this->extensions->errors as [$class, $package, $reason]) {
             $section->add('extra.panneau.upgrade of '.$package, 'manual: the upgrade extension '.$class.' can\'t be used ('.$reason.'): --check goes on without it, the Rector rules stop until it is fixed or removed', 'composer.json');
         }
+        foreach ($this->extensions->duplicates() as [$class, $used, $ignored]) {
+            $section->add($class.' in two upgrade extensions', 'manual: the conversion of '.$used.' is used, not that of '.$ignored.' (packages in the order of vendor/composer/installed.json, then the project): remove it from one of them', 'composer.json');
+        }
 
         $package = json_decode($this->code->read('package.json') ?? '', true);
         $package = is_array($package) ? $package : null;
@@ -917,7 +920,7 @@ final class Audit
             $isBlock = $this->isBlockType($class->name);
             $finding = $section->add(
                 $class->shortName().(is_string($id) ? " ({$id})" : '').($resources !== [] ? ' of '.implode(', ', $resources) : ''),
-                $isBlock ? 'manual: '.$this->extensions->blockTypeTarget() : 'a subclass of Panneau\\Resources\\ResourceType: the Rector rules convert it',
+                $isBlock ? 'manual: '.$this->extensions->blockTypeTarget(fn (string $base): bool => $this->code->isA($class->name, [$base])) : 'a subclass of Panneau\\Resources\\ResourceType: the Rector rules convert it',
                 $class->location(),
             );
             $fields = $class->returned('fields');

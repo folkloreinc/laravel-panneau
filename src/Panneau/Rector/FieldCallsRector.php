@@ -156,7 +156,7 @@ final class FieldCallsRector extends AbstractRector
             // Visited before the fields it makes
             $this->markBlockTypeFields($node);
             $parent = $node->extends !== null ? (string) $this->getName($node->extends) : null;
-            if ($parent !== null && $this->classes->isA($parent, [V1::RESOURCE, V1::RESOURCE_TYPE])) {
+            if ($parent !== null && $this->classes->isA($parent, [V1::RESOURCE, V1::RESOURCE_TYPE, ...$this->classes->extensions()->blockTypeBases()])) {
                 $this->oneXFiles[$this->getFile()->getFilePath()] = true;
             }
 
@@ -232,9 +232,9 @@ final class FieldCallsRector extends AbstractRector
         $target = $conversion['target'] ?? $class;
         $added = $conversion['calls'] ?? [];
         $todo = $conversion['todo'] ?? null;
-        // A class of an extension that keeps its name: its calls and its TODO in 1.x code only,
-        // since 5.x code that uses the class is written for 5.x (#348)
-        if (! isset(self::CLASSES[$class]) && $target === $class && ! $this->isOneXFile()) {
+        // A class of an extension that keeps its name: its calls and its TODO in 1.x code only (a
+        // file or a chain), since 5.x code that uses the class is written for 5.x (#348)
+        if (! isset(self::CLASSES[$class]) && $target === $class && ! $this->isOneXFile() && ! $this->isOneXChain($root, $calls)) {
             $added = [];
             $todo = null;
         }

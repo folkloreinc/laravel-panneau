@@ -9,7 +9,8 @@ namespace Panneau\Upgrade;
  *
  * A package declares its extensions in its `composer.json`, which Composer copies to the
  * project's `vendor/composer/installed.json`; a project can declare its own in its
- * `composer.json` too:
+ * `composer.json` too. They are read in that order: when two give the same field class, the
+ * first one wins, and `--check` says so.
  *
  * ```json
  * "extra": { "panneau": { "upgrade": ["Acme\\Panneau\\Upgrade\\UpgradeExtension"] } }
@@ -32,9 +33,10 @@ abstract class Extension
     abstract public function name(): string;
 
     /**
-     * The package's 1.x field classes, and what each becomes. `--check` lists the project's fields
-     * that extend them and the uses of each; `FieldCallsRector` converts the chains that make
-     * them, and `ClassesToMoveByHandRector` marks the project's classes that extend them.
+     * The package's 1.x field classes, and what each becomes: classes of the package, never of
+     * `Panneau\`. `--check` lists the project's fields that extend them and the uses of each;
+     * `FieldCallsRector` converts the chains that make them, and `ClassesToMoveByHandRector`
+     * marks the project's classes that extend them.
      *
      * @return list<FieldConversion>
      */
@@ -66,8 +68,8 @@ abstract class Extension
     }
 
     /**
-     * What a 1.x block type becomes with the package, replacing "a BlockType of the Repeater of
-     * the blocks". Null: no change.
+     * What a 1.x block type that extends one of `blockTypeBases()` becomes with the package,
+     * replacing "a BlockType of the Repeater of the blocks". Null: no change.
      */
     public function blockTypeTarget(): ?string
     {

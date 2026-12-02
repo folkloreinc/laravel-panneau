@@ -171,7 +171,7 @@ A package that had its own Panneau 1.x classes (fields, base classes of block ty
     |---|---|---|
     | `fields()` | The package's 1.x field classes, as `FieldConversion`s (below) | `--check` (field classes and their uses), `FieldCallsRector`, `ClassesToMoveByHandRector` |
     | `namespaces()` | The namespaces of its classes (`Acme\Widgets`): the rule doesn't treat them as the project's own classes, and `--check` reports their static setters | both |
-    | `blockTypeBases()`, `blockTypeTarget()` | Its 1.x base classes of block types, and what a block type becomes | `--check`, `ResourceTypesRector`, `ClassesToMoveByHandRector` |
+    | `blockTypeBases()`, `blockTypeTarget()` | Its 1.x base classes of block types, and what a block type that extends one of them becomes (a block type that only its name tells apart keeps the default) | `--check`, `ResourceTypesRector`, `ClassesToMoveByHandRector` |
     | `staticSetters()` | Its static setters that configure 1.x classes at boot (`Class::method`), and what replaces each | `--check` |
     | `requires()` | Packages the project must require, with their constraint (`'acme/laravel-widgets' => '^2.0'`): `--check` lists one that `composer.json` requires at another major version | `--check` |
 
@@ -190,7 +190,7 @@ A package that had its own Panneau 1.x classes (fields, base classes of block ty
     ```
 
     - **`calls`** are the calls Rector adds, by method name, with their arguments: `'multiple' => []` writes `->multiple()`, `'localized' => [false]` writes `->localized(false)`, `'accept' => [['image/*']]` writes `->accept(['image/*'])`. Arguments are literals only: `null`, booleans, numbers, strings, and arrays of them. A call the chain already has is not added again.
-    - **A class that keeps its name** (no `convertTo`, or the same class) gets its `calls` and its `todo` in a file of 1.x code only: a file that names a class of `Panneau\Support`, or a 1.x field class that 5.x renames, or that has a class extending a 1.x resource or type through the project's classes. 5.x code that already uses the class is written for 5.x, so a second run, or a file written for 5.x, is left as it is.
+    - **A class that keeps its name** (no `convertTo`, or the same class) gets its `calls` and its `todo` in 1.x code only: a file that names a class of `Panneau\Support`, or a 1.x field class that 5.x renames, or that has a class extending a 1.x resource, a 1.x type or a base of block types of an extension through the project's classes; or a chain that is 1.x on its own (`make()` with a label, `new`, a 1.x builder method). 5.x code that already uses the class is written for 5.x, so a second run, or a file written for 5.x, is left as it is.
 
 2. Declare it in the package's `composer.json`:
 
@@ -198,8 +198,8 @@ A package that had its own Panneau 1.x classes (fields, base classes of block ty
     "extra": { "panneau": { "upgrade": ["Acme\\Widgets\\Upgrade\\PanneauExtension"] } }
     ```
 
-    Composer copies it to the project's `vendor/composer/installed.json`, where the upgrade reads it: the Rector rules run outside the app, so extensions don't go through the container. A project can declare its own in its `composer.json` too. The class is built with `new`, without arguments, and must load with the project's autoloader (not `autoload-dev` of the package).
+    Composer copies it to the project's `vendor/composer/installed.json`, where the upgrade reads it: the Rector rules run outside the app, so extensions don't go through the container. A project can declare its own in its `composer.json` too. Extensions are read in the order of the packages in `installed.json`, then the project's: when two of them give the same field class, the first one's conversion is used, and `--check` lists the class under Packages. The class is built with `new`, without arguments, and must load with the project's autoloader (not `autoload-dev` of the package).
 
-3. **What is checked.** Each extension is read once and checked: a class that doesn't load or isn't an `Extension`, a constructor or a method that throws, a list of the wrong shape, a call that isn't a method name, or an argument that isn't a literal. Such an extension is left out. `--check` lists it under Packages, with the reason, and goes on; the Rector rules stop with the same list, since the classes of its package would otherwise stay unconverted without a word.
+3. **What is checked.** Each extension is read once and checked: a class that doesn't load or isn't an `Extension`, a constructor or a method that throws, a list of the wrong shape, a field class without a namespace or in `Panneau\` (the rules would take 5.x code that names it for 1.x), a call that isn't a method name, or an argument that isn't a literal. Such an extension is left out. `--check` lists it under Packages, with the reason, and goes on; the Rector rules stop with the same list, since the classes of its package would otherwise stay unconverted without a word.
 
 Until `folklore/laravel-folklore` declares an extension that can be used, the upgrade converts the Panneau classes of laravel-folklore 1.1 as it did before extensions (`Panneau\Upgrade\Legacy\LaravelFolklore`).

@@ -15,8 +15,11 @@ use RuntimeException;
 use TestApp\UpgradeExtensions\CallSyntaxExtension;
 use TestApp\UpgradeExtensions\ConstructorThrowsExtension;
 use TestApp\UpgradeExtensions\FolkloreExtension;
+use TestApp\UpgradeExtensions\NoNamespaceExtension;
 use TestApp\UpgradeExtensions\NotAConversionExtension;
 use TestApp\UpgradeExtensions\ObjectArgumentExtension;
+use TestApp\UpgradeExtensions\OtherWidgetsExtension;
+use TestApp\UpgradeExtensions\PanneauClassExtension;
 use TestApp\UpgradeExtensions\ThrowingExtension;
 use TestApp\UpgradeExtensions\WidgetsExtension;
 
@@ -131,6 +134,8 @@ class UpgradeExtensionsTest extends TestCase
             'fields that are not conversions' => [NotAConversionExtension::class, 'fields() is not a list'],
             'a call written as a string' => [CallSyntaxExtension::class, 'fields()[0] (Acme\\Widgets\\Fields\\Caption): calls has a key that is not a method name, "localized:false"'],
             'an argument that is not a literal' => [ObjectArgumentExtension::class, 'fields()[0] (Acme\\Widgets\\Fields\\Caption): the arguments of accept() are not a list of literals'],
+            'a field class of Panneau' => [PanneauClassExtension::class, 'fields()[0] (Panneau\\Fields\\Text): class is a class of Panneau, which 1.x converts itself'],
+            'a field class without a namespace' => [NoNamespaceExtension::class, 'fields()[0] (Caption): class has no namespace'],
         ];
     }
 
@@ -186,5 +191,41 @@ class UpgradeExtensionsTest extends TestCase
         // What laravel-folklore 1.1's fallback says of contracts is left out with it
         $this->assertSame('manual: nothing: 5.x items are any object', $this->finding('contracts', 'Post implements ResourceItem')->target);
         $this->assertSame('manual: a Widget of acme/laravel-widgets 2', $this->finding('types', 'HeroBlock (hero) of Posts')->target);
+    }
+
+    public function test_each_extension_is_read_once(): void
+    {
+        OtherWidgetsExtension::$calls = 0;
+        Extensions::of($this->project(['packages' => [
+            ['name' => 'acme/other-widgets', 'extra' => ['panneau' => ['upgrade' => [OtherWidgetsExtension::class]]]],
+        ]]));
+
+        $this->assertSame(1, OtherWidgetsExtension::$calls);
+    }
+
+    public function test_the_first_extension_that_gives_a_field_class_wins_and_check_says_so(): void
+    {
+        // Packages in the order of installed.json, then the project
+        $project = $this->project(['packages' => [
+            ['name' => 'acme/laravel-widgets', 'extra' => ['panneau' => ['upgrade' => [WidgetsExtension::class]]]],
+        ]], ['extra' => ['panneau' => ['upgrade' => [OtherWidgetsExtension::class]]]]);
+        $extensions = Extensions::of($project);
+
+        $this->assertSame([['Acme\\Widgets\\Fields\\Caption', 'acme/laravel-widgets', 'acme/other-widgets']], $extensions->duplicates());
+        $this->assertSame(['localized' => [false]], $extensions->conversion('Acme\\Widgets\\Fields\\Caption')['calls'] ?? null);
+        $finding = (new Audit(new Codebase($project, new Filesystem)))->section('packages')->find('Acme\\Widgets\\Fields\\Caption in two upgrade extensions');
+        $this->assertNotNull($finding);
+        $this->assertSame('manual: the conversion of acme/laravel-widgets is used, not that of acme/other-widgets (packages in the order of vendor/composer/installed.json, then the project): remove it from one of them', $finding->target);
+    }
+
+    public function test_each_base_of_block_types_keeps_the_target_of_its_extension(): void
+    {
+        $extensions = new Extensions([new WidgetsExtension, new OtherWidgetsExtension]);
+        $target = fn (string $extends): string => $extensions->blockTypeTarget(fn (string $base): bool => $base === $extends);
+
+        $this->assertSame('a Widget of acme/laravel-widgets 2', $target('Acme\\Widgets\\Resources\\WidgetType'));
+        $this->assertSame('an Other block of acme/other-widgets', $target('Acme\\Other\\Resources\\OtherType'));
+        // A block type that its name tells apart
+        $this->assertSame('a BlockType of the Repeater of the blocks', $target('App\\Panneau\\Types\\Resource'));
     }
 }

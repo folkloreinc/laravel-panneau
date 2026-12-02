@@ -12,7 +12,9 @@ use Throwable;
  * installed (`vendor/composer/installed.json`) and in the project's own.
  *
  * Each extension is read once, here, and checked: one that can't be built, throws, or gives a
- * list of the wrong shape is left out, with the reason in `errors`.
+ * list of the wrong shape is left out, with the reason in `errors`. They are read in the order of
+ * the packages in `installed.json`, then the project's: when two of them give the same field
+ * class, the first one wins, and `duplicates()` lists the other.
  *
  * @internal
  */
@@ -57,7 +59,20 @@ final class Extensions
      */
     private array $blockTypeBases = [];
 
-    private ?string $blockTypeTarget = null;
+    /**
+     * What a block type becomes, by base of block types of an extension.
+     *
+     * @var array<string, string>
+     */
+    private array $blockTypeTargets = [];
+
+    /**
+     * The field classes that two extensions give: the class, the extension whose conversion is
+     * used, and the one left out.
+     *
+     * @var list<array{string, string, string}>
+     */
+    private array $duplicates = [];
 
     /**
      * @var array<string, string>
@@ -91,11 +106,12 @@ final class Extensions
     /**
      * @param  list<Extension>  $extensions
      * @param  list<array{string, string, string}>  $errors  the declared classes left out: the class, who declares it, and why
+     * @param  array<int, array{name: string, fields: list<FieldConversion>, namespaces: list<string>, blockTypeBases: list<string>, blockTypeTarget: string|null, staticSetters: array<string, string>, requires: array<string, array{int, string}>}>  $read  what each extension gave, by index, when it was already read
      */
-    public function __construct(public readonly array $extensions = [], public readonly array $errors = [])
+    public function __construct(public readonly array $extensions = [], public readonly array $errors = [], array $read = [])
     {
-        foreach ($this->extensions as $extension) {
-            $this->add(self::read($extension));
+        foreach ($this->extensions as $index => $extension) {
+            $this->add($read[$index] ?? self::read($extension));
             if ($extension instanceof LaravelFolklore) {
                 foreach ($extension->contracts() as $contract => $target) {
                     $this->contracts[$contract] = $target;
@@ -125,6 +141,7 @@ final class Extensions
         $declared[is_string($root['name'] ?? null) ? $root['name'] : 'composer.json'] = self::declaredIn($root);
 
         $extensions = [];
+        $read = [];
         $errors = [];
         $folklore = false;
         foreach ($declared as $package => $classes) {
@@ -137,12 +154,13 @@ final class Extensions
                         throw new RuntimeException('it doesn\'t extend '.Extension::class);
                     }
                     $extension = new $class;
-                    self::read($extension);
+                    $given = self::read($extension);
                 } catch (Throwable $exception) {
                     $errors[] = [$class, $package, $exception->getMessage()];
 
                     continue;
                 }
+                $read[count($extensions)] = $given;
                 $extensions[] = $extension;
                 $folklore = $folklore || $package === LaravelFolklore::PACKAGE;
             }
@@ -151,7 +169,7 @@ final class Extensions
             $extensions[] = new LaravelFolklore;
         }
 
-        return new self($extensions, $errors);
+        return new self($extensions, $errors, $read);
     }
 
     /**
@@ -245,11 +263,31 @@ final class Extensions
     }
 
     /**
-     * What a 1.x block type becomes.
+     * What a 1.x block type becomes: what the extension of the first base it extends says, or a
+     * `BlockType` for one that its name tells apart.
+     *
+     * @param  callable(string): bool  $extends  Whether the block type extends a base.
      */
-    public function blockTypeTarget(): string
+    public function blockTypeTarget(callable $extends): string
     {
-        return $this->blockTypeTarget ?? 'a BlockType of the Repeater of the blocks';
+        foreach ($this->blockTypeTargets as $base => $target) {
+            if ($extends($base)) {
+                return $target;
+            }
+        }
+
+        return 'a BlockType of the Repeater of the blocks';
+    }
+
+    /**
+     * The field classes that two extensions give: the class, the extension whose conversion is
+     * used, and the one left out.
+     *
+     * @return list<array{string, string, string}>
+     */
+    public function duplicates(): array
+    {
+        return $this->duplicates;
     }
 
     /**
@@ -320,6 +358,10 @@ final class Extensions
             /** @var FieldConversion $field */
             $label = "fields()[{$index}] ({$field->class})";
             self::check(self::isClassName($field->class), "{$label}: class is not a class name");
+            // A class of Panneau would make the rules take 5.x code for 1.x
+            $class = ltrim($field->class, '\\');
+            self::check(str_contains($class, '\\'), "{$label}: class has no namespace");
+            self::check(! str_starts_with($class, 'Panneau\\') && ! isset(V1::FIELDS[$class]), "{$label}: class is a class of Panneau, which 1.x converts itself");
             self::check($field->convertTo === null || self::isClassName($field->convertTo), "{$label}: convertTo is not a class name");
             foreach (self::unchecked($field->calls) as $method => $arguments) {
                 self::check(is_string($method) && preg_match(self::METHOD, $method) === 1, "{$label}: calls has a key that is not a method name, ".json_encode($method));
@@ -378,7 +420,8 @@ final class Extensions
     }
 
     /**
-     * Adds what an extension gives. The first extension that names a class or a package wins.
+     * Adds what an extension gives. The first extension that names a class or a package wins;
+     * a field class given again is listed in `duplicates`.
      *
      * @param  array{name: string, fields: list<FieldConversion>, namespaces: list<string>, blockTypeBases: list<string>, blockTypeTarget: string|null, staticSetters: array<string, string>, requires: array<string, array{int, string}>}  $read
      */
@@ -388,6 +431,8 @@ final class Extensions
         foreach ($read['fields'] as $field) {
             $class = ltrim($field->class, '\\');
             if (isset($this->fields[$class])) {
+                $this->duplicates[] = [$class, $this->fields[$class][2], $read['name']];
+
                 continue;
             }
             $this->fields[$class] = [$field->component, $field->target, $read['name']];
@@ -399,7 +444,9 @@ final class Extensions
         }
         $this->namespaces = array_values(array_unique([...$this->namespaces, ...$read['namespaces']]));
         $this->blockTypeBases = array_values(array_unique([...$this->blockTypeBases, ...$read['blockTypeBases']]));
-        $this->blockTypeTarget ??= $read['blockTypeTarget'];
+        foreach ($read['blockTypeTarget'] !== null ? $read['blockTypeBases'] : [] as $base) {
+            $this->blockTypeTargets[$base] ??= $read['blockTypeTarget'];
+        }
         $this->staticSetters += $read['staticSetters'];
         $this->requires += $read['requires'];
     }
