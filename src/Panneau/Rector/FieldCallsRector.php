@@ -40,7 +40,7 @@ final class FieldCallsRector extends AbstractRector
         self::FIELDS.'Email' => [self::FIELDS.'Email', []],
         self::FIELDS.'Url' => [self::FIELDS.'Url', []],
         self::FIELDS.'UrlLocalized' => [self::FIELDS.'Url', ['localized']],
-        self::FIELDS.'Telephone' => [self::FIELDS.'Tel', []],
+        self::FIELDS.'Telephone' => [self::FIELDS.'Tel', [], 'a Tel: its values are in E.164 (+15145550199). List its column in panneau.phones.columns and run panneau:convert-phones (--dry-run -v first), or its forms refuse the numbers kept as typed'],
         self::FIELDS.'Password' => [self::FIELDS.'Password', ['hashed:false'], 'a Password: write-only and required to create only in 5.x. hashed(false) leaves the hashing to the repository, as in 1.x: remove it if neither the repository nor the model hashes. Not a password? Use Text'],
         self::FIELDS.'Number' => [self::FIELDS.'Number', []],
         self::FIELDS.'Color' => [self::FIELDS.'Color', []],
