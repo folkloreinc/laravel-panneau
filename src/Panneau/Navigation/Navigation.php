@@ -190,7 +190,8 @@ final class Navigation
             return true;
         }
         if ($ability instanceof Closure) {
-            return $this->container->call($ability, ['user' => $user, ...($params !== null ? ['params' => $params] : [])]) === true;
+            // Always given, null too: the container would otherwise try to build a `PageParams`
+            return $this->container->call($ability, ['user' => $user, 'params' => $params]) === true;
         }
 
         return $this->container->make(Gate::class)->forUser($user)->allows($ability, $params !== null ? [$params] : []);

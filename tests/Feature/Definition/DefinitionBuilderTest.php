@@ -338,7 +338,18 @@ class DefinitionBuilderTest extends TestCase
         Facade::pages([Page::dashboard('tag-stats')->params(['tag'])->widgets([])]);
         $this->app->make(ResourceRegistry::class)->register([OpensATagPage::class]);
 
-        $this->assertSame(['page' => 'tag-stats'], $this->resource('tag-pages')['open']);
+        // A string, which an older client reads as `edit`
+        $this->assertSame('page:tag-stats', $this->resource('tag-pages')['open']);
+    }
+
+    public function test_items_open_otherwise_for_a_user_without_the_page(): void
+    {
+        $this->app->make(ResourceRegistry::class)->register([OpensATagPage::class]);
+        // Not declared for this user, then declared but not for them to view
+        Facade::pages(fn (): array => []);
+        $this->assertSame('panel', $this->resource('tag-pages')['open']);
+        Facade::pages([Page::dashboard('tag-stats')->params(['tag'])->can(fn (): bool => false)->widgets([])]);
+        $this->assertSame('panel', $this->resource('tag-pages')['open']);
     }
 
     /**
@@ -346,7 +357,6 @@ class DefinitionBuilderTest extends TestCase
      */
     public static function invalidOpenPages(): iterable
     {
-        yield 'a page that is not declared' => [fn () => Facade::pages([]), 'on the page "tag-stats", which is not declared'];
         yield 'a page without its param' => [fn () => Facade::pages([Page::make('tag-stats', 'tag-stats')]), 'needs one param for the id of the item, not 0'];
     }
 
@@ -624,6 +634,6 @@ final class OpensATagPage extends TagsResource
 
     public function open(): string|Open
     {
-        return Open::page('tag-stats');
+        return Open::page('tag-stats')->otherwise('panel');
     }
 }

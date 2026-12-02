@@ -9,10 +9,12 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Http\Request;
 use LogicException;
 use Panneau\Aggregates\Group;
 use Panneau\Aggregates\Measure;
 use Panneau\Aggregates\ResourceAggregates;
+use Panneau\Auth\Authorizer;
 use Panneau\Context\Context;
 use Panneau\Contracts\WidgetData;
 use Panneau\Exceptions\WidgetDataException;
@@ -21,8 +23,10 @@ use Panneau\Navigation\Navigation;
 use Panneau\Navigation\Page;
 use Panneau\Navigation\PageParams;
 use Panneau\Panels\Panels;
+use Panneau\Resources\Open;
 use Panneau\Resources\Resource;
 use Panneau\Resources\ResourceRegistry;
+use WeakMap;
 
 /**
  * The widgets of the dashboards and the summaries, and their data (panneau-js decisions 0064 and
@@ -50,7 +54,39 @@ final class Dashboard
         private readonly Cache $cache,
         private readonly Navigation $navigation,
         private readonly ResourceAggregates $aggregates,
-    ) {}
+        private readonly Authorizer $authorizer,
+    ) {
+        $this->pagesMemo = new WeakMap;
+    }
+
+    /**
+     * The dashboard pages of each user, per request: the closures of `Panneau::pages()` run once
+     * for a request, however many times its widgets and its page ask for them.
+     *
+     * @var WeakMap<object, array<string, array<string, Page>>>
+     */
+    private WeakMap $pagesMemo;
+
+    /**
+     * The dashboard pages of a user, once per request.
+     *
+     * @return array<string, Page>
+     */
+    private function pagesOf(?Authenticatable $user): array
+    {
+        $request = $this->container->bound('request') ? $this->container->make('request') : null;
+        if (! is_object($request)) {
+            return $this->navigation->dashboardPages($user);
+        }
+        $key = (string) json_encode($user?->getAuthIdentifier());
+        $memo = $this->pagesMemo[$request] ?? [];
+        if (! array_key_exists($key, $memo)) {
+            $memo[$key] = $this->navigation->dashboardPages($user);
+            $this->pagesMemo[$request] = $memo;
+        }
+
+        return $memo[$key];
+    }
 
     /**
      * @param  list<Widget>|Closure  $widgets
@@ -73,7 +109,7 @@ final class Dashboard
      */
     public function widgets(?Authenticatable $user, string $page = self::HOME, ?array $pages = null, ?PageParams $params = null): ?array
     {
-        $pages ??= $this->navigation->dashboardPages($user);
+        $pages ??= $this->pagesOf($user);
         $dashboard = $pages[$page] ?? null;
         $declared = $dashboard?->getWidgets();
         if ($page === self::HOME && $declared !== null && $this->widgets !== null) {
@@ -202,7 +238,7 @@ final class Dashboard
      */
     public function pagePeriod(?Authenticatable $user, string $page = self::HOME, ?array $pages = null): ?Period
     {
-        $pages ??= $this->navigation->dashboardPages($user);
+        $pages ??= $this->pagesOf($user);
 
         return ($pages[$page] ?? null)?->getPeriod();
     }
@@ -425,10 +461,12 @@ final class Dashboard
     }
 
     /**
-     * A dashboard page with params, for their values (panneau-js decision 0118): the
-     * `PageParams` with what its `resolve()` found, once the user may view it (`Page::can()`
-     * with the params). Null when it is not a dashboard page of the user with params, the
-     * values are not exactly its params, or they name nothing: a `404`.
+     * A dashboard page with params, for their values (panneau-js decision 0118), in this order:
+     * the page is a dashboard page of the user with exactly these params, of their formats; the
+     * user can view such pages at all (`can()` without params); the page resolves them
+     * (`resolve()`, `resolveItem()`, or the item of the resource that opens the page); the user
+     * can view what they name (`can()` with the params). Null, a `404`, for the first three and
+     * for params that name nothing, so that a user who can't view the page learns nothing.
      *
      * @param  array<string, string>  $values
      *
@@ -436,20 +474,35 @@ final class Dashboard
      */
     public function resolvePage(?Authenticatable $user, string $page, array $values): ?PageParams
     {
-        $dashboard = $this->navigation->dashboardPages($user)[$page] ?? null;
+        $dashboard = $this->pagesOf($user)[$page] ?? null;
         $names = $dashboard?->getParams() ?? [];
         if ($dashboard === null || $names === [] || array_diff($names, array_keys($values)) !== [] || array_diff(array_keys($values), $names) !== []) {
             return null;
         }
-        $params = new PageParams(array_combine($names, array_map(fn (string $name): string => $values[$name], $names)));
-        $resolver = $dashboard->getResolver();
-        if ($resolver !== null) {
-            $resolved = $this->container->call($resolver, ['params' => $params, 'user' => $user]);
-            if ($resolved === null) {
+        // A value of another format names nothing, before anything looks it up
+        foreach ($dashboard->getParamFormats() as $name => $format) {
+            if (preg_match(Page::PARAM_FORMATS[$format], $values[$name]) !== 1) {
                 return null;
             }
-            $params = $params->withResolved($resolved);
         }
+        // A user who can't view the page at all: a 404 for any params, which tells nothing
+        if (! $this->navigation->canView($user, $dashboard)) {
+            return null;
+        }
+        $params = new PageParams(array_combine($names, array_map(fn (string $name): string => $values[$name], $names)));
+        $resolver = $dashboard->getResolver();
+        $itemResource = $dashboard->getItemResource() ?? ($resolver === null && count($names) === 1 ? $this->resourceOpening($page) : null);
+        if ($resolver !== null) {
+            $resolved = $this->container->call($resolver, ['params' => $params, 'user' => $user]);
+        } elseif ($itemResource !== null) {
+            $resolved = $this->resolveItem($user, $itemResource, $params->get($names[0]));
+        } else {
+            $resolved = true;
+        }
+        if ($resolved === null) {
+            return null;
+        }
+        $params = $params->withResolved($resolved === true && $resolver === null && $itemResource === null ? null : $resolved);
         if (! $this->navigation->canView($user, $dashboard, $params)) {
             throw new AuthorizationException;
         }
@@ -458,11 +511,51 @@ final class Dashboard
     }
 
     /**
+     * The item of a resource that a page is about, as the show operation finds it: within the
+     * scope of the resource, null when the user can't list the resource or there is none.
+     *
+     * @throws AuthorizationException When the user can't view the item.
+     */
+    private function resolveItem(?Authenticatable $user, string $reference, string $id): ?object
+    {
+        $resource = $this->resources->resolve($reference)
+            ?? throw new LogicException(sprintf('A page resolves the items of "%s", which is not a registered resource.', $reference));
+        if (! $this->authorizer->allowsResource($user, $resource, 'viewAny')) {
+            return null;
+        }
+        $request = $this->container->make(Request::class);
+        $item = $this->resources->repository($resource)->find($id, $resource->repositoryScope($request));
+        if ($item === null) {
+            return null;
+        }
+        if (! $this->authorizer->allowsItem($user, $resource, 'view', $item)) {
+            throw new AuthorizationException;
+        }
+
+        return $item;
+    }
+
+    /**
+     * The resource whose items open a page (`Open::page()`), when there is one.
+     */
+    private function resourceOpening(string $page): ?string
+    {
+        foreach ($this->resources->all() as $resource) {
+            $open = $resource->open();
+            if ($open instanceof Open && $open->getPage() === $page) {
+                return $resource->id();
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * The title of a dashboard page for its resolved params, or null for its label.
      */
     public function pageTitle(?Authenticatable $user, string $page, PageParams $params): ?string
     {
-        $title = ($this->navigation->dashboardPages($user)[$page] ?? null)?->getTitle();
+        $title = ($this->pagesOf($user)[$page] ?? null)?->getTitle();
         if ($title === null) {
             return null;
         }
@@ -476,7 +569,7 @@ final class Dashboard
      */
     public function hasParams(?Authenticatable $user, string $page): bool
     {
-        return (($this->navigation->dashboardPages($user)[$page] ?? null)?->getParams() ?? []) !== [];
+        return (($this->pagesOf($user)[$page] ?? null)?->getParams() ?? []) !== [];
     }
 
     /**

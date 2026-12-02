@@ -331,9 +331,9 @@ abstract class Resource
      * form, the default, or `panel`, its details in a panel next to the list. With `edit`, the
      * item's show route redirects to its form, and the app leaves out `show`; an item the user
      * can't update still opens in the panel. Return `panel` for items read more than edited
-     * (orders, submissions), or shown with their preview. Return an `Open` for a page of the app
-     * about the item: `Open::page('stats')`, a page whose param is the item's id, or
-     * `Open::page('stats')->context('content')`, a page in the context of the item.
+     * (orders, submissions), or shown with their preview. Return `Open::page('content-stats')`
+     * for a page of the app about the item, whose one param is the item's id (panneau-js
+     * decision 0118): `"open": "page:content-stats"` in the definition.
      *
      * @return 'panel'|'edit'|Open
      */

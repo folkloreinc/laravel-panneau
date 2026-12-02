@@ -7,6 +7,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use InvalidArgumentException;
 use Panneau\Dashboard\Period;
 use Panneau\Dashboard\Widget;
+use Panneau\Resources\Resource;
 
 /**
  * A page of the app shell, in the definition's `pages`: a component that a JS plugin registers
@@ -28,6 +29,16 @@ final class Page
      */
     public const PARAM_PATTERN = '/^[A-Za-z_][A-Za-z0-9_]*$/';
 
+    /**
+     * The formats a param can declare (`params(['content' => 'integer'])`), checked before the
+     * page looks the value up: a value of another format is a `404` (panneau-js decision 0118).
+     */
+    public const PARAM_FORMATS = [
+        'integer' => '/^[0-9]{1,18}$/',
+        'uuid' => '/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/',
+        'slug' => '/^[a-z0-9]+(?:-[a-z0-9]+)*$/',
+    ];
+
     private ?string $label = null;
 
     private ?string $path = null;
@@ -46,6 +57,16 @@ final class Page
      * @var list<string>
      */
     private array $params = [];
+
+    /**
+     * @var array<string, string>
+     */
+    private array $paramFormats = [];
+
+    /**
+     * @var class-string<\Panneau\Resources\Resource>|string|null
+     */
+    private ?string $itemResource = null;
 
     /**
      * @var string|(Closure(?Authenticatable): bool)|null
@@ -162,18 +183,31 @@ final class Page
     /**
      * The names of the path segments after the page: `['id']` makes
      * `{basePath}/pages/{page}/{id}`, and the component gets them as `params`. A page with
-     * params is about one thing: menus can't link to it.
+     * params is about one thing: menus can't link to it. On a dashboard page, a param can
+     * declare its format, `['content' => 'integer']` (`integer`, `uuid` or `slug`): another
+     * value is a `404` before anything looks it up (panneau-js decision 0118).
      *
-     * @param  list<string>  $params
+     * @param  list<string>|array<string, string>  $params
      */
     public function params(array $params): self
     {
-        foreach ($params as $param) {
+        $names = [];
+        $formats = [];
+        foreach ($params as $key => $value) {
+            $param = is_int($key) ? $value : $key;
             if (preg_match(self::PARAM_PATTERN, $param) !== 1) {
                 throw new InvalidArgumentException(sprintf('The page "%s" has the param %s: params are names such as "id".', $this->id, json_encode($param)));
             }
+            if (is_string($key)) {
+                if (! array_key_exists($value, self::PARAM_FORMATS)) {
+                    throw new InvalidArgumentException(sprintf('The param "%s" of the page "%s" has the format %s: give "%s".', $param, $this->id, json_encode($value), implode('", "', array_keys(self::PARAM_FORMATS))));
+                }
+                $formats[$param] = $value;
+            }
+            $names[] = $param;
         }
-        $this->params = $params;
+        $this->params = $names;
+        $this->paramFormats = $formats;
 
         return $this;
     }
@@ -185,10 +219,16 @@ final class Page
      * forbidden page (panneau-js decision 0046). The page only hides: the endpoints its
      * component calls still check the user.
      *
-     * On a dashboard page with params (panneau-js decision 0118), the ability also gets the
-     * `PageParams` (`$params` for a closure, the argument of a Gate ability), once `resolve()`
-     * found them: it can refuse one item. While the definition is built, without params, it says
-     * whether the user can view such pages at all, and gets none.
+     * On a dashboard page with params (panneau-js decision 0118), the ability is asked twice.
+     * First with `$params` null (a Gate ability without argument): whether the user can view
+     * such pages at all, for the definition and before anything is looked up; refused, the page
+     * and its widgets are a `404` for any params, so that nothing tells whether an item exists.
+     * Then with the `PageParams`, once resolved (`$params->resolved()`): refused, a `403` for
+     * that item. A closure takes `?PageParams $params`; return what applies to each case:
+     *
+     *     ->can(fn (?Authenticatable $user, ?PageParams $params): bool => $params === null
+     *         ? $user?->can('viewAny', Content::class) === true
+     *         : $user?->can('stats', $params->resolved()) === true)
      *
      * @param  string|(Closure(?Authenticatable): bool)  $ability
      */
@@ -238,12 +278,32 @@ final class Page
     }
 
     /**
-     * Finds what the params of a dashboard page name (panneau-js decision 0118): a closure called
-     * through the container with the `PageParams` as `$params` and the user as `$user`, which
-     * returns it (an item, a model), or null when the params name nothing: the page and its
-     * widgets are then a `404`. Throw an `AuthorizationException` to refuse it (a `403`), or
-     * check it in `can()`. What it returns is `$params->resolved()` for the title, the ability
-     * and the data of the widgets. Without it, any values of the params are accepted.
+     * The page is about an item of a resource, whose id is its one param (panneau-js decision
+     * 0118): the recommended way to resolve it. The item is found as `GET /resources/{id}/{item}`
+     * finds it: through the repository of the resource, within its `scope()` (with the current
+     * context), and the user must be allowed `viewAny` on the resource (else a `404`) and `view`
+     * on the item (else a `403`). It is `$params->resolved()` for the title, `can()` and the
+     * widgets. A page that a resource opens (`Open::page()`) without `resolve()` or
+     * `resolveItem()` resolves the item of that resource this way.
+     *
+     * @param  class-string<\Panneau\Resources\Resource>|string  $resource  A class or an id.
+     */
+    public function resolveItem(string $resource): self
+    {
+        $this->itemResource = $resource;
+
+        return $this;
+    }
+
+    /**
+     * Finds what the params of a dashboard page name, for anything that isn't an item of a
+     * resource (panneau-js decision 0118): a closure called through the container with the
+     * `PageParams` as `$params` and the user as `$user`, which returns it, or null when the
+     * params name nothing (a `404`). Throw an `AuthorizationException` to refuse it (a `403`).
+     *
+     * Nothing else is applied: not the `scope()` of a resource, its policy, nor the current
+     * context. For an item of a resource, use `resolveItem()`. What it returns is
+     * `$params->resolved()` for the title, `can()` and the data of the widgets.
      *
      * @param  Closure(PageParams, ?Authenticatable): mixed  $resolve
      */
@@ -277,6 +337,26 @@ final class Page
     public function getParams(): array
     {
         return $this->params;
+    }
+
+    /**
+     * @internal Read by `Dashboard`.
+     *
+     * @return array<string, string>
+     */
+    public function getParamFormats(): array
+    {
+        return $this->paramFormats;
+    }
+
+    /**
+     * @internal Read by `Dashboard`.
+     *
+     * @return class-string<\Panneau\Resources\Resource>|string|null
+     */
+    public function getItemResource(): ?string
+    {
+        return $this->itemResource;
     }
 
     /**

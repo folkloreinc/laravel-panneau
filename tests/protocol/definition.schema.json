@@ -266,19 +266,6 @@
                         {
                             "type": "string",
                             "minLength": 1
-                        },
-                        {
-                            "type": "object",
-                            "properties": {
-                                "page": {
-                                    "type": "string",
-                                    "minLength": 1
-                                }
-                            },
-                            "required": [
-                                "page"
-                            ],
-                            "additionalProperties": {}
                         }
                     ]
                 },

@@ -132,7 +132,7 @@ final class DefinitionBuilder
         if ($context !== null) {
             $definition['context'] = $context;
         }
-        $this->checkOpenPages($definition['resources'], $pages);
+        $definition['resources'] = $this->checkedOpenPages($definition['resources'], $pages);
         $theme = $this->theme();
         if ($theme !== null) {
             $definition['theme'] = $theme;
@@ -664,35 +664,43 @@ final class DefinitionBuilder
 
     /**
      * The pages that `open()` returns (panneau-js decision 0118), checked as the protocol's
-     * `lintDefinition()` checks them: a page of `pages` with one param, for the item's id.
+     * `lintDefinition()` checks them: a page of `pages` with one param, for the item's id. For a
+     * user who doesn't have the page (pages can be declared per user) or can't view it, the
+     * resource opens its items with the `otherwise()` of its `Open`.
      *
      * @param  list<array<string, mixed>>  $resources
      * @param  array<string, array<string, mixed>>  $pages
+     * @return list<array<string, mixed>>
      */
-    private function checkOpenPages(array $resources, array $pages): void
+    private function checkedOpenPages(array $resources, array $pages): array
     {
-        foreach ($resources as $resource) {
-            $open = $resource['open'] ?? null;
-            if (! is_array($open)) {
+        foreach ($resources as $index => $definition) {
+            $open = $definition['open'] ?? null;
+            if (! is_string($open) || ! str_starts_with($open, Open::PREFIX)) {
                 continue;
             }
-            $page = $pages[$open['page']] ?? null;
-            if ($page === null) {
-                throw new LogicException(sprintf('The resource "%s" opens its items on the page "%s", which is not declared in panneau.pages or with Panneau::pages().', $resource['id'], $open['page']));
+            $resource = $this->resources->find((string) $definition['id']);
+            $target = $resource?->open();
+            $otherwise = $target instanceof Open ? $target->getOtherwise() : 'edit';
+            $page = $pages[substr($open, strlen(Open::PREFIX))] ?? null;
+            if ($page === null || ($page['abilities']['view'] ?? true) === false) {
+                $resources[$index]['open'] = $otherwise;
+
+                continue;
             }
             $count = count($page['params'] ?? []);
             if ($count !== 1) {
-                throw new LogicException(sprintf('The resource "%s" opens its items on the page "%s", which needs one param for the id of the item, not %d.', $resource['id'], $open['page'], $count));
+                throw new LogicException(sprintf('The resource "%s" opens its items on the page "%s", which needs one param for the id of the item, not %d.', $definition['id'], substr($open, strlen(Open::PREFIX)), $count));
             }
         }
+
+        return $resources;
     }
 
     /**
      * What `open()` returns, checked: a typo would leave the app on its default.
-     *
-     * @return string|array{page: string}
      */
-    private static function checkedOpen(Resource $resource, mixed $open): string|array
+    private static function checkedOpen(Resource $resource, mixed $open): string
     {
         if ($open instanceof Open) {
             return $open->toDefinition();
