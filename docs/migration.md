@@ -95,7 +95,9 @@ Run them on the directories that hold the resources and fields (`app/Panneau` us
 | | `isRequired()`, `isDisabled()`, `withFields()`, `withDefaultValue()`, `withOptions()`, `withRules()`, `withSettings()`, `withResource()` | `required()`, `readOnly()`, `fields()`, `default()`, `options()`, `rules()`, `settings()`, `resource()`. A closure given to `withRules()` gets a TODO: 1.x called it with the request, 5.x with a `Panneau\Forms\ValidationContext`, whose `item` is the item being updated (`->ignore($context->item?->id)`) |
 | | `onlyForTypes()`, `exceptForTypes()` | Kept: 5.x fields have them, with the same type ids |
 | | `onlyTypes()`, `exceptTypes()` | Removed, with a TODO: `onlyForTypes()`, `exceptForTypes()` |
-| | `hideInForm()`, `withAttributes()`, `withComponents()`, `withSiblingFields()`, `withQuery()`, `withTypes()`, `withoutType()`, `isRequired([...])` with locales | Removed, with a TODO |
+| | `hideInForm()` | `notInForm()`: in lists and details, left out of forms. In a group or a block, with a TODO: `notInForm()` only applies to the fields at the top of a resource |
+| | `isRequired(['fr'])`, with locales | `requiredLocales(['fr'])`: required in those locales only |
+| | `withAttributes()`, `withComponents()`, `withSiblingFields()`, `withQuery()`, `withTypes()`, `withoutType()` | Removed, with a TODO |
 | | `withButton()`, `withoutReset()`, `uploadOnly()`, `withEndpoint()`, `isNullable()`, `isEnabled()`, `isText()`, `showInForm()` | Removed: they only changed the 1.x UI, or were defaults |
 | `ResourceTypesRector` | `extends Panneau\Support\ResourceType` (not a block type) | `extends Panneau\Resources\ResourceType` |
 | | No `id()` | `id()` returning the 1.x id (`eventType` for `EventType`), which items store, when the 5.x one differs (`event`) |
