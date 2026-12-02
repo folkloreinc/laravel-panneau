@@ -494,7 +494,7 @@ Reviewed on 2026-12-02. Each was an open question of the first draft.
 2. **`MediaReferences`:** the interface `Panneau\Contracts\Resources\References` is added now and the contract is typed with it. The name of the class can wait: new consumers depend on the contract.
 3. **`collectNestedRules()` keeps its name.** A better name isn't worth another break for the extensions that override it.
 4. **`Traversal` and `Visitor` are internal at first**, and the choice is settled by a prototype, not by this document: F0 ports `Blocks` to the two contracts before P1 is merged.
-5. **Values that aren't keyed by locale are read with tolerance, within stated limits:** the rule is a heuristic, the collisions are documented, tested and reported by `--check`, and `localized(strict: true)` is the explicit way out. See [Locales, expanded once](#locales-expanded-once).
+5. **Values that aren't keyed by locale are read with tolerance, within stated limits:** the rule is a heuristic, the collisions are documented, tested and reported by `--check`, and `localized(strict: true)` is the explicit way out. It is spelled as a named argument, `localized(bool $localized = true, bool $strict = false)`, rather than a separate `strictLocales()`: the strictness is a property of how the field is localized. See [Locales, expanded once](#locales-expanded-once).
 6. **Resolving a list once** is postponed: an optimization with its own risks of changed behaviour, for its own issue, with a measure.
 7. **The defaults of the fields of a group** are a separate pull request (J7), independent of the traversal, possibly before the stable release.
 8. **The end-to-end test covers both places of the locale**, `blocks.fr.0.caption` and `blocks.0.caption.fr`.
@@ -502,5 +502,4 @@ Reviewed on 2026-12-02. Each was an open question of the first draft.
 
 ## Still open
 
-- **`localized(strict: true)` or another spelling.** It is the one new public name these answers add. The alternative is a separate method (`strictLocales()`), which doesn't change the signature of `localized(bool $localized = true)`.
 - **Whether `--check` can find the colliding values.** It reads the project without running it (decision 0013), so it can find the localized fields and the configured locales that collide with their keys, not the rows. Finding the rows is a command of its own, or the project's migration.
