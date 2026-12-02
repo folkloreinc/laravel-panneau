@@ -247,6 +247,14 @@ final class V1
     ];
 
     /**
+     * The short name of a 1.x block type (`TextBlock`, `QuoteBlockType`, `BlockImage`): a type
+     * named so becomes a `BlockType` of a repeater rather than a resource type. `Block` has to be
+     * a word at the start or the end of the name, so `BlockedUserType` or a type of an
+     * `App\\Blocks` namespace stays a resource type (#363).
+     */
+    public const BLOCK_TYPE_PATTERN = '/^Block(?=[A-Z])|Block(ResourceType|Type)?$/';
+
+    /**
      * Files that projects generated, now provided by the package, by class name.
      *
      * @var array<string, string>

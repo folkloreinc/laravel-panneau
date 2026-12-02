@@ -945,7 +945,8 @@ final class Audit
      */
     private function isBlockType(string $class): bool
     {
-        return str_contains($class, 'Block') || $this->code->isA($class, $this->extensions->blockTypeBases());
+        return preg_match(V1::BLOCK_TYPE_PATTERN, class_basename($class)) === 1
+            || $this->code->isA($class, $this->extensions->blockTypeBases());
     }
 
     // Fields
@@ -1767,12 +1768,17 @@ final class Audit
     private function auditGeneratedFiles(): void
     {
         $section = $this->sections['generated'];
+        $bases = [];
         foreach ($this->code->classes() as $class) {
             $inPanneau = preg_match('#(^|/)panneau/#i', $class->file) === 1;
             $short = $class->shortName();
+            if ($short === 'Controller' && $inPanneau) {
+                $bases[] = $class;
+
+                continue;
+            }
             $target = match (true) {
                 isset(V1::GENERATED_CLASSES[$short]) && ($inPanneau || str_contains($short, 'Panneau')) => V1::GENERATED_CLASSES[$short],
-                $short === 'Controller' && $inPanneau => 'nothing: the base of the generated controllers',
                 $this->code->isA($class->name, [V1::DEFINITION, V1::DEFINITION_CONTRACT]) => V1::GENERATED_CLASSES['PanneauDefinition'],
                 $this->code->isA($class->name, V1::COMPOSERS) => V1::GENERATED_CLASSES['AppComposer'],
                 default => null,
@@ -1780,6 +1786,24 @@ final class Audit
             if ($target !== null) {
                 $this->generatedFiles[] = $class->file;
                 $section->add($class->file, $target, $class->location());
+            }
+        }
+        // The base of the generated controllers, unless controllers of the project that stay
+        // extend it: deleting it would break them (#359)
+        foreach ($bases as $base) {
+            $subclasses = array_values(array_filter(
+                $this->code->classes(),
+                fn (PhpClass $class): bool => $class->name !== $base->name && ! in_array($class->file, $this->generatedFiles, true)
+                    && $this->code->isA($class->name, [$base->name]),
+            ));
+            if ($subclasses === []) {
+                $this->generatedFiles[] = $base->file;
+                $section->add($base->file, 'nothing: the base of the generated controllers', $base->location());
+            } else {
+                $section->add($base->file, sprintf(
+                    'manual: extended by %s: keep it, or make them extend App\\Http\\Controllers\\Controller',
+                    implode(', ', array_map(fn (PhpClass $class): string => $class->shortName(), $subclasses)),
+                ), $base->location());
             }
         }
         foreach ($this->providers as $provider) {

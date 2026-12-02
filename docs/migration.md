@@ -58,7 +58,7 @@ It writes:
 
 **It never loses a file.** A file it changes (the config, the routes, the provider at the same path, the view, the provider list, `package.json`, the Vite config) is kept next to it as `{file}.1x.bak`. A file it doesn't recognize as 1.x is kept, unless `--force`. When `{file}.1x.bak` is already there with other contents, it keeps the file, or with `--force` backs it up again as `{file}.1x.bak.2`: a backup is never overwritten. Running it again changes nothing.
 
-It then lists what is left to move by hand (the `manual` findings of `--check`), and the 1.x files the package replaces. It asks before deleting them, without a backup; without a terminal (`--no-interaction`), it keeps them.
+It then lists what is left to move by hand (the `manual` findings of `--check`), and the 1.x files the package replaces: the base `Controller` of the generated controllers is one of them only when no other controller of the project extends it. It asks before deleting them, without a backup; without a terminal (`--no-interaction`), it keeps them.
 
 ## 5. Run the Rector rules
 
@@ -73,8 +73,9 @@ Run them on the directories that hold the resources and fields (`app/Panneau` us
 | Rule | 1.x | 5.x |
 |---|---|---|
 | `ResourcePropertiesRector` | `extends Panneau\Support\Resource` | `extends Panneau\Resources\Resource` |
+| | No `id()` | `id()` returning the 1.x id (`pageCategories` for `PageCategories`), which its URLs, permissions and the fields that name it use, when the 5.x one differs (`page-categories`) |
 | | `$repository` | `repository()` |
-| | `$jsonResource` | `toItem()`, which resolves the `JsonResource` |
+| | `$jsonResource` | `toItem()`, which resolves the `JsonResource`, with a TODO: it shaped items for the 1.x admin, and 5.x reads each field's value without it. With a `toItem()` of its own, lists read every value, and a nested `JsonResource` (a relation, a media) can't be serialized: keep it for computed values only, returning the stored values |
 | | `$types` | `types()`; a TODO when it lists block types, or types that aren't classes |
 | | `$settings` | Defaults removed; `canCreate` false and `hideInNavbar` true become TODOs; other keys go to `settings()` |
 | | `$controller`, `$index`, `$attributes`, `$components`, `$forms` | TODOs |
@@ -88,25 +89,25 @@ Run them on the directories that hold the resources and fields (`app/Panneau` us
 | | `Html`, `Toggle`, `Telephone`, `Radios` | `RichText`, `Boolean`, `Tel`, `Select`. `Tel` values are in E.164 (`+15145550199`): list the columns of the numbers kept as typed in `panneau.phones.columns`, and run `php artisan panneau:convert-phones` (`--dry-run -v` first), or their forms refuse them: Rector leaves a TODO on each `Tel` it converts, and `--check` lists the `Tel` fields whose column `panneau.phones.columns` doesn't name. An extension kept in its own field: `extension()` on the `Tel` field, and `'table.phone' => ['extension' => 'its_column']` to merge it |
 | | `Upload`, `Media`, `Image`, `ImageUpload`, `Video`, `Audio`, `Document` and their plurals | `Media` or `Image`, with `accept(['video/*'])`, `accept(['audio/*'])` or `multiple()`; documents get a TODO to name their library |
 | | `Items`, `Fields`, `Item`, `ResourceItem`, `ResourceItems` | `Repeater`, `Group`, `Relation`, `Relation->multiple()` |
-| | `Password` | `Password->hashed(false)`, with a TODO: 1.x never hashed, the repository did |
+| | `Password` | `Password->hashed(false)`, with a TODO: 1.x never hashed, the repository did. A `Password` that already says `hashed()` or `hashed(false)`, or in a file of 5.x code, is left as is; one in a file without 1.x code (a trait) whose chain isn't 1.x gets a TODO asking for `hashed()` or `hashed(false)` |
 | | `PageSlugLocalized` of `laravel-folklore` 1.1 | `PageSlug`, localized by default |
 | | `make('name', 'Label')`, `new Text('name')` | `Text::make('name')->label('Label')` |
 | | `withTransLabel()`, `withLabel()`, `withTransHelpText()`, `withHelpText()` | `label(__())`, `label()`, `help(__())`, `help()` |
-| | `isRequired()`, `isDisabled()`, `withFields()`, `withDefaultValue()`, `withOptions()`, `withRules()`, `withSettings()`, `withResource()` | `required()`, `readOnly()`, `fields()`, `default()`, `options()`, `rules()`, `settings()`, `resource()`. A closure given to `withRules()` gets a TODO: 1.x called it with the request, 5.x with a `Panneau\Forms\ValidationContext`, whose `item` is the item being updated (`->ignore($context->item?->id)`) |
+| | `isRequired()`, `isDisabled()`, `withFields()`, `withDefaultValue()`, `withOptions()`, `withRules()`, `withSettings()`, `withResource()` | `required()`, `readOnly()`, `fields()`, `default()`, `options()`, `rules()`, `settings()`, `resource()`. `isRequired()` on a field of a group or a block gets a TODO: 1.x only validated the fields at the top of a resource, so existing items may have no value there. A closure given to `withRules()` gets a TODO: 1.x called it with the request, 5.x with a `Panneau\Forms\ValidationContext`, whose `item` is the item being updated (`->ignore($context->item?->id)`) |
 | | `onlyForTypes()`, `exceptForTypes()` | Kept: 5.x fields have them, with the same type ids |
 | | `onlyTypes()`, `exceptTypes()` | Removed, with a TODO: `onlyForTypes()`, `exceptForTypes()` |
 | | `hideInForm()` | `notInForm()`: in lists and details, left out of forms. In a group or a block, with a TODO: `notInForm()` only applies to the fields at the top of a resource |
-| | `isRequired(['fr'])`, with locales | `requiredLocales(['fr'])`: required in those locales only |
+| | `isRequired(['fr'])`, with locales | `requiredLocales(['fr'])`: required in those locales only. Another argument, which 1.x ignored (`isRequired(true)`), is dropped: `required()`, with a TODO when it isn't a literal (`isRequired($locales)`) |
 | | `withAttributes()`, `withComponents()`, `withSiblingFields()`, `withQuery()`, `withTypes()`, `withoutType()` | Removed, with a TODO |
 | | `withButton()`, `withoutReset()`, `uploadOnly()`, `withEndpoint()`, `isNullable()`, `isEnabled()`, `isText()`, `showInForm()` | Removed: they only changed the 1.x UI, or were defaults |
 | `ResourceTypesRector` | `extends Panneau\Support\ResourceType` (not a block type) | `extends Panneau\Resources\ResourceType` |
 | | No `id()` | `id()` returning the 1.x id (`eventType` for `EventType`), which items store, when the 5.x one differs (`event`) |
 | | `name()` | `label()` |
 | | `$settings['canCreate']` false | `canCreate()` returning false; other settings become TODOs |
-| | `$jsonResource` | `toItem()` of the type, which resolves the `JsonResource` |
+| | `$jsonResource` | `toItem()` of the type, which resolves the `JsonResource`, with the same TODO |
 | | `$jsonCollection` | Removed: lists serialize each item like a single item |
 | | `$repository`, a constructor or `$this->resource` | A TODO: the resource saves every type, and types don't get their resource |
-| `ClassesToMoveByHandRector` | Block types (subclasses of `ResourceType` named `*Block*`, or of `BlockWithBlocks`), subclasses of 1.x fields, and of `ResourceController` | A TODO on the class: they keep their 1.x parent until they're moved by hand |
+| `ClassesToMoveByHandRector` | Block types (subclasses of `ResourceType` whose short name starts with the word `Block` or ends in `Block`, `BlockType` or `BlockResourceType`, or of `BlockWithBlocks`), subclasses of 1.x fields, and of `ResourceController` | A TODO on the class: they keep their 1.x parent until they're moved by hand |
 
 The field rules apply to chains that make a 1.x field, or a field of the project that extends one; a method that the project's field class declares itself is kept. On a 1.x field class that becomes a 5.x class, a method the 5.x class doesn't have (`withFieldAttributes()`, `asItem()`, `isMultiple()`…) is removed with a TODO, since it would throw. Where a rule can't convert, it leaves a `// TODO(panneau-5): …` comment, and `--check` lists them under "Left by the Rector rules".
 

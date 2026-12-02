@@ -4,6 +4,7 @@ namespace Panneau\Rector;
 
 use LogicException;
 use Panneau\Upgrade\Php;
+use Panneau\Upgrade\Unknown;
 use Panneau\Upgrade\V1;
 use PhpParser\Node;
 use PhpParser\Node\Arg;
@@ -132,9 +133,10 @@ final class FieldCallsRector extends AbstractRector
     ];
 
     /**
-     * Whether each file is 1.x code, by path and content.
+     * The files with a class that extends a 1.x resource or type through the project's classes,
+     * by path: 1.x code, though the file may name no 1.x class itself.
      *
-     * @var array<string, bool>
+     * @var array<string, true>
      */
     private array $oneXFiles = [];
 
@@ -153,6 +155,10 @@ final class FieldCallsRector extends AbstractRector
         if ($node instanceof Stmt\Class_) {
             // Visited before the fields it makes
             $this->markBlockTypeFields($node);
+            $parent = $node->extends !== null ? (string) $this->getName($node->extends) : null;
+            if ($parent !== null && $this->classes->isA($parent, [V1::RESOURCE, V1::RESOURCE_TYPE])) {
+                $this->oneXFiles[$this->getFile()->getFilePath()] = true;
+            }
 
             return null;
         }
@@ -168,6 +174,8 @@ final class FieldCallsRector extends AbstractRector
         // Fields that arrow functions make, such as in array_map() (#197)
         $inArrows = false;
         foreach ($this->arrowFunctions($chain) as $arrow) {
+            // A group that an arrow function makes gives its fields too
+            $this->markNestedFields($arrow->expr);
             $field = $this->convert($arrow->expr, $todos, $nested || $arrow->expr->getAttribute(self::NESTED) === true);
             if ($field !== null) {
                 $arrow->expr = $field;
@@ -233,7 +241,18 @@ final class FieldCallsRector extends AbstractRector
         // The calls the chain already has, on a second run of a class that keeps its name
         $existing = array_map(fn (Expr\MethodCall $call): ?string => $this->getName($call->name), $calls);
         $added = array_filter($added, fn (string $method): bool => ! in_array($method, $existing, true), ARRAY_FILTER_USE_KEY);
-        if ($todo !== null) {
+        if ($class === self::FIELDS.'Password' && $added !== [] && ! $this->isOneXFile() && ! $this->isOneXChain($root, $calls)) {
+            // The same class in 5.x, which hashes: a Password of a file of 5.x code, or whose
+            // hashed(false) was removed, stays as it is. Elsewhere (a trait, a helper), a TODO
+            // asks to say who hashes, until the chain says hashed() or hashed(false) (#363)
+            $added = [];
+            if (! $this->isFiveXFile()) {
+                $todos[] = "{$name} is a Password, which 5.x hashes in the field: add hashed(false) if the repository or the model hashes it, as in 1.x, or hashed() to settle it";
+            }
+        }
+        // Only on a chain it converts: a class that keeps its name, and whose chain already has
+        // its calls, is 5.x code, or one whose TODO was handled (#363)
+        if ($todo !== null && ($target !== $class || $added !== [])) {
             $todos[] = $name.' is '.$todo;
         }
 
@@ -288,13 +307,22 @@ final class FieldCallsRector extends AbstractRector
                 // 1.x called it with the request (#355)
                 $todos[] = "{$name} gets its rules from a closure (withRules()): 5.x calls it with a Panneau\\Forms\\ValidationContext, not the request. Use \$context->item for the item being updated, such as ->ignore(\$context->item?->id)";
             } elseif ($method === 'isRequired' && $call->args !== []) {
-                // isRequired(null) required every locale (#357)
+                // Only the isRequired(?array $locales) of a localized field takes an argument: a
+                // list of locales becomes requiredLocales(), and the argument of another call
+                // (isRequired(null), or isRequired(true) that 1.x ignored) is dropped (#357)
                 $locales = Php::args($call)[0]->value ?? null;
-                if ($locales instanceof Expr\ConstFetch && $this->isName($locales, 'null')) {
-                    $call->args = [];
-                } else {
+                if ($locales instanceof Expr\Array_) {
                     $call->name = new Node\Identifier('requiredLocales');
+                } else {
+                    if ($locales !== null && Php::value($locales) === Unknown::Value) {
+                        $todos[] = sprintf('%1$s was required with isRequired(%2$s): requiredLocales(%2$s) if it is a list of locales, to require only those', $name, Php::describe($locales, 40));
+                    }
+                    $call->args = [];
                 }
+            }
+            if ($method === 'isRequired' && $nested) {
+                // 1.x only validated it at the top of a resource (#358)
+                $todos[] = "{$name} was required in the form only (isRequired()): 1.x never validated the fields of a group or a block, 5.x does. Check that existing items have a value, or remove {$call->name->toString()}()";
             } elseif ($method === 'hideInForm' && $nested) {
                 $todos[] = "{$name} was hidden from the form (hideInForm()): notInForm() only applies to the fields at the top of a resource, not in a group or a block";
             }
@@ -352,32 +380,6 @@ final class FieldCallsRector extends AbstractRector
     }
 
     /**
-     * Whether the file is 1.x code: it names a class of `Panneau\Support`, a 1.x field class
-     * that 5.x renames, or a class in it extends a 1.x resource or type through the project's
-     * classes.
-     */
-    private function isOneXFile(): bool
-    {
-        $file = $this->getFile();
-        $content = $file->getOriginalFileContent();
-        $key = $file->getFilePath().':'.md5($content);
-        if (isset($this->oneXFiles[$key])) {
-            return $this->oneXFiles[$key];
-        }
-        $renamed = [...array_keys(array_filter(self::CLASSES, fn (array $conversion, string $class): bool => $conversion[0] !== $class, ARRAY_FILTER_USE_BOTH)), ...$this->classes->extensions()->renamedFields()];
-        $isOneX = preg_match('/Panneau\\\\Support\\\\(?!Facade\\b)/', $content) === 1;
-        foreach ($renamed as $class) {
-            $isOneX = $isOneX || preg_match('/'.preg_quote($class, '/').'(?![\\w\\\\])/', $content) === 1;
-        }
-        foreach ((new NodeFinder)->findInstanceOf($file->getOldStmts(), Stmt\Class_::class) as $class) {
-            $parent = $class->extends !== null ? $this->getName($class->extends) : null;
-            $isOneX = $isOneX || ($parent !== null && $this->classes->isA($parent, [V1::RESOURCE, V1::RESOURCE_TYPE]));
-        }
-
-        return $this->oneXFiles[$key] = $isOneX;
-    }
-
-    /**
      * Marks the fields that the calls of a chain give to a group or a repeater (`withFields([...])`,
      * `fields([...])`), in an array or made by arrow functions.
      */
@@ -411,9 +413,13 @@ final class FieldCallsRector extends AbstractRector
             || ! ResourceTypesRector::isBlockType((string) $this->getName($class), $parent, $this->classes)) {
             return;
         }
+        // The arrays it returns, also through array_merge(parent::fields(), [...]): items that
+        // aren't fields, such as options, are left alone by the rule anyway
         foreach ((new NodeFinder)->findInstanceOf($class->getMethod('fields')->stmts ?? [], Stmt\Return_::class) as $return) {
-            foreach ($return->expr instanceof Expr\Array_ ? $return->expr->items : [] as $item) {
-                $item->setAttribute(self::NESTED, true);
+            foreach ($return->expr !== null ? (new NodeFinder)->findInstanceOf($return->expr, Expr\Array_::class) : [] as $array) {
+                foreach ($array->items as $item) {
+                    $item->setAttribute(self::NESTED, true);
+                }
             }
         }
     }
@@ -441,6 +447,62 @@ final class FieldCallsRector extends AbstractRector
         }
 
         return $found;
+    }
+
+    /**
+     * Whether the file has 1.x code, as it was before the rules ran: a class of `Panneau\Support`
+     * (`Resource`, `ResourceType`…, not the 5.x `Facade`), a 1.x field class that 5.x doesn't have
+     * under its name, or a class that extends a 1.x resource or type through the project's
+     * classes. Tells a 1.x class from the class of the same name of 5.x or laravel-folklore 2.
+     */
+    private function isOneXFile(): bool
+    {
+        if (isset($this->oneXFiles[$this->getFile()->getFilePath()])) {
+            return true;
+        }
+        // Names of the package only, not of a namespace of the project (App\Panneau\Support)
+        $content = $this->getFile()->getOriginalFileContent();
+        if (preg_match('/(?<![\\w\\\\])Panneau\\\\Support\\\\(?!Facade\\b)/', $content) === 1) {
+            return true;
+        }
+        // The renamed 1.x field classes, of 1.x and of the extensions (#348)
+        $renamed = array_keys(array_filter(self::CLASSES, fn (array $conversion, string $class): bool => $conversion[0] !== $class, ARRAY_FILTER_USE_BOTH));
+        foreach ([...$renamed, ...$this->classes->extensions()->renamedFields()] as $class) {
+            if (preg_match('/(?<![\\w\\\\])'.preg_quote($class, '/').'(?![\\w\\\\])/', $content) === 1) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether the file has 5.x code, as it was before the rules ran: a class of the 5.x resources,
+     * lists, forms or layouts of the package.
+     */
+    private function isFiveXFile(): bool
+    {
+        return preg_match('/(?<![\\w\\\\])Panneau\\\\(Resources|Lists|Forms|Layout)\\\\/', $this->getFile()->getOriginalFileContent()) === 1;
+    }
+
+    /**
+     * Whether a chain is 1.x on its own: made with `new` or with a label as the second argument of
+     * `make()`, or calling a 1.x builder method, in a file that may have no other 1.x code.
+     *
+     * @param  list<Expr\MethodCall>  $calls
+     */
+    private function isOneXChain(Expr\StaticCall|Expr\New_ $root, array $calls): bool
+    {
+        if ($root instanceof Expr\New_ || isset(Php::args($root)[1])) {
+            return true;
+        }
+        foreach ($calls as $call) {
+            if (isset(self::METHODS[(string) $this->getName($call->name)])) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
