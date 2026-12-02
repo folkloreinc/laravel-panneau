@@ -58,7 +58,16 @@ class FieldExtensionPointsTest extends TestCase
         config(['panneau.phones.country' => 'FR']);
 
         $this->assertSame(['country' => 'FR', 'extension' => true], Tel::make('phone')->extension()->toDefinition()['settings']);
-        $this->assertSame(['country' => 'CA', 'extension' => true], Tel::make('phone')->extension()->country('CA')->toDefinition()['settings']);
+        $this->assertSame(['extension' => true, 'country' => 'CA'], Tel::make('phone')->extension()->country('CA')->toDefinition()['settings']);
+    }
+
+    public function test_a_phone_number_with_its_own_country_does_not_read_the_config(): void
+    {
+        config(['panneau.phones.country' => 'Canada']);
+
+        $this->assertSame(['country' => 'CA'], Tel::make('phone')->country('CA')->toDefinition()['settings']);
+        $this->expectException(\InvalidArgumentException::class);
+        Tel::make('phone')->toDefinition();
     }
 
     public function test_read_value_gives_the_value_to_resolve_and_to_the_stored_references(): void

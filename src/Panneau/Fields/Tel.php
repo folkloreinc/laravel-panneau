@@ -63,11 +63,14 @@ class Tel extends Text
     protected function typeDefinition(): array
     {
         $definition = parent::typeDefinition();
-        // Fields are also built without an app (definitions in tests, exports)
+        // The country of the config, for a field without its own: one set with country() doesn't
+        // read the config. Fields are also built without an app (definitions in tests, exports)
+        if (isset($this->settings['country'])) {
+            return $definition;
+        }
         $container = Container::getInstance();
         $country = $container->bound('config') ? $container->make('config')->get('panneau.phones.country') : null;
         if (is_string($country)) {
-            // The default country, under a `country` set with `settings()`
             $definition['settings'] = ['country' => Country::code($country)];
         }
 
