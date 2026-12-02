@@ -11,6 +11,7 @@ use PhpParser\Node\Expr;
 use PhpParser\Node\Name;
 use PhpParser\Node\Name\FullyQualified;
 use PhpParser\Node\Stmt;
+use PhpParser\NodeFinder;
 use Rector\Rector\AbstractRector;
 
 /**
@@ -26,6 +27,12 @@ final class FieldCallsRector extends AbstractRector
     private const FIELDS = 'Panneau\\Fields\\';
 
     private const FOLKLORE = 'Folklore\\Panneau\\Fields\\';
+
+    /**
+     * The attribute of the array items and expressions that make a field of a group, of a
+     * repeater or of a block type, rather than a field at the top of a resource.
+     */
+    private const NESTED = 'panneau_nested';
 
     /**
      * 1.x field classes: the 5.x class, the calls it adds, and what's left to do.
@@ -99,7 +106,8 @@ final class FieldCallsRector extends AbstractRector
         'isNullable' => [null],
         'isNotNullable' => [null],
         'showInForm' => [null],
-        'hideInForm' => [null, '%s was hidden from the form (hideInForm()): 5.x has no field that shows in lists only'],
+        // A TODO in a group or a block, where notInForm() doesn't apply (#357)
+        'hideInForm' => ['notInForm'],
         'withFields' => ['fields'],
         // onlyForTypes() and exceptForTypes() are 5.x methods, with the same ids
         'onlyTypes' => [null, '%s was only for some types (onlyTypes()): onlyForTypes()'],
@@ -135,14 +143,20 @@ final class FieldCallsRector extends AbstractRector
 
     public function getNodeTypes(): array
     {
-        return [ArrayItem::class, Stmt\Expression::class, Stmt\Return_::class];
+        return [Stmt\Class_::class, ArrayItem::class, Stmt\Expression::class, Stmt\Return_::class];
     }
 
     /**
-     * @param  ArrayItem|Stmt\Expression|Stmt\Return_  $node
+     * @param  Stmt\Class_|ArrayItem|Stmt\Expression|Stmt\Return_  $node
      */
     public function refactor(Node $node): ?Node
     {
+        if ($node instanceof Stmt\Class_) {
+            // Visited before the fields it makes
+            $this->markBlockTypeFields($node);
+
+            return null;
+        }
         $expr = $node instanceof ArrayItem ? $node->value : $node->expr;
         $assign = $expr instanceof Expr\Assign ? $expr : null;
         $chain = $assign !== null ? $assign->expr : $expr;
@@ -150,16 +164,18 @@ final class FieldCallsRector extends AbstractRector
             return null;
         }
         $todos = [];
+        $this->markNestedFields($chain);
+        $nested = $node->getAttribute(self::NESTED) === true;
         // Fields that arrow functions make, such as in array_map() (#197)
         $inArrows = false;
         foreach ($this->arrowFunctions($chain) as $arrow) {
-            $field = $this->convert($arrow->expr, $todos);
+            $field = $this->convert($arrow->expr, $todos, $nested || $arrow->expr->getAttribute(self::NESTED) === true);
             if ($field !== null) {
                 $arrow->expr = $field;
                 $inArrows = true;
             }
         }
-        $converted = $this->convert($chain, $todos);
+        $converted = $this->convert($chain, $todos, $nested);
         if ($converted === null) {
             // A 1.x class that keeps its name, with something left to do
             return Todo::add($node, $todos) || $inArrows ? $node : null;
@@ -180,8 +196,9 @@ final class FieldCallsRector extends AbstractRector
      * The 5.x chain, or null when it isn't a chain that makes a 1.x field.
      *
      * @param  list<string>  $todos
+     * @param  bool  $nested  Whether it is a field of a group, a repeater or a block type
      */
-    private function convert(Expr $chain, array &$todos): ?Expr
+    private function convert(Expr $chain, array &$todos, bool $nested = false): ?Expr
     {
         $calls = [];
         $root = $chain;
@@ -260,8 +277,15 @@ final class FieldCallsRector extends AbstractRector
                 // 1.x called it with the request (#355)
                 $todos[] = "{$name} gets its rules from a closure (withRules()): 5.x calls it with a Panneau\\Forms\\ValidationContext, not the request. Use \$context->item for the item being updated, such as ->ignore(\$context->item?->id)";
             } elseif ($method === 'isRequired' && $call->args !== []) {
-                $todos[] = "{$name} was required in some locales (isRequired([...])): 5.x requires every locale";
-                $call->args = [];
+                // isRequired(null) required every locale (#357)
+                $locales = Php::args($call)[0]->value ?? null;
+                if ($locales instanceof Expr\ConstFetch && $this->isName($locales, 'null')) {
+                    $call->args = [];
+                } else {
+                    $call->name = new Node\Identifier('requiredLocales');
+                }
+            } elseif ($method === 'hideInForm' && $nested) {
+                $todos[] = "{$name} was hidden from the form (hideInForm()): notInForm() only applies to the fields at the top of a resource, not in a group or a block";
             }
             $kept[] = $call;
         }
@@ -295,6 +319,47 @@ final class FieldCallsRector extends AbstractRector
         }
 
         return $field;
+    }
+
+    /**
+     * Marks the fields that the calls of a chain give to a group or a repeater (`withFields([...])`,
+     * `fields([...])`), in an array or made by arrow functions.
+     */
+    private function markNestedFields(Expr $chain): void
+    {
+        for ($call = $chain; $call instanceof Expr\MethodCall; $call = $call->var) {
+            $fields = Php::args($call)[0]->value ?? null;
+            if ($fields === null || ! $this->isNames($call->name, ['withFields', 'fields'])) {
+                continue;
+            }
+            if ($fields instanceof Expr\Array_) {
+                foreach ($fields->items as $item) {
+                    $item->setAttribute(self::NESTED, true);
+                }
+            }
+            foreach ([$fields, ...$this->arrowFunctions($fields)] as $arrow) {
+                if ($arrow instanceof Expr\ArrowFunction) {
+                    $arrow->expr->setAttribute(self::NESTED, true);
+                }
+            }
+        }
+    }
+
+    /**
+     * Marks the fields that the `fields()` of a 1.x block type returns: the fields of a block.
+     */
+    private function markBlockTypeFields(Stmt\Class_ $class): void
+    {
+        $parent = $class->extends !== null ? (string) $this->getName($class->extends) : null;
+        if ($parent === null || ! $this->classes->isA($parent, [V1::RESOURCE_TYPE, 'Folklore\\Panneau\\Resources\\BlockWithBlocks'])
+            || ! ResourceTypesRector::isBlockType((string) $this->getName($class), $parent, $this->classes)) {
+            return;
+        }
+        foreach ((new NodeFinder)->findInstanceOf($class->getMethod('fields')->stmts ?? [], Stmt\Return_::class) as $return) {
+            foreach ($return->expr instanceof Expr\Array_ ? $return->expr->items : [] as $item) {
+                $item->setAttribute(self::NESTED, true);
+            }
+        }
     }
 
     /**

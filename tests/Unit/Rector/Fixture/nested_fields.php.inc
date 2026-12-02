@@ -1,0 +1,76 @@
+<?php
+
+namespace App\Panneau\Resources;
+
+use Panneau\Fields\Fields;
+use Panneau\Fields\Text;
+use Panneau\Fields\TextLocalized;
+use Panneau\Support\Resource;
+use Panneau\Support\ResourceType;
+
+class Contacts extends Resource
+{
+    public function fields(): array
+    {
+        return [
+            TextLocalized::make('title')->isRequired(null)->hideInForm(),
+            TextLocalized::make('summary')->isRequired(['fr']),
+            Fields::make('contact')->withFields([
+                Text::make('internal')->hideInForm(),
+                ...array_map(fn (string $name) => Text::make($name)->hideInForm(), ['a', 'b']),
+            ]),
+        ];
+    }
+}
+
+class QuoteBlock extends ResourceType
+{
+    public function fields(): array
+    {
+        return [
+            Text::make('source')->hideInForm(),
+        ];
+    }
+}
+
+?>
+-----
+<?php
+
+namespace App\Panneau\Resources;
+
+use Panneau\Resources\Resource;
+use Panneau\Fields\Group;
+use Panneau\Fields\Text;
+use Panneau\Support\ResourceType;
+
+class Contacts extends Resource
+{
+    public function fields(): array
+    {
+        return [
+            Text::make('title')->localized()->required()->notInForm(),
+            Text::make('summary')->localized()->requiredLocales(['fr']),
+            Group::make('contact')->fields([
+                // TODO(panneau-5): 'internal' was hidden from the form (hideInForm()): notInForm() only applies to the fields at the top of a resource, not in a group or a block
+                Text::make('internal')->notInForm(),
+                // TODO(panneau-5): The field was hidden from the form (hideInForm()): notInForm() only applies to the fields at the top of a resource, not in a group or a block
+                ...array_map(fn (string $name) => Text::make($name)->notInForm(), ['a', 'b']),
+            ]),
+        ];
+    }
+}
+
+// TODO(panneau-5): a 1.x resource type: a BlockType of the Repeater of the blocks (BlockTypes::register() of laravel-folklore 2), then delete it
+class QuoteBlock extends ResourceType
+{
+    public function fields(): array
+    {
+        return [
+            // TODO(panneau-5): 'source' was hidden from the form (hideInForm()): notInForm() only applies to the fields at the top of a resource, not in a group or a block
+            Text::make('source')->notInForm(),
+        ];
+    }
+}
+
+?>

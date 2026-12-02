@@ -808,7 +808,7 @@ class UpgradeCommandTest extends TestCase
         $output = $this->panneau(['--upgrade' => true, '--check' => true]);
 
         $this->assertStringContainsString('Left by the Rector rules', $output);
-        $this->assertStringContainsString("'published' was hidden from the form", $output);
+        $this->assertStringContainsString("Boolean::make('published')->label(__('panneau.fields.published'))->notInForm()", $this->read('app/Panneau/Resources/Pages.php'));
         // What the rules leave on 1.x parents, and the rest of the project, is still listed
         $this->assertStringContainsString('Credits extends Items (items)', $output);
         $this->assertStringContainsString('isPanneauIndex()', $output);

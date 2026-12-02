@@ -25,6 +25,7 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ### Fixed
 
+- `FieldCallsRector` converts `hideInForm()` to `notInForm()`, with a TODO only in a group or a block, where `notInForm()` doesn't apply, and `isRequired(['fr'])` to `requiredLocales(['fr'])`. It removed both with a TODO saying 5.x couldn't do it: the field showed in the form, and was required in every locale (#357).
 - `FieldCallsRector` leaves a TODO on a `Telephone` it converts to `Tel`, and `panneau:install --upgrade --check` lists, as manual, the `Tel` fields of the project whose column `panneau.phones.columns` doesn't name: until `panneau:convert-phones` converts them, the forms refuse the numbers 1.x kept as typed. The reminder no longer disappears once Rector has converted the fields (#356).
 - `FieldCallsRector` leaves a TODO on a field whose `withRules()` is given a closure or a first-class callable: 1.x called it with the request, 5.x calls `rules()` with a `ValidationContext`, whose `item` is the item being updated (#355).
 - `panneau:install --upgrade --check`: a class that extends or implements a 1.x contract is one finding, with the other uses of its file under it, and the lines of a flow list of branches over several lines (`branches: [\n  develop,\n  panneau-5 ]`) in a workflow's triggers are no longer reported (#126).
