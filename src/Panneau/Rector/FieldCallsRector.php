@@ -290,6 +290,10 @@ final class FieldCallsRector extends AbstractRector
                     }
                     $call->args = [];
                 }
+            }
+            if ($method === 'isRequired' && $nested) {
+                // 1.x only validated it at the top of a resource (#358)
+                $todos[] = "{$name} was required in the form only (isRequired()): 1.x never validated the fields of a group or a block, 5.x does. Check that existing items have a value, or remove {$call->name->toString()}()";
             } elseif ($method === 'hideInForm' && $nested) {
                 $todos[] = "{$name} was hidden from the form (hideInForm()): notInForm() only applies to the fields at the top of a resource, not in a group or a block";
             }
