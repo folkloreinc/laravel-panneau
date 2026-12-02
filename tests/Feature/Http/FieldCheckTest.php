@@ -334,6 +334,18 @@ class FieldCheckTest extends HttpTestCase
         ])->assertCreated();
     }
 
+    public function test_the_reference_to_a_related_item_with_a_localized_title_has_its_title_in_the_locale(): void
+    {
+        $news = $this->createPage(['title' => ['fr' => 'Nouvelles', 'en' => 'News'], 'slug' => ['fr' => 'nouvelles']]);
+        $page = $this->createPage(['parent_id' => $news->id, 'slug' => ['fr' => 'ete']]);
+
+        $this->getJson(self::API.'/resources/pages/'.$page->id)->assertOk()
+            ->assertJsonPath('data.parent', ['id' => (string) $news->id, 'label' => 'News']);
+        $this->app->setLocale('fr');
+        $this->getJson(self::API.'/resources/pages/'.$page->id)->assertOk()
+            ->assertJsonPath('data.parent.label', 'Nouvelles');
+    }
+
     public function test_a_repository_can_check_slugs_itself(): void
     {
         $repository = new class(['1' => (object) ['id' => '1', 'slug' => 'ete']]) extends ArrayRepository implements ChecksSlugs
