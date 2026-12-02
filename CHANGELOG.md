@@ -6,9 +6,13 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
+### Removed
+
+- The extensions of the upgrade from 1.x, experimental in 5.0.0-alpha.35, are removed for now: `Panneau\Upgrade\Extension`, `Panneau\Upgrade\FieldConversion` as a public class (it is internal), and the discovery under `extra.panneau.upgrade`, with what `--check` listed of them under Packages. They had no user yet; the upgrade still converts and reports the Panneau classes of laravel-folklore 1.1 itself, as before (#348). **To upgrade:** nothing, unless a package declared an extension: remove it and its `extra.panneau.upgrade`.
+
 ### Fixed
 
-- `FieldCallsRector` converts the `PageSlug` of `laravel-folklore` 1.1, which wasn't localized, to `PageSlug->localized(false)`, in files that still have 1.x code: the `PageSlug` of `laravel-folklore` 2 is localized, and would read and write a column holding a string as an object of locales. In a file that is neither 1.x nor 5.x code (a trait), it leaves a TODO until the chain calls `localized()`, and `--check` lists where (the same for any field class of an extension that keeps its name). `PageSlugLocalized` becomes `PageSlug->localized()`. The 1.1 `Block`, which `laravel-folklore` 2 doesn't have, becomes `Relation->resource('blocks')` with a TODO. A block type that only its name tells apart becomes a block type of `laravel-folklore` 2 (`BlockTypes::register()`) in a project that requires `folklore/laravel-folklore` only, in `--check` too (#364).
+- `FieldCallsRector` converts the `PageSlug` of `laravel-folklore` 1.1, which wasn't localized, to `PageSlug->localized(false)`, in files that still have 1.x code: the `PageSlug` of `laravel-folklore` 2 is localized, and would read and write a column holding a string as an object of locales. In a file that is neither 1.x nor 5.x code (a trait), it leaves a TODO until the chain calls `localized()`, and `--check` lists where. `PageSlugLocalized` becomes `PageSlug->localized()`. The 1.1 `Block`, which `laravel-folklore` 2 doesn't have, becomes `Relation->resource('blocks')` with a TODO. (#364).
 
 ## [5.0.0-alpha.35] - 2026-12-02
 
