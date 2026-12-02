@@ -6645,6 +6645,10 @@
                         "description": "A `series` with several lines: stacks them, as areas.",
                         "type": "boolean"
                     },
+                    "wrap": {
+                        "description": "A `list`: `true` shows the whole description of each item, on as many lines as it takes, instead of one line cut with an ellipsis.",
+                        "type": "boolean"
+                    },
                     "rows": {
                         "description": "A `table` on resources: its rows, at most 8, each a count or a sum of a resource.",
                         "minItems": 1,
@@ -6656,7 +6660,7 @@
                     }
                 },
                 "additionalProperties": {},
-                "description": "The settings of a widget: `resource`, `query`, `measure`, `group`, `target`, `points`, `by` and `split` for the built-in types on a resource, `sources` and `rows` for those on several, `period` in an overview with a period, `followsList` in a summary, `format`, `hideEmpty` and `goodWhen` for how they are drawn, anything else for widgets of plugins."
+                "description": "The settings of a widget: `resource`, `query`, `measure`, `group`, `target`, `points`, `by` and `split` for the built-in types on a resource, `sources` and `rows` for those on several, `period` in an overview with a period, `followsList` in a summary, `format`, `hideEmpty`, `goodWhen`, `stacked` and `wrap` for how they are drawn, anything else for widgets of plugins."
             },
             "OverviewPeriod": {
                 "type": "object",
@@ -9582,8 +9586,11 @@
                 "type": "object",
                 "properties": {
                     "value": {
-                        "type": "number",
-                        "description": "The number, in large type."
+                        "description": "The number, in large type. `null` when there is no data, drawn as `—` with its help, without a change, a trend, a target or parts: unlike 0, which is a real zero.",
+                        "type": [
+                            "number",
+                            "null"
+                        ]
                     },
                     "previous": {
                         "description": "The same number over the previous period, of the same length (`getPreviousRange()`): the change from it is written under the number.",
@@ -9711,8 +9718,16 @@
                         "type": "string",
                         "description": "Its header, translated."
                     },
+                    "type": {
+                        "description": "`number` (the default), or `text`: its cells are strings (a reference, a name), written as they are, never as numbers.",
+                        "type": "string",
+                        "enum": [
+                            "number",
+                            "text"
+                        ]
+                    },
                     "align": {
-                        "description": "`end` (the default) for numbers, or `start`.",
+                        "description": "`end` by default for numbers, `start` for text.",
                         "type": "string",
                         "enum": [
                             "start",
@@ -9720,7 +9735,7 @@
                         ]
                     },
                     "format": {
-                        "description": "How its numbers are written: the `format` of the widget by default.",
+                        "description": "How its numbers are written: the `format` of the widget by default. Unused by a column of text.",
                         "anyOf": [
                             {
                                 "$ref": "#/components/schemas/WidgetNumberFormat"
@@ -9745,6 +9760,10 @@
                     },
                     {
                         "type": "null"
+                    },
+                    {
+                        "type": "string",
+                        "description": "The text of a cell of a column of text."
                     },
                     {
                         "type": "object",
@@ -9793,7 +9812,7 @@
                         "additionalProperties": {}
                     }
                 ],
-                "description": "A cell of a `table` widget: a number, `null` for none, or a number with a tone and a word."
+                "description": "A cell of a `table` widget: a number, `null` for none, or a number with a tone and a word; in a column of text, a string or `null`."
             },
             "TableWidgetRow": {
                 "type": "object",
@@ -9851,7 +9870,7 @@
                         "items": {
                             "$ref": "#/components/schemas/TableWidgetColumn"
                         },
-                        "description": "Its columns of numbers, at most 6, after the column of the labels."
+                        "description": "Its columns of numbers or of text, at most 6, after the column of the labels."
                     },
                     "rows": {
                         "maxItems": 8,
@@ -9907,7 +9926,7 @@
                     "rows"
                 ],
                 "additionalProperties": {},
-                "description": "The data of a `table` widget: rows of numbers, one per subject, with an optional trend (decision 0089)."
+                "description": "The data of a `table` widget: rows of numbers, and of texts in columns of text, one per subject, with an optional trend (decision 0089)."
             }
         },
         "parameters": {
