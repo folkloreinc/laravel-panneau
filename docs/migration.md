@@ -89,7 +89,7 @@ Run them on the directories that hold the resources and fields (`app/Panneau` us
 | | `Html`, `Toggle`, `Telephone`, `Radios` | `RichText`, `Boolean`, `Tel`, `Select`. `Tel` values are in E.164 (`+15145550199`): list the columns of the numbers kept as typed in `panneau.phones.columns`, and run `php artisan panneau:convert-phones` (`--dry-run -v` first), or their forms refuse them: Rector leaves a TODO on each `Tel` it converts, and `--check` lists the `Tel` fields whose column `panneau.phones.columns` doesn't name. An extension kept in its own field: `extension()` on the `Tel` field, and `'table.phone' => ['extension' => 'its_column']` to merge it |
 | | `Upload`, `Media`, `Image`, `ImageUpload`, `Video`, `Audio`, `Document` and their plurals | `Media` or `Image`, with `accept(['video/*'])`, `accept(['audio/*'])` or `multiple()`; documents get a TODO to name their library |
 | | `Items`, `Fields`, `Item`, `ResourceItem`, `ResourceItems` | `Repeater`, `Group`, `Relation`, `Relation->multiple()` |
-| | `Password` | `Password->hashed(false)`, with a TODO: 1.x never hashed, the repository did. A `Password` that already says `hashed()` or `hashed(false)` is left as is |
+| | `Password` | `Password->hashed(false)`, with a TODO: 1.x never hashed, the repository did. A `Password` that already says `hashed()` or `hashed(false)`, or in a file without 1.x code, is left as is |
 | | `PageSlugLocalized` of `laravel-folklore` 1.1 | `PageSlug`, localized by default |
 | | `make('name', 'Label')`, `new Text('name')` | `Text::make('name')->label('Label')` |
 | | `withTransLabel()`, `withLabel()`, `withTransHelpText()`, `withHelpText()` | `label(__())`, `label()`, `help(__())`, `help()` |
