@@ -3,6 +3,7 @@
 namespace TestApp\UpgradeExtensions;
 
 use Panneau\Upgrade\Extension;
+use Panneau\Upgrade\FieldConversion;
 
 /**
  * The upgrade extension of a package that had its own Panneau 1.x classes, for the tests of
@@ -18,21 +19,22 @@ class WidgetsExtension extends Extension
     public function fields(): array
     {
         return [
-            'Acme\\Widgets\\Fields\\Gallery' => ['gallery', 'the Images field of acme/laravel-widgets 2'],
-        ];
-    }
-
-    public function fieldCalls(): array
-    {
-        return [
-            'Acme\\Widgets\\Fields\\Gallery' => ['Acme\\Widgets\\Fields\\Images', ['multiple'], 'a gallery: check its slides'],
-        ];
-    }
-
-    public function keptMethods(): array
-    {
-        return [
-            'Acme\\Widgets\\Fields\\Images' => ['withSettings'],
+            new FieldConversion(
+                class: 'Acme\\Widgets\\Fields\\Gallery',
+                component: 'gallery',
+                target: 'the Images field of acme/laravel-widgets 2',
+                convertTo: 'Acme\\Widgets\\Fields\\Images',
+                calls: ['multiple' => [], 'accept' => [['image/*']]],
+                todo: 'a gallery: check its slides',
+                keeps: ['withSettings'],
+            ),
+            // Same name in 2.x, not localized any more
+            new FieldConversion(
+                class: 'Acme\\Widgets\\Fields\\Caption',
+                component: 'caption',
+                target: 'the Caption field of acme/laravel-widgets 2, ->localized(false)',
+                calls: ['localized' => [false]],
+            ),
         ];
     }
 
@@ -51,31 +53,15 @@ class WidgetsExtension extends Extension
         return 'a Widget of acme/laravel-widgets 2';
     }
 
-    public function resolvers(): array
+    public function staticSetters(): array
     {
         return [
             'Acme\\Widgets\\Fields\\Gallery::setDisk' => "'disk' in config/widgets.php",
         ];
     }
 
-    public function contracts(): array
+    public function requires(): array
     {
-        return [
-            'Panneau\\Contracts\\ResourceItem' => 'Acme\\Widgets\\Item in projects of acme/laravel-widgets',
-        ];
-    }
-
-    public function contractsWith(): array
-    {
-        return [
-            'Panneau\\Contracts\\ResourceItem' => ['Acme\\Widgets\\Item' => 'remove it: Item, which the class implements too, declares id()'],
-        ];
-    }
-
-    public function packages(): array
-    {
-        return [
-            'acme/laravel-widgets' => [2, 'acme/laravel-widgets ^2.0: its widgets are 5.x block types'],
-        ];
+        return ['acme/laravel-widgets' => '^2.0'];
     }
 }

@@ -68,13 +68,21 @@ final class ProjectClasses
     }
 
     /**
-     * The upgrade's extensions that the project declares or installed (#348).
+     * The upgrade's extensions that the project declares or installed (#348). Throws when one
+     * can't be used.
      */
     public function extensions(): Extensions
     {
         $path = $this->basePath ?? (string) getcwd();
 
-        return $this->extensions[$path] ??= Extensions::of($path);
+        if (! isset($this->extensions[$path])) {
+            $extensions = Extensions::of($path);
+            // Loudly: the classes of its package would stay unconverted without a word
+            $extensions->assertUsable();
+            $this->extensions[$path] = $extensions;
+        }
+
+        return $this->extensions[$path];
     }
 
     /**

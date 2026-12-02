@@ -3,6 +3,7 @@
 namespace Panneau\Upgrade;
 
 use Panneau\Upgrade\Legacy\LaravelFolklore;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -10,23 +11,104 @@ use Throwable;
  * are declared under `extra.panneau.upgrade` in the `composer.json` of the packages the project
  * installed (`vendor/composer/installed.json`) and in the project's own.
  *
+ * Each extension is read once, here, and checked: one that can't be built, throws, or gives a
+ * list of the wrong shape is left out, with the reason in `errors`.
+ *
  * @internal
  */
 final class Extensions
 {
     /**
-     * @param  list<Extension>  $extensions
-     * @param  list<array{string, string}>  $errors  the declared classes that can't be used, and who declares them
+     * A method name that the Rector rules may write.
      */
-    public function __construct(
-        public readonly array $extensions = [],
-        public readonly array $errors = [],
-    ) {}
+    private const METHOD = '/^[A-Za-z_][A-Za-z0-9_]*$/';
+
+    /**
+     * A class name, without its leading backslash.
+     */
+    private const CLASS_NAME = '/^[A-Za-z_][A-Za-z0-9_]*(\\\\[A-Za-z_][A-Za-z0-9_]*)*$/';
+
+    /**
+     * The field classes of the extensions: their component, what they become, and their group.
+     *
+     * @var array<string, array{string, string, string}>
+     */
+    private array $fields = [];
+
+    /**
+     * How `FieldCallsRector` converts the field classes of the extensions.
+     *
+     * @var array<string, array{target: string, calls: array<string, list<mixed>>, todo: string|null}>
+     */
+    private array $conversions = [];
+
+    /**
+     * @var array<string, list<string>>
+     */
+    private array $kept = [];
+
+    /**
+     * @var list<string>
+     */
+    private array $namespaces = [];
+
+    /**
+     * @var list<string>
+     */
+    private array $blockTypeBases = [];
+
+    private ?string $blockTypeTarget = null;
+
+    /**
+     * @var array<string, string>
+     */
+    private array $staticSetters = [];
+
+    /**
+     * @var array<string, array{int, string}>
+     */
+    private array $requires = [];
+
+    /**
+     * The names of the groups of fields of the extensions, in their order.
+     *
+     * @var list<string>
+     */
+    private array $names = [];
+
+    /**
+     * The contracts of 1.x, with what the fallback for laravel-folklore says of them.
+     *
+     * @var array<string, string>
+     */
+    private array $contracts = V1::CONTRACTS;
+
+    /**
+     * @var array<string, array<string, string>>
+     */
+    private array $contractsWith = [];
+
+    /**
+     * @param  list<Extension>  $extensions
+     * @param  list<array{string, string, string}>  $errors  the declared classes left out: the class, who declares it, and why
+     */
+    public function __construct(public readonly array $extensions = [], public readonly array $errors = [])
+    {
+        foreach ($this->extensions as $extension) {
+            $this->add(self::read($extension));
+            if ($extension instanceof LaravelFolklore) {
+                foreach ($extension->contracts() as $contract => $target) {
+                    $this->contracts[$contract] = $target;
+                }
+                $this->contractsWith = $extension->contractsWith();
+            }
+        }
+    }
 
     /**
      * The extensions that a project declares, with those of the packages it installed. Until
-     * laravel-folklore declares one, the classes of laravel-folklore 1.1 are converted as
-     * before extensions.
+     * laravel-folklore declares one that can be used, the classes of laravel-folklore 1.1 are
+     * converted as before extensions.
      */
     public static function of(string $basePath): self
     {
@@ -44,26 +126,47 @@ final class Extensions
 
         $extensions = [];
         $errors = [];
+        $folklore = false;
         foreach ($declared as $package => $classes) {
             foreach ($classes as $class) {
                 try {
-                    $extension = class_exists($class) && is_subclass_of($class, Extension::class) ? new $class : null;
-                } catch (Throwable) {
-                    $extension = null;
-                }
-                if ($extension === null) {
-                    $errors[] = [$class, $package];
+                    if (! class_exists($class)) {
+                        throw new RuntimeException('the project\'s autoloader can\'t load it');
+                    }
+                    if (! is_subclass_of($class, Extension::class)) {
+                        throw new RuntimeException('it doesn\'t extend '.Extension::class);
+                    }
+                    $extension = new $class;
+                    self::read($extension);
+                } catch (Throwable $exception) {
+                    $errors[] = [$class, $package, $exception->getMessage()];
 
                     continue;
                 }
                 $extensions[] = $extension;
+                $folklore = $folklore || $package === LaravelFolklore::PACKAGE;
             }
         }
-        if (($declared[LaravelFolklore::PACKAGE] ?? []) === []) {
+        if (! $folklore) {
             $extensions[] = new LaravelFolklore;
         }
 
         return new self($extensions, $errors);
+    }
+
+    /**
+     * Stops the Rector rules when an extension can't be used: the classes of its package would
+     * stay unconverted without a word.
+     */
+    public function assertUsable(): void
+    {
+        if ($this->errors === []) {
+            return;
+        }
+        throw new RuntimeException(sprintf(
+            "The Panneau upgrade can't use these extensions, so it stops:\n%s\nFix them, or remove them from extra.panneau.upgrade; php artisan panneau:install --upgrade --check lists them too.",
+            implode("\n", array_map(fn (array $error): string => sprintf('- %s, declared by %s: %s', ...$error), $this->errors)),
+        ));
     }
 
     /**
@@ -74,14 +177,7 @@ final class Extensions
      */
     public function fields(): array
     {
-        $fields = V1::FIELDS;
-        foreach ($this->extensions as $extension) {
-            foreach ($extension->fields() as $class => [$component, $target]) {
-                $fields[ltrim($class, '\\')] ??= [$component, $target, $extension->name()];
-            }
-        }
-
-        return $fields;
+        return [...$this->fields, ...V1::FIELDS];
     }
 
     /**
@@ -92,23 +188,38 @@ final class Extensions
      */
     public function fieldGroups(): array
     {
-        return array_values(array_unique([...V1::FIELD_GROUPS, ...array_map(fn (Extension $extension): string => $extension->name(), $this->extensions)]));
+        return array_values(array_unique([...V1::FIELD_GROUPS, ...$this->names]));
     }
 
     /**
-     * @return array<string, array{0: string, 1: list<string>, 2?: string}>
+     * How `FieldCallsRector` converts a field class of an extension: the 5.x class, the calls it
+     * adds, and what is left to do.
+     *
+     * @return array{target: string, calls: array<string, list<mixed>>, todo: string|null}|null
      */
-    public function fieldCalls(): array
+    public function conversion(string $class): ?array
     {
-        return $this->merged(fn (Extension $extension): array => $extension->fieldCalls());
+        return $this->conversions[ltrim($class, '\\')] ?? null;
     }
 
     /**
-     * @return array<string, list<string>>
+     * The field classes of the extensions that a 5.x class of another name replaces.
+     *
+     * @return list<string>
      */
-    public function keptMethods(): array
+    public function renamedFields(): array
     {
-        return $this->merged(fn (Extension $extension): array => $extension->keptMethods());
+        return array_keys(array_filter($this->conversions, fn (array $conversion, string $class): bool => $conversion['target'] !== $class, ARRAY_FILTER_USE_BOTH));
+    }
+
+    /**
+     * Methods of a 5.x class that have the name of a 1.x builder method.
+     *
+     * @return list<string>
+     */
+    public function keptMethods(string $class): array
+    {
+        return $this->kept[ltrim($class, '\\')] ?? [];
     }
 
     /**
@@ -116,11 +227,9 @@ final class Extensions
      */
     public function owns(string $class): bool
     {
-        foreach ($this->extensions as $extension) {
-            foreach ($extension->namespaces() as $namespace) {
-                if (str_starts_with(ltrim($class, '\\'), rtrim($namespace, '\\').'\\')) {
-                    return true;
-                }
+        foreach ($this->namespaces as $namespace) {
+            if (str_starts_with(ltrim($class, '\\'), $namespace.'\\')) {
+                return true;
             }
         }
 
@@ -132,7 +241,7 @@ final class Extensions
      */
     public function blockTypeBases(): array
     {
-        return array_values(array_unique(array_merge([], ...array_map(fn (Extension $extension): array => $extension->blockTypeBases(), $this->extensions))));
+        return $this->blockTypeBases;
     }
 
     /**
@@ -140,22 +249,17 @@ final class Extensions
      */
     public function blockTypeTarget(): string
     {
-        foreach ($this->extensions as $extension) {
-            $target = $extension->blockTypeTarget();
-            if ($target !== null) {
-                return $target;
-            }
-        }
-
-        return 'a BlockType of the Repeater of the blocks';
+        return $this->blockTypeTarget ?? 'a BlockType of the Repeater of the blocks';
     }
 
     /**
+     * The static setters of 1.x and of the extensions, and what replaces them.
+     *
      * @return array<string, string>
      */
-    public function resolvers(): array
+    public function staticSetters(): array
     {
-        return [...V1::RESOLVERS, ...$this->merged(fn (Extension $extension): array => $extension->resolvers())];
+        return [...$this->staticSetters, ...V1::RESOLVERS];
     }
 
     /**
@@ -163,30 +267,19 @@ final class Extensions
      */
     public function contracts(): array
     {
-        $contracts = V1::CONTRACTS;
-        foreach ($this->merged(fn (Extension $extension): array => $extension->contracts()) as $contract => $target) {
-            // Panneau's 1.x contracts only
-            if (isset($contracts[$contract])) {
-                $contracts[$contract] = $target;
-            }
-        }
-
-        return $contracts;
+        return $this->contracts;
     }
 
     /**
-     * What to do with a 1.x contract that a class extends or implements with other classes, when
-     * an extension says so for one of them.
+     * What to do with a 1.x contract that a class extends or implements with other classes.
      *
      * @param  list<string>  $others
      */
     public function contractWith(string $contract, array $others): ?string
     {
-        foreach ($this->extensions as $extension) {
-            foreach ($extension->contractsWith()[$contract] ?? [] as $class => $target) {
-                if (in_array($class, $others, true)) {
-                    return $target;
-                }
+        foreach ($this->contractsWith[$contract] ?? [] as $class => $target) {
+            if (in_array($class, $others, true)) {
+                return $target;
             }
         }
 
@@ -194,31 +287,145 @@ final class Extensions
     }
 
     /**
+     * Packages that the project must require: the major version, and the constraint.
+     *
      * @return array<string, array{int, string}>
      */
-    public function packages(): array
+    public function requires(): array
     {
-        return $this->merged(fn (Extension $extension): array => $extension->packages());
+        return $this->requires;
     }
 
     /**
-     * The lists of the extensions, merged by key: the first extension that has a key wins.
+     * Reads an extension and checks what it gives.
      *
-     * @template T
-     *
-     * @param  callable(Extension): array<string, T>  $list
-     * @return array<string, T>
+     * @return array{name: string, fields: list<FieldConversion>, namespaces: list<string>, blockTypeBases: list<string>, blockTypeTarget: string|null, staticSetters: array<string, string>, requires: array<string, array{int, string}>}
      */
-    private function merged(callable $list): array
+    private static function read(Extension $extension): array
     {
-        $merged = [];
-        foreach ($this->extensions as $extension) {
-            foreach ($list($extension) as $key => $value) {
-                $merged[ltrim($key, '\\')] ??= $value;
+        // PHP checks the return types; what the arrays hold is the extension's word only
+        $name = $extension->name();
+        $fields = self::unchecked($extension->fields());
+        $namespaces = self::unchecked($extension->namespaces());
+        $bases = self::unchecked($extension->blockTypeBases());
+        $target = $extension->blockTypeTarget();
+        $setters = self::unchecked($extension->staticSetters());
+        $requires = self::unchecked($extension->requires());
+
+        self::check($name !== '', 'name() is empty');
+        self::check(array_is_list($fields), 'fields() is not a list');
+        $conversions = [];
+        foreach ($fields as $index => $field) {
+            self::check($field instanceof FieldConversion, "fields()[{$index}] is not a ".FieldConversion::class);
+            /** @var FieldConversion $field */
+            $label = "fields()[{$index}] ({$field->class})";
+            self::check(self::isClassName($field->class), "{$label}: class is not a class name");
+            self::check($field->convertTo === null || self::isClassName($field->convertTo), "{$label}: convertTo is not a class name");
+            foreach (self::unchecked($field->calls) as $method => $arguments) {
+                self::check(is_string($method) && preg_match(self::METHOD, $method) === 1, "{$label}: calls has a key that is not a method name, ".json_encode($method));
+                self::check(is_array($arguments) && array_is_list($arguments) && self::isLiteral($arguments), "{$label}: the arguments of {$method}() are not a list of literals");
+            }
+            $keeps = self::unchecked($field->keeps);
+            self::check(array_is_list($keeps) && array_filter($keeps, fn (mixed $method): bool => ! is_string($method) || preg_match(self::METHOD, $method) !== 1) === [], "{$label}: keeps is not a list of method names");
+            $conversions[] = $field;
+        }
+        $classes = [];
+        foreach (['namespaces()' => $namespaces, 'blockTypeBases()' => $bases] as $method => $list) {
+            self::check(array_is_list($list) && array_filter($list, fn (mixed $class): bool => ! is_string($class) || ! self::isClassName(trim($class, '\\'))) === [], "{$method} is not a list of class names");
+            /** @var list<string> $list */
+            $classes[$method] = array_map(fn (string $class): string => trim($class, '\\'), $list);
+        }
+        $staticSetters = [];
+        foreach ($setters as $setter => $replacement) {
+            self::check(is_string($setter) && preg_match('/^[^:]+::[A-Za-z_]\w*$/', $setter) === 1 && is_string($replacement), 'staticSetters() is not a list of Class::method => string');
+            /** @var string $setter */
+            /** @var string $replacement */
+            $staticSetters[ltrim($setter, '\\')] = $replacement;
+        }
+        $majors = [];
+        foreach ($requires as $package => $constraint) {
+            self::check(is_string($package) && is_string($constraint) && preg_match('/(\d+)/', $constraint, $major) === 1, 'requires() is not a list of package => constraint with a version');
+            /** @var string $package */
+            /** @var string $constraint */
+            $majors[$package] = [(int) ($major[1] ?? 0), $constraint];
+        }
+
+        return [
+            'name' => $name,
+            'fields' => $conversions,
+            'namespaces' => $classes['namespaces()'],
+            'blockTypeBases' => $classes['blockTypeBases()'],
+            'blockTypeTarget' => $target,
+            'staticSetters' => $staticSetters,
+            'requires' => $majors,
+        ];
+    }
+
+    /**
+     * An array that an extension gives, whose items aren't checked yet.
+     *
+     * @param  array<array-key, mixed>  $value
+     * @return array<array-key, mixed>
+     */
+    private static function unchecked(array $value): array
+    {
+        return $value;
+    }
+
+    private static function isClassName(string $class): bool
+    {
+        return preg_match(self::CLASS_NAME, ltrim($class, '\\')) === 1;
+    }
+
+    /**
+     * Adds what an extension gives. The first extension that names a class or a package wins.
+     *
+     * @param  array{name: string, fields: list<FieldConversion>, namespaces: list<string>, blockTypeBases: list<string>, blockTypeTarget: string|null, staticSetters: array<string, string>, requires: array<string, array{int, string}>}  $read
+     */
+    private function add(array $read): void
+    {
+        $this->names[] = $read['name'];
+        foreach ($read['fields'] as $field) {
+            $class = ltrim($field->class, '\\');
+            if (isset($this->fields[$class])) {
+                continue;
+            }
+            $this->fields[$class] = [$field->component, $field->target, $read['name']];
+            $target = $field->convertTo !== null ? ltrim($field->convertTo, '\\') : $class;
+            $this->conversions[$class] = ['target' => $target, 'calls' => $field->calls, 'todo' => $field->todo];
+            if ($field->keeps !== []) {
+                $this->kept[$target] = array_values(array_unique([...($this->kept[$target] ?? []), ...$field->keeps]));
+            }
+        }
+        $this->namespaces = array_values(array_unique([...$this->namespaces, ...$read['namespaces']]));
+        $this->blockTypeBases = array_values(array_unique([...$this->blockTypeBases, ...$read['blockTypeBases']]));
+        $this->blockTypeTarget ??= $read['blockTypeTarget'];
+        $this->staticSetters += $read['staticSetters'];
+        $this->requires += $read['requires'];
+    }
+
+    private static function check(bool $condition, string $message): void
+    {
+        if (! $condition) {
+            throw new RuntimeException($message);
+        }
+    }
+
+    /**
+     * Whether arguments are literals that the Rector rules can write: null, booleans, numbers,
+     * strings, and arrays of them.
+     *
+     * @param  array<array-key, mixed>  $values
+     */
+    private static function isLiteral(array $values): bool
+    {
+        foreach ($values as $value) {
+            if (! ($value === null || is_scalar($value) || (is_array($value) && self::isLiteral($value)))) {
+                return false;
             }
         }
 
-        return $merged;
+        return true;
     }
 
     /**

@@ -329,14 +329,15 @@ final class Audit
         if (is_string($panneau) && ! $this->isMajor($panneau, 5)) {
             $section->add('folklore/laravel-panneau '.$panneau, 'folklore/laravel-panneau ^5.0@alpha', 'composer.json');
         }
-        foreach ($this->extensions->packages() as $name => [$major, $target]) {
+        foreach ($this->extensions->requires() as $name => [$major, $constraint]) {
             $version = $require[$name] ?? null;
             if (is_string($version) && ! $this->isMajor($version, $major)) {
-                $section->add($name.' '.$version, $target, 'composer.json');
+                $section->add($name.' '.$version, $name.' '.$constraint, 'composer.json');
             }
         }
-        foreach ($this->extensions->errors as [$class, $package]) {
-            $section->add('extra.panneau.upgrade of '.$package, 'manual: '.$class.' is not a Panneau\\Upgrade\\Extension that the project can load: the upgrade goes on without it', 'composer.json');
+        // The Rector rules stop on them
+        foreach ($this->extensions->errors as [$class, $package, $reason]) {
+            $section->add('extra.panneau.upgrade of '.$package, 'manual: the upgrade extension '.$class.' can\'t be used ('.$reason.'): --check goes on without it, the Rector rules stop until it is fixed or removed', 'composer.json');
         }
 
         $package = json_decode($this->code->read('package.json') ?? '', true);
@@ -1606,7 +1607,7 @@ final class Audit
     private function auditProviders(): void
     {
         $section = $this->sections['providers'];
-        $resolvers = $this->extensions->resolvers();
+        $resolvers = $this->extensions->staticSetters();
         foreach ($this->code->subclassesOf(self::SERVICE_PROVIDERS) as $class) {
             $findings = [];
             foreach ($class->find(Expr\StaticCall::class) as $call) {

@@ -3,6 +3,7 @@
 namespace TestApp\UpgradeExtensions;
 
 use Panneau\Upgrade\Extension;
+use Panneau\Upgrade\FieldConversion;
 
 /**
  * An extension declared by laravel-folklore itself: the upgrade then leaves out what it knew of
@@ -18,7 +19,7 @@ class FolkloreExtension extends Extension
     public function fields(): array
     {
         return [
-            'Folklore\\Panneau\\Fields\\PageSlug' => ['page-slug', 'PageSlug->localized(false), as laravel-folklore converts it'],
+            new FieldConversion('Folklore\\Panneau\\Fields\\PageSlug', 'page-slug', 'PageSlug->localized(false), as laravel-folklore converts it', calls: ['localized' => [false]]),
         ];
     }
 

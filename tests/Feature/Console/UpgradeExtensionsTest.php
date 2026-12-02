@@ -3,13 +3,21 @@
 namespace Panneau\Tests\Feature\Console;
 
 use Illuminate\Filesystem\Filesystem;
+use Panneau\Rector\ProjectClasses;
 use Panneau\Tests\TestCase;
 use Panneau\Upgrade\Audit;
 use Panneau\Upgrade\Codebase;
 use Panneau\Upgrade\Extensions;
 use Panneau\Upgrade\Finding;
 use Panneau\Upgrade\Legacy\LaravelFolklore;
+use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
+use TestApp\UpgradeExtensions\CallSyntaxExtension;
+use TestApp\UpgradeExtensions\ConstructorThrowsExtension;
 use TestApp\UpgradeExtensions\FolkloreExtension;
+use TestApp\UpgradeExtensions\NotAConversionExtension;
+use TestApp\UpgradeExtensions\ObjectArgumentExtension;
+use TestApp\UpgradeExtensions\ThrowingExtension;
 use TestApp\UpgradeExtensions\WidgetsExtension;
 
 /**
@@ -76,7 +84,7 @@ class UpgradeExtensionsTest extends TestCase
         $extensions = Extensions::of(self::PROJECT);
 
         $this->assertSame([WidgetsExtension::class, FolkloreExtension::class], self::classes($extensions));
-        $this->assertSame([['App\\Upgrade\\MissingExtension', 'example/widgets-site']], $extensions->errors);
+        $this->assertSame([], $extensions->errors);
     }
 
     public function test_laravel_folklore_1_1_is_converted_as_before_until_laravel_folklore_declares_an_extension(): void
@@ -108,7 +116,56 @@ class UpgradeExtensionsTest extends TestCase
         ]]));
 
         $this->assertSame([LaravelFolklore::class], self::classes($extensions));
-        $this->assertSame([[self::class, 'acme/laravel-widgets']], $extensions->errors);
+        $this->assertSame([[self::class, 'acme/laravel-widgets', "it doesn't extend Panneau\\Upgrade\\Extension"]], $extensions->errors);
+    }
+
+    /**
+     * @return array<string, array{class-string, string}>
+     */
+    public static function brokenExtensions(): array
+    {
+        return [
+            'a class the autoloader can\'t load' => ['App\\Upgrade\\MissingExtension', "the project's autoloader can't load it"],
+            'a constructor that throws' => [ConstructorThrowsExtension::class, 'not configured'],
+            'a method that throws' => [ThrowingExtension::class, 'no fields today'],
+            'fields that are not conversions' => [NotAConversionExtension::class, 'fields() is not a list'],
+            'a call written as a string' => [CallSyntaxExtension::class, 'fields()[0] (Acme\\Widgets\\Fields\\Caption): calls has a key that is not a method name, "localized:false"'],
+            'an argument that is not a literal' => [ObjectArgumentExtension::class, 'fields()[0] (Acme\\Widgets\\Fields\\Caption): the arguments of accept() are not a list of literals'],
+        ];
+    }
+
+    #[DataProvider('brokenExtensions')]
+    public function test_an_extension_that_cant_be_used_is_left_out_with_the_reason(string $class, string $reason): void
+    {
+        $project = $this->project(['packages' => [['name' => 'acme/broken', 'extra' => ['panneau' => ['upgrade' => [$class]]]]]]);
+        $extensions = Extensions::of($project);
+
+        $this->assertSame([LaravelFolklore::class], self::classes($extensions));
+        $this->assertSame([[$class, 'acme/broken', $reason]], $extensions->errors);
+        $finding = (new Audit(new Codebase($project, new Filesystem)))->section('packages')->find('extra.panneau.upgrade of acme/broken');
+        $this->assertNotNull($finding);
+        $this->assertSame("manual: the upgrade extension {$class} can't be used ({$reason}): --check goes on without it, the Rector rules stop until it is fixed or removed", $finding->target);
+    }
+
+    public function test_the_fallback_stays_when_the_extension_of_laravel_folklore_cant_be_used(): void
+    {
+        $extensions = Extensions::of($this->project(['packages' => [
+            ['name' => 'folklore/laravel-folklore', 'extra' => ['panneau' => ['upgrade' => [ThrowingExtension::class]]]],
+        ]]));
+
+        $this->assertSame([LaravelFolklore::class], self::classes($extensions));
+        $this->assertCount(1, $extensions->errors);
+    }
+
+    public function test_the_rector_rules_stop_on_an_extension_that_cant_be_used(): void
+    {
+        $classes = new ProjectClasses($this->project(['packages' => [
+            ['name' => 'acme/broken', 'extra' => ['panneau' => ['upgrade' => [ThrowingExtension::class]]]],
+        ]]));
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('- '.ThrowingExtension::class.', declared by acme/broken: no fields today');
+        $classes->extensions();
     }
 
     public function test_the_check_lists_the_fields_of_an_extension_and_their_uses(): void
@@ -119,15 +176,15 @@ class UpgradeExtensionsTest extends TestCase
         $this->assertSame('PageSlug->localized(false), as laravel-folklore converts it', $this->finding('field-uses', 'PageSlug ×1 (page-slug)')->target);
     }
 
-    public function test_the_check_reads_the_packages_resolvers_contracts_and_block_types_of_an_extension(): void
+    public function test_the_check_reads_the_packages_static_setters_and_block_types_of_an_extension(): void
     {
-        $this->assertSame('acme/laravel-widgets ^2.0: its widgets are 5.x block types', $this->finding('packages', 'acme/laravel-widgets ^1.2')->target);
-        $this->assertStringContainsString('App\\Upgrade\\MissingExtension is not a Panneau\\Upgrade\\Extension', $this->finding('packages', 'extra.panneau.upgrade of example/widgets-site')->target);
+        $this->assertSame('acme/laravel-widgets ^2.0', $this->finding('packages', 'acme/laravel-widgets ^1.2')->target);
         $provider = $this->finding('providers', 'AppServiceProvider');
         $this->assertSame("'disk' in config/widgets.php", $provider->detail('Gallery::setDisk()')?->target);
         // A static setter of a package of an extension, which 5.x doesn't have
         $this->assertSame('manual: 5.x has no static configuration', $provider->detail('Gallery::setThumbnails()')?->target);
-        $this->assertSame('manual: remove it: Item, which the class implements too, declares id()', $this->finding('contracts', 'Post implements ResourceItem')->target);
+        // What laravel-folklore 1.1's fallback says of contracts is left out with it
+        $this->assertSame('manual: nothing: 5.x items are any object', $this->finding('contracts', 'Post implements ResourceItem')->target);
         $this->assertSame('manual: a Widget of acme/laravel-widgets 2', $this->finding('types', 'HeroBlock (hero) of Posts')->target);
     }
 }

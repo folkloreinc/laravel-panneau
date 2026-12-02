@@ -12,10 +12,5 @@
         "psr-4": {
             "App\\": "app/"
         }
-    },
-    "extra": {
-        "panneau": {
-            "upgrade": ["App\\Upgrade\\MissingExtension"]
-        }
     }
 }

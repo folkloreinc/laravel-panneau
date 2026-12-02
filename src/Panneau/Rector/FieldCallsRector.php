@@ -2,7 +2,9 @@
 
 namespace Panneau\Rector;
 
+use LogicException;
 use Panneau\Upgrade\Php;
+use Panneau\Upgrade\V1;
 use PhpParser\Node;
 use PhpParser\Node\Arg;
 use PhpParser\Node\ArrayItem;
@@ -10,6 +12,7 @@ use PhpParser\Node\Expr;
 use PhpParser\Node\Name;
 use PhpParser\Node\Name\FullyQualified;
 use PhpParser\Node\Stmt;
+use PhpParser\NodeFinder;
 use Rector\Rector\AbstractRector;
 
 /**
@@ -25,8 +28,10 @@ final class FieldCallsRector extends AbstractRector
     private const FIELDS = 'Panneau\\Fields\\';
 
     /**
-     * 1.x field classes: the 5.x class, the calls it adds, and what's left to do. Extensions add
-     * the classes of their packages (`Extension::fieldCalls()`).
+     * 1.x field classes: the 5.x class, the calls it adds, and what's left to do. A call is a
+     * method name (`localized`), `accept:` and a MIME pattern (`accept(['video/*'])`), or a method
+     * name and `:false` (`hashed(false)`): see calls(). Extensions add the classes of their
+     * packages, with their calls as a map of arguments (`FieldConversion`).
      *
      * @var array<string, array{0: string, 1: list<string>, 2?: string}>
      */
@@ -119,6 +124,13 @@ final class FieldCallsRector extends AbstractRector
         'withoutType' => [null, "%s left out a type (withoutType()): exceptTypes('id'), by id"],
     ];
 
+    /**
+     * Whether each file is 1.x code, by path and content.
+     *
+     * @var array<string, bool>
+     */
+    private array $oneXFiles = [];
+
     public function __construct(private readonly ProjectClasses $classes) {}
 
     public function getNodeTypes(): array
@@ -188,27 +200,37 @@ final class FieldCallsRector extends AbstractRector
             return null;
         }
         $extensions = $this->classes->extensions();
-        $classes = [...$extensions->fieldCalls(), ...self::CLASSES];
+        $conversion = isset(self::CLASSES[$class])
+            ? ['target' => self::CLASSES[$class][0], 'calls' => self::calls(self::CLASSES[$class][1]), 'todo' => self::CLASSES[$class][2] ?? null]
+            : $extensions->conversion($class);
         $name = $this->fieldName($root);
-        $isOwnClass = ! isset($classes[$class]) && ! $extensions->owns($class);
-        [$target, $extras] = $classes[$class] ?? [$class, []];
+        $isOwnClass = $conversion === null && ! $extensions->owns($class);
+        $target = $conversion['target'] ?? $class;
+        $added = $conversion['calls'] ?? [];
+        $todo = $conversion['todo'] ?? null;
+        // A class of an extension that keeps its name: its calls and its TODO in 1.x code only,
+        // since 5.x code that uses the class is written for 5.x (#348)
+        if (! isset(self::CLASSES[$class]) && $target === $class && ! $this->isOneXFile()) {
+            $added = [];
+            $todo = null;
+        }
         // The calls the chain already has, on a second run of a class that keeps its name
         $existing = array_map(fn (Expr\MethodCall $call): ?string => $this->getName($call->name), $calls);
-        $extras = array_values(array_filter($extras, fn (string $extra): bool => ! in_array(explode(':', $extra)[0], $existing, true)));
-        if (isset($classes[$class][2])) {
-            $todos[] = $name.' is '.$classes[$class][2];
+        $added = array_filter($added, fn (string $method): bool => ! in_array($method, $existing, true), ARRAY_FILTER_USE_KEY);
+        if ($todo !== null) {
+            $todos[] = $name.' is '.$todo;
         }
 
         $args = Php::args($root);
         $label = $args[1] ?? null;
-        $changed = $root instanceof Expr\New_ || $target !== $class || $extras !== [] || $label !== null;
+        $changed = $root instanceof Expr\New_ || $target !== $class || $added !== [] || $label !== null;
         // The calls are changed in place, so that the chain keeps its layout
         $kept = [];
         $hasResource = false;
         foreach ($calls as $call) {
             $method = $this->getName($call->name);
             $hasResource = $hasResource || in_array($method, ['resource', 'withResource'], true);
-            if ($method === null || in_array($method, $extensions->keptMethods()[$target] ?? [], true)
+            if ($method === null || in_array($method, $extensions->keptMethods($target), true)
                 || ($isOwnClass && $this->classes->declares($class, $method))) {
                 $kept[] = $call;
 
@@ -266,12 +288,8 @@ final class FieldCallsRector extends AbstractRector
         } else {
             $field = new Expr\StaticCall(new FullyQualified($target), 'make', array_slice($args, 0, 1));
         }
-        foreach ($extras as $extra) {
-            $field = match (true) {
-                str_starts_with($extra, 'accept:') => new Expr\MethodCall($field, 'accept', [new Arg($this->nodeFactory->createArray([substr($extra, 7)]))]),
-                $extra === 'hashed:false' => new Expr\MethodCall($field, 'hashed', [new Arg($this->nodeFactory->createFalse())]),
-                default => new Expr\MethodCall($field, $extra),
-            };
+        foreach ($added as $method => $arguments) {
+            $field = new Expr\MethodCall($field, $method, $this->nodeFactory->createArgs($arguments));
         }
         if ($label !== null) {
             $field = new Expr\MethodCall($field, 'label', [$label]);
@@ -282,6 +300,55 @@ final class FieldCallsRector extends AbstractRector
         }
 
         return $field;
+    }
+
+    /**
+     * The calls of `CLASSES`, as the arguments of each method: `localized` gives `localized()`,
+     * `accept:video/*` gives `accept(['video/*'])`, and `hashed:false` gives `hashed(false)`.
+     *
+     * @param  list<string>  $calls
+     * @return array<string, list<mixed>>
+     */
+    private static function calls(array $calls): array
+    {
+        $parsed = [];
+        foreach ($calls as $call) {
+            [$method, $value] = array_pad(explode(':', $call, 2), 2, null);
+            $parsed[$method] = match (true) {
+                $value === null => [],
+                $method === 'accept' => [[$value]],
+                $value === 'false' => [false],
+                default => throw new LogicException("FieldCallsRector: no call {$call}."),
+            };
+        }
+
+        return $parsed;
+    }
+
+    /**
+     * Whether the file is 1.x code: it names a class of `Panneau\Support`, a 1.x field class
+     * that 5.x renames, or a class in it extends a 1.x resource or type through the project's
+     * classes.
+     */
+    private function isOneXFile(): bool
+    {
+        $file = $this->getFile();
+        $content = $file->getOriginalFileContent();
+        $key = $file->getFilePath().':'.md5($content);
+        if (isset($this->oneXFiles[$key])) {
+            return $this->oneXFiles[$key];
+        }
+        $renamed = [...array_keys(array_filter(self::CLASSES, fn (array $conversion, string $class): bool => $conversion[0] !== $class, ARRAY_FILTER_USE_BOTH)), ...$this->classes->extensions()->renamedFields()];
+        $isOneX = preg_match('/Panneau\\\\Support\\\\(?!Facade\\b)/', $content) === 1;
+        foreach ($renamed as $class) {
+            $isOneX = $isOneX || preg_match('/'.preg_quote($class, '/').'(?![\\w\\\\])/', $content) === 1;
+        }
+        foreach ((new NodeFinder)->findInstanceOf($file->getOldStmts(), Stmt\Class_::class) as $class) {
+            $parent = $class->extends !== null ? $this->getName($class->extends) : null;
+            $isOneX = $isOneX || ($parent !== null && $this->classes->isA($parent, [V1::RESOURCE, V1::RESOURCE_TYPE]));
+        }
+
+        return $this->oneXFiles[$key] = $isOneX;
     }
 
     /**
