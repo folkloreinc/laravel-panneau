@@ -20,6 +20,8 @@ class Group extends Field
 {
     /**
      * @var list<Field>
+     *
+     * @internal
      */
     protected array $fields = [];
 

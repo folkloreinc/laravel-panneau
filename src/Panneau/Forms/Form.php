@@ -33,6 +33,8 @@ final class Form
      * @return array<string, mixed>
      *
      * @throws ValidationException
+     *
+     * @internal Called by operations. Tests submit values with `Panneau\Testing\SubmitsFields`.
      */
     public static function validate(ValidationFactory $factory, array $fields, array $input, ValidationContext $context, array $layout = []): array
     {

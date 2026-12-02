@@ -57,14 +57,21 @@ class Tel extends Text
         return ($this->settings['extension'] ?? false) === true;
     }
 
-    public function toDefinition(): array
+    /**
+     * @return array<string, mixed>
+     */
+    protected function typeDefinition(): array
     {
-        $definition = parent::toDefinition();
-        // Fields are also built without an app (definitions in tests, exports)
+        $definition = parent::typeDefinition();
+        // The country of the config, for a field without its own: one set with country() doesn't
+        // read the config. Fields are also built without an app (definitions in tests, exports)
+        if (isset($this->settings['country'])) {
+            return $definition;
+        }
         $container = Container::getInstance();
         $country = $container->bound('config') ? $container->make('config')->get('panneau.phones.country') : null;
-        if (! isset($definition['settings']['country']) && is_string($country)) {
-            $definition['settings'] = [...$definition['settings'] ?? [], 'country' => Country::code($country)];
+        if (is_string($country)) {
+            $definition['settings'] = ['country' => Country::code($country)];
         }
 
         return $definition;

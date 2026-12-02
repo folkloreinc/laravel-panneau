@@ -7,6 +7,7 @@ use Panneau\Forms\ValidationContext;
 
 class Text extends Field
 {
+    /** @internal */
     protected bool $writeOnly = false;
 
     public function type(): string
