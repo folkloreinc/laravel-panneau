@@ -533,6 +533,13 @@
                             "type": "string",
                             "const": "required"
                         },
+                        "locales": {
+                            "type": "array",
+                            "items": {
+                                "type": "string",
+                                "minLength": 1
+                            }
+                        },
                         "message": {
                             "type": "string"
                         },
