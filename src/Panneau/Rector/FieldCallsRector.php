@@ -256,6 +256,9 @@ final class FieldCallsRector extends AbstractRector
             $call->name = new Node\Identifier($new);
             if (in_array($method, ['withTransLabel', 'withTransHelpText'], true)) {
                 $call->args = [new Arg($this->nodeFactory->createFuncCall('__', Php::args($call)))];
+            } elseif ($method === 'withRules' && $this->isCallable($call)) {
+                // 1.x called it with the request (#355)
+                $todos[] = "{$name} gets its rules from a closure (withRules()): 5.x calls it with a Panneau\\Forms\\ValidationContext, not the request. Use \$context->item for the item being updated, such as ->ignore(\$context->item?->id)";
             } elseif ($method === 'isRequired' && $call->args !== []) {
                 $todos[] = "{$name} was required in some locales (isRequired([...])): 5.x requires every locale";
                 $call->args = [];
@@ -317,6 +320,17 @@ final class FieldCallsRector extends AbstractRector
         }
 
         return $found;
+    }
+
+    /**
+     * Whether a call is given a closure or a first-class callable.
+     */
+    private function isCallable(Expr\MethodCall $call): bool
+    {
+        $value = Php::args($call)[0]->value ?? null;
+
+        return $value instanceof Expr\Closure || $value instanceof Expr\ArrowFunction
+            || ($value instanceof Expr\CallLike && $value->isFirstClassCallable());
     }
 
     /**
