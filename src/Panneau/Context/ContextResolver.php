@@ -5,7 +5,6 @@ namespace Panneau\Context;
 use Closure;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Container\Container;
-use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Request;
 use LogicException;
 use Panneau\Auth\Authorizer;
@@ -47,7 +46,6 @@ final class ContextResolver
         private readonly ResourceRegistry $resources,
         private readonly Authorizer $authorizer,
         private readonly ItemSerializer $serializer,
-        private readonly Application $app,
     ) {}
 
     /**
@@ -312,14 +310,10 @@ final class ContextResolver
     {
         $reference = $this->serializer->reference($resource, $item) ?? ['id' => ''];
         $id = $reference['id'];
+        // A localized title is in the current locale already
         $label = $reference['label'] ?? null;
-        if (is_array($label)) {
-            // A localized title: in the current locale, or the first one
-            $localized = $label[$this->app->getLocale()] ?? null;
-            $label = is_string($localized) && $localized !== '' ? $localized : current(array_filter($label, fn (mixed $value): bool => is_string($value) && $value !== ''));
-        }
 
-        return new ContextOption($id, is_string($label) || is_int($label) ? (string) $label : $id, item: $item);
+        return new ContextOption($id, $label ?? $id, item: $item);
     }
 
     /**

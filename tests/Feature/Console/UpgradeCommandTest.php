@@ -244,6 +244,37 @@ class UpgradeCommandTest extends TestCase
         $this->assertTrue($this->finding('macros', 'panneau_route()')->isManual());
     }
 
+    public function test_the_upgrade_keeps_the_base_controller_that_controllers_of_the_project_extend(): void
+    {
+        $this->project('v1.4');
+        file_put_contents($this->project.'/app/Panneau/Http/Controllers/ExportController.php', <<<'PHP'
+            <?php
+
+            namespace App\Panneau\Http\Controllers;
+
+            class ExportController extends Controller
+            {
+                public function export(): string
+                {
+                    return 'csv';
+                }
+            }
+            PHP);
+
+        // The generated controllers that extend it go with it; the site's own don't (#359)
+        $this->assertNotContains('app/Panneau/Http/Controllers/Controller.php', $this->audit()->generatedFiles());
+        $this->assertContains('app/Panneau/Http/Controllers/HomeController.php', $this->audit()->generatedFiles());
+        $base = $this->finding('generated', 'app/Panneau/Http/Controllers/Controller.php');
+        $this->assertTrue($base->isManual());
+        $this->assertSame('manual: extended by ExportController: keep it, or make them extend App\Http\Controllers\Controller', $base->target);
+
+        $output = $this->panneau(['--upgrade' => true]);
+
+        $this->assertStringContainsString('app/Panneau/Http/Controllers/HomeController.php', $output);
+        $this->assertStringContainsString('extended by ExportController', $output);
+        $this->assertStringNotContainsString('⇂ app/Panneau/Http/Controllers/Controller.php', $output);
+    }
+
     public function test_the_check_reads_the_build_and_the_deployment(): void
     {
         $this->project('v1.4');
@@ -625,6 +656,50 @@ class UpgradeCommandTest extends TestCase
         $this->assertSame('app/Http/Fields.php:15', $this->finding('field-uses', "new Password('secret') without hashed()")->location);
     }
 
+    public function test_the_check_asks_for_the_columns_of_tel_fields_after_the_rector_rules(): void
+    {
+        $this->project('v1.4');
+        $this->panneau(['--upgrade' => true]);
+        $this->assertStringContainsString("'columns' => []", $this->read('config/panneau.php'));
+        // A Telephone that Rector converted is no longer counted with the 1.x fields (#356)
+        file_put_contents($this->project.'/app/Panneau/Resources/Contacts.php', <<<'PHP'
+            <?php
+
+            namespace App\Panneau\Resources;
+
+            use Panneau\Fields\Tel;
+            use Panneau\Resources\Resource;
+
+            class Contacts extends Resource
+            {
+                public function fields(): array
+                {
+                    return [
+                        Tel::make('phone'),
+                        Tel::make('fax'),
+                    ];
+                }
+            }
+            PHP);
+
+        $phone = $this->finding('field-uses', "Tel::make('phone') without its column in panneau.phones.columns");
+        $this->assertTrue($phone->isManual());
+        $this->assertStringContainsString('panneau:convert-phones', $phone->target);
+        $this->assertSame('app/Panneau/Resources/Contacts.php:13', $phone->location);
+        $this->assertStringContainsString('panneau:convert-phones', $this->panneau(['--upgrade' => true, '--check' => true]));
+
+        // Listing the column settles it, by its name or the last key of its path in JSON
+        // The first columns of the config are those of phones
+        file_put_contents($this->project.'/config/panneau.php', (string) preg_replace(
+            "/'columns' => \\[\\]/",
+            "'columns' => ['contacts.phone' => ['extension' => true], 'contacts.data:numbers.fax']",
+            $this->read('config/panneau.php'),
+            1,
+        ));
+        $this->assertNull($this->audit()->section('field-uses')->find("Tel::make('phone') without its column in panneau.phones.columns"));
+        $this->assertNull($this->audit()->section('field-uses')->find("Tel::make('fax') without its column in panneau.phones.columns"));
+    }
+
     public function test_the_check_reads_first_class_callables(): void
     {
         // A first-class callable (`foo(...)`, PHP 8.1) has no arguments to read: getArgs() failed
@@ -764,7 +839,7 @@ class UpgradeCommandTest extends TestCase
         $output = $this->panneau(['--upgrade' => true, '--check' => true]);
 
         $this->assertStringContainsString('Left by the Rector rules', $output);
-        $this->assertStringContainsString("'published' was hidden from the form", $output);
+        $this->assertStringContainsString("Boolean::make('published')->label(__('panneau.fields.published'))->notInForm()", $this->read('app/Panneau/Resources/Pages.php'));
         // What the rules leave on 1.x parents, and the rest of the project, is still listed
         $this->assertStringContainsString('Credits extends Items (items)', $output);
         $this->assertStringContainsString('isPanneauIndex()', $output);

@@ -63,6 +63,16 @@ class Pages extends Resource
     }
 }
 
+class PageCategories extends Resource
+{
+    public static $repository = \App\Contracts\Repositories\PageCategories::class;
+}
+
+class AuthorsResource extends Resource
+{
+    public static $repository = \App\Contracts\Repositories\Authors::class;
+}
+
 ?>
 -----
 <?php
@@ -74,6 +84,7 @@ use App\Panneau\Resources\Pages\Page;
 use Panneau\Lists\ResourceList;
 use Panneau\Fields\Boolean;
 use Panneau\Fields\Text;
+use App\Contracts\Repositories\Authors;
 use App\Http\Resources\PageResource;
 use App\Panneau\Fields\Sites;
 
@@ -86,6 +97,7 @@ class Pages extends Resource
     }
     // TODO(panneau-5): App\Panneau\Http\Controllers\PagesController becomes hooks (creating(), updating(), saved()…) and actions: php artisan panneau:install --upgrade --check lists its methods
 
+    // TODO(panneau-5): this toItem() resolves the 1.x JsonResource, which shaped items for the 1.x admin. 5.x reads the value of each field without it; with a toItem() of its own, lists read every value, relations included, and relations and media are referenced from what it returns, which should be the stored values (ids, not nested JsonResources). Keep it for computed values only, or delete it
     public function toItem(object $item): array
     {
         return PageResource::make($item)->resolve();
@@ -140,6 +152,26 @@ class Pages extends Resource
             Text::make('title')->localized()->required(),
             Sites::make('sites'),
         ];
+    }
+}
+
+class PageCategories extends Resource
+{
+    public function id(): string
+    {
+        return 'pageCategories';
+    }
+    public function repository(): ?string
+    {
+        return \App\Contracts\Repositories\PageCategories::class;
+    }
+}
+
+class AuthorsResource extends Resource
+{
+    public function repository(): ?string
+    {
+        return Authors::class;
     }
 }
 

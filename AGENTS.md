@@ -47,7 +47,7 @@ composer test
 ```
 
 - PHPUnit with Orchestra Testbench. Fixtures live in `tests/fixture` (namespace `TestApp`).
-- **Contract tests.** Every response under `/panneau/api` in the feature tests is checked against the protocol's `openapi.json` (copied in `tests/protocol`, refreshed with `tests/protocol/update.sh`). A test fails on an undocumented operation or status, or a body that doesn't match.
+- **Contract tests.** Every response under `/panneau/api` in the feature tests is checked against the protocol's `openapi.json` (copied in `tests/protocol`, refreshed with `tests/protocol/update.sh`). A test fails on an undocumented operation or status, or a body that doesn't match. The items of these responses are also checked field by field against their resource's definition (`tests/Concerns/ValidatesItemValues.php`): each value has the shape of its field's `type`, `localized` and `multiple`, in groups, repeaters and blocks, in every locale.
 - **Conformance.** CI serves the fixture app (`testbench.yaml`) and runs `runConformance()` from `@panneau/protocol/conformance`, at the commit of `tests/protocol/VERSION`. To run it locally:
 
   ```bash

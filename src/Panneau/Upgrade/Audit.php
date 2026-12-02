@@ -925,7 +925,8 @@ final class Audit
      */
     private function isBlockType(string $class): bool
     {
-        return str_contains($class, 'Block') || $this->code->isA($class, ['Folklore\\Panneau\\Resources\\BlockWithBlocks']);
+        return preg_match(V1::BLOCK_TYPE_PATTERN, class_basename($class)) === 1
+            || $this->code->isA($class, ['Folklore\\Panneau\\Resources\\BlockWithBlocks']);
     }
 
     // Fields
@@ -997,7 +998,53 @@ final class Audit
             $uses->add(class_basename($class).' ×'.$count.' ('.V1::FIELDS[$class][0].')', V1::FIELDS[$class][1]);
         }
         $this->auditPasswords($uses);
+        $this->auditPhones($uses);
         $this->auditRangesAndAmounts($uses);
+    }
+
+    /**
+     * The `Tel` fields whose column `panneau.phones.columns` doesn't name: 5.x keeps numbers in
+     * E.164, and the forms refuse those that 1.x kept as typed until `panneau:convert-phones`
+     * converts them. A `Telephone` that Rector converted is no longer counted with the 1.x
+     * fields, so this is the reminder that stays until the deployment (#356). A column is named
+     * by its name (`contacts.phone`) or the last key of its path in JSON (`orders.data:contact.phone`).
+     */
+    private function auditPhones(Section $uses): void
+    {
+        $columns = Php::get($this->config, 'phones.columns');
+        if ($columns !== null && ! $columns instanceof Expr\Array_) {
+            // Not a literal: its columns can't be read
+            return;
+        }
+        $named = [];
+        foreach (Php::items($columns) as $key => $value) {
+            $column = is_string($key) ? $key : Php::value($value);
+            if (is_string($column)) {
+                $path = explode(':', $column, 2);
+                $named[] = Str::afterLast($path[0], '.');
+                if (isset($path[1])) {
+                    $named[] = Str::afterLast($path[1], '.');
+                }
+            }
+        }
+        foreach ($this->sourceFiles() as $file) {
+            foreach ([...$this->code->find($file, Expr\StaticCall::class), ...$this->code->find($file, Expr\New_::class)] as $call) {
+                $make = $call instanceof Expr\StaticCall;
+                if (! $call->class instanceof Node\Name || $call->class->toString() !== 'Panneau\\Fields\\Tel'
+                    || ($make && ! ($call->name instanceof Node\Identifier && $call->name->toString() === 'make'))) {
+                    continue;
+                }
+                $name = Php::value(Php::args($call)[0]->value ?? null);
+                if (is_string($name) && in_array($name, $named, true)) {
+                    continue;
+                }
+                $uses->add(
+                    sprintf('%s(%s) without its column in panneau.phones.columns', $make ? 'Tel::make' : 'new Tel', Php::describe(Php::args($call)[0]->value ?? null, 30)),
+                    'manual: Tel values are in E.164 (+15145550199): list its column in panneau.phones.columns, then run panneau:convert-phones (--dry-run -v first), or its forms refuse the numbers kept as typed',
+                    $file.':'.$call->getStartLine(),
+                );
+            }
+        }
     }
 
     /**
@@ -1701,12 +1748,17 @@ final class Audit
     private function auditGeneratedFiles(): void
     {
         $section = $this->sections['generated'];
+        $bases = [];
         foreach ($this->code->classes() as $class) {
             $inPanneau = preg_match('#(^|/)panneau/#i', $class->file) === 1;
             $short = $class->shortName();
+            if ($short === 'Controller' && $inPanneau) {
+                $bases[] = $class;
+
+                continue;
+            }
             $target = match (true) {
                 isset(V1::GENERATED_CLASSES[$short]) && ($inPanneau || str_contains($short, 'Panneau')) => V1::GENERATED_CLASSES[$short],
-                $short === 'Controller' && $inPanneau => 'nothing: the base of the generated controllers',
                 $this->code->isA($class->name, [V1::DEFINITION, V1::DEFINITION_CONTRACT]) => V1::GENERATED_CLASSES['PanneauDefinition'],
                 $this->code->isA($class->name, V1::COMPOSERS) => V1::GENERATED_CLASSES['AppComposer'],
                 default => null,
@@ -1714,6 +1766,24 @@ final class Audit
             if ($target !== null) {
                 $this->generatedFiles[] = $class->file;
                 $section->add($class->file, $target, $class->location());
+            }
+        }
+        // The base of the generated controllers, unless controllers of the project that stay
+        // extend it: deleting it would break them (#359)
+        foreach ($bases as $base) {
+            $subclasses = array_values(array_filter(
+                $this->code->classes(),
+                fn (PhpClass $class): bool => $class->name !== $base->name && ! in_array($class->file, $this->generatedFiles, true)
+                    && $this->code->isA($class->name, [$base->name]),
+            ));
+            if ($subclasses === []) {
+                $this->generatedFiles[] = $base->file;
+                $section->add($base->file, 'nothing: the base of the generated controllers', $base->location());
+            } else {
+                $section->add($base->file, sprintf(
+                    'manual: extended by %s: keep it, or make them extend App\\Http\\Controllers\\Controller',
+                    implode(', ', array_map(fn (PhpClass $class): string => $class->shortName(), $subclasses)),
+                ), $base->location());
             }
         }
         foreach ($this->providers as $provider) {
