@@ -110,7 +110,7 @@ class Venues extends Resource
             Password::make('code')->hashed(false),
             // TODO(panneau-5): 'notes' had attributes for the JS (withAttributes()): settings(), or a JS plugin
             Text::make('notes'),
-            PageSlug::make('slug')->readOnly(),
+            PageSlug::make('slug')->localized()->readOnly(),
             // TODO(panneau-5): 'blocks' left out a type (withoutType()): exceptTypes('id'), by id
             Blocks::make('blocks')->onlyTypes(['text']),
             Image::make('logo'),

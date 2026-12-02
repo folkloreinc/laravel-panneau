@@ -82,10 +82,14 @@ final class LaravelFolklore
     {
         return [
             new FieldConversion(self::FIELDS.'Page', 'item', 'the Page field of laravel-folklore 2 (a relation to the pages)'),
-            new FieldConversion(self::FIELDS.'Block', 'resource-item', 'manual: a block type of the Blocks field of laravel-folklore 2'),
+            // laravel-folklore 2 has no Block (#364)
+            new FieldConversion(self::FIELDS.'Block', 'resource-item', "Relation->resource('blocks'), with a TODO: laravel-folklore 2 has no Block", convertTo: 'Panneau\\Fields\\Relation', calls: ['resource' => ['blocks']], todo: "a 1.x Block, which laravel-folklore 2 doesn't have: a relation to the blocks resource (check the id given to resource()), or a block type of its Blocks field"),
             new FieldConversion(self::FIELDS.'Blocks', 'items', 'the Blocks field of laravel-folklore 2 (a repeater of block types)', keeps: ['onlyTypes', 'exceptTypes']),
-            new FieldConversion(self::FIELDS.'PageSlug', 'page-slug', 'the PageSlug field of laravel-folklore 2 (a slug with unique() and url())'),
-            new FieldConversion(self::FIELDS.'PageSlugLocalized', 'page-slug-localized', 'the PageSlug field of laravel-folklore 2, localized by default', convertTo: self::FIELDS.'PageSlug'),
+            // Localized in laravel-folklore 2, not in 1.1: localized(false), in 1.x code only (#364)
+            new FieldConversion(self::FIELDS.'PageSlug', 'page-slug', 'the PageSlug field of laravel-folklore 2 (a slug with unique() and url()), localized there: ->localized(false) keeps a column that holds a string', calls: ['localized' => [false]]),
+            // localized() is the default in laravel-folklore 2: said, so that the result isn't
+            // taken for a 1.1 PageSlug on a later run
+            new FieldConversion(self::FIELDS.'PageSlugLocalized', 'page-slug-localized', 'the PageSlug field of laravel-folklore 2, ->localized()', convertTo: self::FIELDS.'PageSlug', calls: ['localized' => []]),
         ];
     }
 
@@ -130,6 +134,24 @@ final class LaravelFolklore
             fn (FieldConversion $field): string => $field->class,
             array_filter(self::fields(), fn (FieldConversion $field): bool => $field->convertTo !== null && $field->convertTo !== $field->class),
         ));
+    }
+
+    /**
+     * Its field classes that keep their name and get calls in 1.x code: the methods of those
+     * calls, by class (`PageSlug` => `['localized']`).
+     *
+     * @return array<string, list<string>>
+     */
+    public static function callsOfKeptFields(): array
+    {
+        $calls = [];
+        foreach (self::fields() as $field) {
+            if (($field->convertTo === null || $field->convertTo === $field->class) && $field->calls !== []) {
+                $calls[$field->class] = array_keys($field->calls);
+            }
+        }
+
+        return $calls;
     }
 
     /**
