@@ -2,6 +2,7 @@
 
 namespace Panneau\Rector;
 
+use Panneau\Upgrade\Legacy\LaravelFolklore;
 use Panneau\Upgrade\Php;
 use Panneau\Upgrade\V1;
 use PhpParser\BuilderFactory;
@@ -99,6 +100,14 @@ final class ResourceIndexRector extends AbstractRector
                         continue;
                     }
                     $columns[] = $id;
+                    // 5.x lists show a column with the label and the type of its field (#365)
+                    if (isset($items['label'])) {
+                        $left[] = "the label of the column {$id} (".Php::describe($items['label'], 40).'), which 5.x takes from the field';
+                    }
+                    $component = Php::value($items['component'] ?? null);
+                    if (isset($items['component']) && ! (is_string($component) && in_array($component, $this->fieldComponents(), true))) {
+                        $left[] = "the component of the column {$id} (".(is_string($component) ? $component : Php::describe($items['component'], 40)).'): a JS plugin';
+                    }
                     if (Php::value($items['sortable'] ?? null) === true) {
                         $sorts[] = $id;
                     }
@@ -188,6 +197,19 @@ final class ResourceIndexRector extends AbstractRector
         $node->stmts = $stmts;
 
         return $node;
+    }
+
+    /**
+     * The components of the 1.x fields and of those of laravel-folklore 1.1 (`text`,
+     * `text-localized`…): a column that names one shows its field as 5.x does.
+     *
+     * @return list<string>
+     */
+    private function fieldComponents(): array
+    {
+        $components = array_values(array_filter(array_map(fn (array $field): string => $field[0], LaravelFolklore::withV1Fields())));
+
+        return [...$components, ...array_map(fn (string $component): string => $component.'-localized', $components)];
     }
 
     /**

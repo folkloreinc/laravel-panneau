@@ -92,48 +92,6 @@ final class FieldCallsRector extends AbstractRector
     ];
 
     /**
-     * 1.x builder methods: the 5.x method (null: removed), and what's left to do.
-     *
-     * @var array<string, array{0: string|null, 1?: string}>
-     */
-    private const METHODS = [
-        'withTransLabel' => ['label'],
-        'withLabel' => ['label'],
-        'withTransHelpText' => ['help'],
-        'withHelpText' => ['help'],
-        'isRequired' => ['required'],
-        'isNotRequired' => [null],
-        'isDisabled' => ['readOnly'],
-        'isEnabled' => [null],
-        'isText' => [null],
-        'isNullable' => [null],
-        'isNotNullable' => [null],
-        'showInForm' => [null],
-        // A TODO in a group or a block, where notInForm() doesn't apply (#357)
-        'hideInForm' => ['notInForm'],
-        'withFields' => ['fields'],
-        // onlyForTypes() and exceptForTypes() are 5.x methods, with the same ids
-        'onlyTypes' => [null, '%s was only for some types (onlyTypes()): onlyForTypes()'],
-        'exceptTypes' => [null, '%s was not for some types (exceptTypes()): exceptForTypes()'],
-        'withDefaultValue' => ['default'],
-        'withOptions' => ['options'],
-        'withRules' => ['rules'],
-        'withSettings' => ['settings'],
-        'withResource' => ['resource'],
-        'withButton' => [null],
-        'withoutReset' => [null],
-        'uploadOnly' => [null],
-        'withEndpoint' => [null],
-        'withAttributes' => [null, '%s had attributes for the JS (withAttributes()): settings(), or a JS plugin'],
-        'withComponents' => [null, '%s had its own components (withComponents()): a JS plugin'],
-        'withComponent' => [null, '%s had its own component (withComponent()): a JS plugin'],
-        'withSiblingFields' => [null, '%s had sibling fields (withSiblingFields()): the layout()'],
-        'withQuery' => [null, '%s had a query (withQuery()): the scope() of the related resource'],
-        'withTypes' => [null, '%s had types (withTypes()): a resource whose scope() has the types'],
-        'withoutType' => [null, "%s left out a type (withoutType()): exceptTypes('id'), by id"],
-    ];
-
-    /**
      * The files with a class that extends a 1.x resource or type through the project's classes,
      * by path: 1.x code, though the file may name no 1.x class itself.
      *
@@ -250,19 +208,19 @@ final class FieldCallsRector extends AbstractRector
         foreach ($calls as $call) {
             $method = $this->getName($call->name);
             $existing[] = $method;
-            $existing[] = $method !== null ? (self::METHODS[$method][0] ?? null) : null;
+            $existing[] = $method !== null ? (V1::FIELD_METHODS[$method][0] ?? null) : null;
         }
         $added = array_filter($added, fn (string $method): bool => ! in_array($method, $existing, true), ARRAY_FILTER_USE_KEY);
         $undecided = array_filter($undecided, fn (string $method): bool => ! in_array($method, $existing, true), ARRAY_FILTER_USE_KEY);
         if ($undecided !== []) {
             // Until the chain calls these methods, with any arguments
             $todos[] = sprintf(
-                '%s may be a 1.x %s: add %s if it is 1.x code (%s), or call %s as 5.x code wants, to settle it',
-                $name,
+                'This %s%s may be 1.x code: add %s if it is, or call %s as 5.x code wants, to settle it. In 5.x it is %s',
                 class_basename($class),
+                str_starts_with($name, "'") ? " ({$name})" : '',
                 implode('', array_map(fn (string $method, array $arguments): string => '->'.$method.'('.implode(', ', array_map(self::literal(...), $arguments)).')', array_keys($undecided), $undecided)),
-                LaravelFolklore::conversion($class)->target ?? $class,
                 implode(', ', array_map(fn (string $method): string => $method.'()', array_keys($undecided))),
+                LaravelFolklore::conversion($class)->target ?? $class,
             );
         }
         if ($class === self::FIELDS.'Password' && $added !== [] && ! $this->isOneXFile() && ! $this->isOneXChain($root, $calls)) {
@@ -295,7 +253,7 @@ final class FieldCallsRector extends AbstractRector
 
                 continue;
             }
-            if (! isset(self::METHODS[$method]) && $method !== 'isTextarea') {
+            if (! isset(V1::FIELD_METHODS[$method]) && $method !== 'isTextarea') {
                 // A 1.x method that the 5.x class doesn't have would throw: it's left out
                 if (! $isOwnClass && $this->lacks($target, $method)) {
                     $changed = true;
@@ -317,9 +275,9 @@ final class FieldCallsRector extends AbstractRector
 
                 continue;
             }
-            [$new] = self::METHODS[$method];
-            if (isset(self::METHODS[$method][1])) {
-                $todos[] = sprintf(self::METHODS[$method][1], $name);
+            [$new] = V1::FIELD_METHODS[$method];
+            if (isset(V1::FIELD_METHODS[$method][1])) {
+                $todos[] = sprintf(V1::FIELD_METHODS[$method][1], $name);
             }
             if ($new === null) {
                 continue;
@@ -518,7 +476,7 @@ final class FieldCallsRector extends AbstractRector
      */
     private function isFiveXFile(): bool
     {
-        return preg_match('/(?<![\\w\\\\])Panneau\\\\(Resources|Lists|Forms|Layout)\\\\/', $this->getFile()->getOriginalFileContent()) === 1;
+        return V1::isFiveXCode($this->getFile()->getOriginalFileContent());
     }
 
     /**
@@ -533,7 +491,7 @@ final class FieldCallsRector extends AbstractRector
             return true;
         }
         foreach ($calls as $call) {
-            if (isset(self::METHODS[(string) $this->getName($call->name)])) {
+            if (isset(V1::FIELD_METHODS[(string) $this->getName($call->name)])) {
                 return true;
             }
         }

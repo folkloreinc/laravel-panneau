@@ -203,6 +203,74 @@ final class V1
     ];
 
     /**
+     * A name of 5.x code: a class of `Panneau\\Resources`, `Lists`, `Forms` or `Layout`, which 1.x
+     * doesn't have, imported or fully qualified, but not `Folklore\\Panneau\\…`. See isFiveXCode().
+     */
+    public const FIVE_X_NAME_PATTERN = '/(?<![\\w\\\\])\\\\?Panneau\\\\(Resources|Lists|Forms|Layout)\\\\/';
+
+    /**
+     * Builder methods of 1.x fields: the 5.x method (null: removed), and what's left to do, with
+     * the field's name for `%s`. `FieldCallsRector` converts them, and `--check` lists those it
+     * didn't, called on a 5.x field class.
+     *
+     * @var array<string, array{0: string|null, 1?: string}>
+     */
+    public const FIELD_METHODS = [
+        'withTransLabel' => ['label'],
+        'withLabel' => ['label'],
+        'withTransHelpText' => ['help'],
+        'withHelpText' => ['help'],
+        'isRequired' => ['required'],
+        'isNotRequired' => [null],
+        'isDisabled' => ['readOnly'],
+        'isEnabled' => [null],
+        'isText' => [null],
+        'isNullable' => [null],
+        'isNotNullable' => [null],
+        'showInForm' => [null],
+        // A TODO in a group or a block, where notInForm() doesn't apply (#357)
+        'hideInForm' => ['notInForm'],
+        'withFields' => ['fields'],
+        // onlyForTypes() and exceptForTypes() are 5.x methods, with the same ids
+        'onlyTypes' => [null, '%s was only for some types (onlyTypes()): onlyForTypes()'],
+        'exceptTypes' => [null, '%s was not for some types (exceptTypes()): exceptForTypes()'],
+        'withDefaultValue' => ['default'],
+        'withOptions' => ['options'],
+        'withRules' => ['rules'],
+        'withSettings' => ['settings'],
+        'withResource' => ['resource'],
+        'withButton' => [null],
+        'withoutReset' => [null],
+        'uploadOnly' => [null],
+        'withEndpoint' => [null],
+        'withAttributes' => [null, '%s had attributes for the JS (withAttributes()): settings(), or a JS plugin'],
+        'withComponents' => [null, '%s had its own components (withComponents()): a JS plugin'],
+        'withComponent' => [null, '%s had its own component (withComponent()): a JS plugin'],
+        'withSiblingFields' => [null, '%s had sibling fields (withSiblingFields()): the layout()'],
+        'withQuery' => [null, '%s had a query (withQuery()): the scope() of the related resource'],
+        'withTypes' => [null, '%s had types (withTypes()): a resource whose scope() has the types'],
+        'withoutType' => [null, "%s left out a type (withoutType()): exceptTypes('id'), by id"],
+    ];
+
+    /**
+     * Public methods of 1.x fields that 5.x fields have under the same name: getters in 1.x
+     * (`label(): string`, `required(): bool`), setters in 5.x. A chain that calls them may be
+     * either.
+     */
+    public const FIELD_GETTERS = ['label', 'required', 'fields', 'options', 'resource', 'rules', 'settings'];
+
+    /**
+     * The macros of the URL generator, of routes and of requests that 1.x registers besides
+     * `REQUEST_MACROS` (`resource()` takes no arguments), and what replaces them.
+     *
+     * @var array<string, string>
+     */
+    public const ROUTE_MACROS = [
+        'resourceRoute' => "route('panneau.api.resources.…', ['resource' => …]): the routes are panneau.app and panneau.api.*",
+        'resource' => "\$request->route('resource'), the id of the resource, and ResourceRegistry::find() for the resource",
+    ];
+
+    /**
      * Request macros of 1.x, and what replaces them.
      *
      * @var array<string, string>
@@ -275,4 +343,21 @@ final class V1
      * Keys of 1.x configs that 5.x configs don't have, to tell them apart.
      */
     public const CONFIG_KEYS = ['routes', 'intl', 'only_declared_fields'];
+
+    /**
+     * Whether a file is 5.x code: its code, not its comments, names a class of 5.x
+     * (`FIVE_X_NAME_PATTERN`). `FieldCallsRector` and `--check` leave its fields alone.
+     */
+    public static function isFiveXCode(string $content): bool
+    {
+        $code = '';
+        foreach (token_get_all($content) as $token) {
+            if (is_array($token) && in_array($token[0], [T_COMMENT, T_DOC_COMMENT], true)) {
+                continue;
+            }
+            $code .= is_array($token) ? $token[1] : $token;
+        }
+
+        return preg_match(self::FIVE_X_NAME_PATTERN, $code) === 1;
+    }
 }

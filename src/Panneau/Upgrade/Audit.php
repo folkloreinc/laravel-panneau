@@ -907,7 +907,7 @@ final class Audit
             $isBlock = $this->isBlockType($class->name);
             $finding = $section->add(
                 $class->shortName().(is_string($id) ? " ({$id})" : '').($resources !== [] ? ' of '.implode(', ', $resources) : ''),
-                $isBlock ? 'manual: '.LaravelFolklore::blockTypeTarget($this->code->isA($class->name, LaravelFolklore::BLOCK_TYPE_BASES)) : 'a subclass of Panneau\\Resources\\ResourceType: the Rector rules convert it',
+                $isBlock ? 'manual: '.LaravelFolklore::blockTypeTarget($this->code->isA($class->name, LaravelFolklore::BLOCK_TYPE_BASES), LaravelFolklore::isRequiredBy($this->code->basePath)) : 'a subclass of Panneau\\Resources\\ResourceType: the Rector rules convert it',
                 $class->location(),
             );
             $fields = $class->returned('fields');
@@ -1006,6 +1006,7 @@ final class Audit
         foreach ($counts as $class => $count) {
             $uses->add(class_basename($class).' ×'.$count.' ('.$this->fields[$class][0].')', $this->fields[$class][1]);
         }
+        $this->auditFieldMethods($uses);
         $this->auditPasswords($uses);
         $this->auditKeptFields($uses);
         $this->auditPhones($uses);
@@ -1152,10 +1153,209 @@ final class Audit
     }
 
     /**
+     * The 1.x builder methods called on a field class that 5.x has under the same name
+     * (`Text::make('x')->withTransLabel('…')`), which the count of 1.x fields leaves out: they
+     * throw an undefined method once called (#365). Every PSR-4 file is read: before the Rector
+     * rules, those of `app/Panneau` are listed too; after, those the rules didn't reach. One
+     * finding by chain. The 5.x getter `isRequired()` is told apart from the 1.x method: given a
+     * `FormMode`, or in a chain that already calls a method 1.x fields don't have
+     * (`readOnly()->isRequired()`).
+     */
+    private function auditFieldMethods(Section $uses): void
+    {
+        foreach ($this->sourceFiles() as $file) {
+            foreach ($this->code->find($file, Expr\MethodCall::class) as $call) {
+                if ($this->isInnerCall($file, $call)) {
+                    continue;
+                }
+                $methods = [];
+                $isFiveX = false;
+                $root = $call;
+                while ($root instanceof Expr\MethodCall) {
+                    $name = $this->callName($root);
+                    if ($name === 'isRequired' && array_filter(Php::args($root), fn (Arg $arg): bool => $arg->value instanceof Expr\ClassConstFetch
+                        && $arg->value->class instanceof Node\Name && class_basename($arg->value->class->toString()) === 'FormMode') !== []) {
+                        $isFiveX = true;
+                    } elseif ($name !== null && isset(V1::FIELD_METHODS[$name])) {
+                        array_unshift($methods, $name);
+                    }
+                    $isFiveX = $isFiveX || ($name !== null && in_array($name, self::fiveXFieldMethods(), true));
+                    $root = $root->var;
+                }
+                if ($isFiveX) {
+                    // isRequired() is then the 5.x getter
+                    $methods = array_values(array_diff($methods, ['isRequired']));
+                }
+                $class = ($root instanceof Expr\StaticCall || $root instanceof Expr\New_) && $root->class instanceof Node\Name ? $root->class->toString() : null;
+                if ($methods === [] || $class === null || ! str_starts_with($class, 'Panneau\\Fields\\') || ! class_exists($class)
+                    || ($root instanceof Expr\StaticCall && $this->callName($root) !== 'make')) {
+                    continue;
+                }
+                $targets = array_map(fn (string $method): string => V1::FIELD_METHODS[$method][0] !== null ? V1::FIELD_METHODS[$method][0].'()' : 'removed', array_unique($methods));
+                $uses->add(
+                    sprintf('%s(%s) calls %s', $root instanceof Expr\New_ ? 'new '.class_basename($class) : class_basename($class).'::make', Php::describe(Php::args($root)[0]->value ?? null, 30), implode(', ', array_map(fn (string $method): string => $method.'()', array_unique($methods)))),
+                    'manual: 1.x builder methods, which 5.x fields don\'t have or use otherwise ('.implode(', ', $targets).'): run the Rector rules on this file, or convert them by hand',
+                    $file.':'.$root->getStartLine(),
+                );
+            }
+        }
+    }
+
+    /**
+     * The 5.x methods that replace 1.x builder methods and that 1.x fields don't have (`help`,
+     * `readOnly`…): they make a chain 5.x code. 1.x fields have `label()`, `required()` and others
+     * as getters, so those tell nothing.
+     *
+     * @return list<string>
+     */
+    private static function fiveXFieldMethods(): array
+    {
+        return array_values(array_diff(array_unique(array_filter(array_column(V1::FIELD_METHODS, 0))), V1::FIELD_GETTERS));
+    }
+
+    /**
+     * Whether an expression is the URL generator of the framework, on which 1.x registered
+     * `resourceRoute()`: `url()`, `URL::`, `app('url')`, a `$url` variable, or a parameter typed so.
+     */
+    private function isUrlGenerator(string $file, Node $expr): bool
+    {
+        return $this->isFacade($expr, 'URL')
+            || ($expr instanceof Expr\FuncCall && $this->callName($expr) === 'url' && $this->hasNoArguments($expr))
+            || $this->isAppBinding($expr, 'url')
+            || ($expr instanceof Expr\Variable && $expr->name === 'url')
+            || $this->isTyped($file, $expr, ['Illuminate\\Routing\\UrlGenerator', 'Illuminate\\Contracts\\Routing\\UrlGenerator']);
+    }
+
+    /**
+     * Whether an expression is the request of the framework, on which 1.x registered `resource()`:
+     * `request()`, `Request::`, `app('request')`, a parameter typed with its `Request` (or a form
+     * request), or a `$request` typed with no other class.
+     */
+    private function isRequest(string $file, Node $expr): bool
+    {
+        return $this->isFacade($expr, 'Request')
+            || ($expr instanceof Expr\FuncCall && $this->callName($expr) === 'request' && $this->hasNoArguments($expr))
+            || $this->isAppBinding($expr, 'request')
+            || $this->isTyped($file, $expr, ['Illuminate\\Http\\Request', 'Illuminate\\Foundation\\Http\\FormRequest'], 'request');
+    }
+
+    /**
+     * Whether an expression is a route of the framework, on which 1.x registered `resource()`:
+     * the `route()` of its request, `Route::current()`, a parameter typed with its `Route`, or a
+     * `$route` typed with no other class.
+     */
+    private function isRoute(string $file, Node $expr): bool
+    {
+        if (($expr instanceof Expr\MethodCall || $expr instanceof Expr\NullsafeMethodCall) && $this->callName($expr) === 'route' && $this->hasNoArguments($expr)) {
+            return $this->isRequest($file, $expr->var);
+        }
+        if ($expr instanceof Expr\StaticCall) {
+            return $this->isFacade($expr->class, 'Route') && in_array($this->callName($expr), ['current', 'getCurrentRoute'], true);
+        }
+
+        return $this->isTyped($file, $expr, ['Illuminate\\Routing\\Route'], 'route');
+    }
+
+    /**
+     * Whether a class name is a facade of the framework, imported or by its global alias.
+     */
+    private function isFacade(Node $class, string $facade): bool
+    {
+        return $class instanceof Node\Name && in_array($class->toString(), ['Illuminate\\Support\\Facades\\'.$facade, $facade], true);
+    }
+
+    /**
+     * Whether an expression resolves a binding of the container: `app('request')`, `resolve('request')`.
+     */
+    private function isAppBinding(Node $expr, string $id): bool
+    {
+        return $expr instanceof Expr\FuncCall && in_array($this->callName($expr), ['app', 'resolve'], true)
+            && Php::value(Php::args($expr)[0]->value ?? null) === $id;
+    }
+
+    /**
+     * Whether a variable holds one of these classes: a parameter of the innermost function around
+     * it typed with one of them, or a class of the project that extends one. A variable of the
+     * conventional name (`$request`, `$route`) counts too, unless it is typed with another class:
+     * the API resources of Laravel 9 and earlier take an untyped `toArray($request)`.
+     *
+     * @param  list<string>  $classes
+     */
+    private function isTyped(string $file, Node $expr, array $classes, ?string $conventional = null): bool
+    {
+        if (! $expr instanceof Expr\Variable || ! is_string($expr->name)) {
+            return false;
+        }
+        // No parameter of that name: a local variable, which only its name tells
+        $types = [];
+        $span = PHP_INT_MAX;
+        foreach ($this->code->find($file, Node\FunctionLike::class) as $function) {
+            if ($function->getStartLine() > $expr->getStartLine() || $function->getEndLine() < $expr->getEndLine()
+                || $function->getEndLine() - $function->getStartLine() >= $span) {
+                continue;
+            }
+            foreach ($function->getParams() as $param) {
+                if ($param->var instanceof Expr\Variable && $param->var->name === $expr->name) {
+                    $types = $this->typeNames($param->type);
+                    $span = $function->getEndLine() - $function->getStartLine();
+                }
+            }
+        }
+        // A type without a class (string): not the framework's
+        if ($types === null) {
+            return false;
+        }
+        // No type at all: only its name tells
+        if ($types === []) {
+            return $expr->name === $conventional;
+        }
+
+        foreach ($types as $type) {
+            if (in_array($type, $classes, true) || $this->code->isA($type, $classes)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The class names of a parameter's type, unwrapping `?Request` and `Request|Foo`: an empty
+     * list for a parameter without a type, null for a type without a class (`string`).
+     *
+     * @return list<string>|null
+     */
+    private function typeNames(?Node $type): ?array
+    {
+        if ($type === null) {
+            return [];
+        }
+        if ($type instanceof Node\NullableType) {
+            return $this->typeNames($type->type);
+        }
+        if ($type instanceof Node\UnionType || $type instanceof Node\IntersectionType) {
+            $names = array_merge(...array_map(fn (Node $part): array => $this->typeNames($part) ?? [], $type->types));
+
+            return $names === [] ? null : $names;
+        }
+
+        return $type instanceof Node\Name ? [$type->toString()] : null;
+    }
+
+    /**
+     * Whether a call is made without arguments: not a first-class callable (`url(...)`), whose
+     * getArgs() fails (#184).
+     */
+    private function hasNoArguments(Expr\CallLike $call): bool
+    {
+        return ! $call->isFirstClassCallable() && Php::args($call) === [];
+    }
+
+    /**
      * The uses of a field class of laravel-folklore that keeps its name and gets calls in 1.x
      * code (`PageSlug`, `->localized(false)`), without those calls: the Rector
      * rules add them in a file of 1.x code only, and leave a TODO in a file that is neither 1.x
-     * nor 5.x. Calling the methods, with any arguments, settles it (#364).
+     * nor 5.x; a file of 5.x code is left out. Calling the methods, with any arguments, settles it (#364).
      */
     private function auditKeptFields(Section $uses): void
     {
@@ -1164,6 +1364,10 @@ final class Audit
             return;
         }
         foreach ($this->sourceFiles() as $file) {
+            // 5.x code says what it wants: the Rector rules leave it alone too
+            if (V1::isFiveXCode((string) $this->code->read($file))) {
+                continue;
+            }
             foreach ([...$this->code->find($file, Expr\StaticCall::class), ...$this->code->find($file, Expr\New_::class)] as $call) {
                 $class = $call->class instanceof Node\Name ? $call->class->toString() : null;
                 $make = $call instanceof Expr\StaticCall;
@@ -1878,6 +2082,22 @@ final class Audit
                 $name = $this->callName($call);
                 if ($name !== null && isset(V1::REQUEST_MACROS[$name])) {
                     $section->add("{$name}()", 'manual: '.V1::REQUEST_MACROS[$name].' (5.x has no such macro)', $file.':'.$call->getStartLine());
+                }
+            }
+            // url()->resourceRoute(), and resource() without arguments on the framework's request or
+            // route: other objects can have methods of these names, such as another package's
+            // request class (#365)
+            foreach ([...$this->code->find($file, Expr\MethodCall::class), ...$this->code->find($file, Expr\NullsafeMethodCall::class), ...$this->code->find($file, Expr\StaticCall::class)] as $call) {
+                $name = $this->callName($call);
+                if ($name === null || ! isset(V1::ROUTE_MACROS[$name]) || $call->isFirstClassCallable()) {
+                    continue;
+                }
+                $receiver = $call instanceof Expr\StaticCall ? $call->class : $call->var;
+                $isMacro = $name === 'resourceRoute'
+                    ? Php::args($call) !== [] && $this->isUrlGenerator($file, $receiver)
+                    : Php::args($call) === [] && ($this->isRequest($file, $receiver) || $this->isRoute($file, $receiver));
+                if ($isMacro) {
+                    $section->add("{$name}()", 'manual: '.V1::ROUTE_MACROS[$name].' (5.x has no such macro)', $file.':'.$call->getStartLine());
                 }
             }
             foreach ($this->code->find($file, Expr\FuncCall::class) as $call) {

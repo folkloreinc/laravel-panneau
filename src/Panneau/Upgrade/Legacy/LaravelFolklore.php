@@ -180,13 +180,43 @@ final class LaravelFolklore
 
     /**
      * What a 1.x block type becomes: a `BlockType` of laravel-folklore 2 when it extends one of
-     * its bases, or of the repeater of the blocks for one that its name tells apart.
+     * its bases, or when the project requires laravel-folklore (#364); otherwise a `BlockType` of
+     * the repeater of the blocks, for one that its name tells apart.
      */
-    public static function blockTypeTarget(bool $extendsBase): string
+    public static function blockTypeTarget(bool $extendsBase, bool $required = false): string
     {
-        return $extendsBase
+        return $extendsBase || $required
             ? 'a BlockType of the Repeater of the blocks (BlockTypes::register() of laravel-folklore 2)'
             : 'a BlockType of the Repeater of the blocks';
+    }
+
+    /**
+     * Whether a project requires laravel-folklore: in the `require` or `require-dev` of its
+     * `composer.json`, or installed (`vendor/composer/installed.json`, Composer 1 or 2).
+     */
+    public static function isRequiredBy(string $basePath): bool
+    {
+        $read = function (string $path): array {
+            $json = is_file($path) ? json_decode((string) file_get_contents($path), true) : null;
+
+            return is_array($json) ? $json : [];
+        };
+        $root = $read(rtrim($basePath, '/').'/composer.json');
+        foreach (['require', 'require-dev'] as $key) {
+            if (is_array($root[$key] ?? null) && isset($root[$key][self::PACKAGE])) {
+                return true;
+            }
+        }
+        $installed = $read(rtrim($basePath, '/').'/vendor/composer/installed.json');
+        // Composer 2 wraps the packages, Composer 1 doesn't
+        $packages = is_array($installed['packages'] ?? null) ? $installed['packages'] : (array_is_list($installed) ? $installed : []);
+        foreach ($packages as $package) {
+            if (is_array($package) && ($package['name'] ?? null) === self::PACKAGE) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
