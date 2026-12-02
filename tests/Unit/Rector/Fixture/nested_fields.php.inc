@@ -98,7 +98,7 @@ class Contacts extends Resource
     }
 }
 
-// TODO(panneau-5): a 1.x resource type: a BlockType of the Repeater of the blocks (BlockTypes::register() of laravel-folklore 2), then delete it
+// TODO(panneau-5): a 1.x resource type: a BlockType of the Repeater of the blocks, then delete it
 class QuoteBlock extends ResourceType
 {
     public function fields(): array
@@ -110,7 +110,7 @@ class QuoteBlock extends ResourceType
     }
 }
 
-// TODO(panneau-5): a 1.x resource type: a BlockType of the Repeater of the blocks (BlockTypes::register() of laravel-folklore 2), then delete it
+// TODO(panneau-5): a 1.x resource type: a BlockType of the Repeater of the blocks, then delete it
 class LinkBlock extends ResourceType
 {
     public function fields(): array

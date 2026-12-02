@@ -8,6 +8,7 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ### Added
 
+- Extensions of the upgrade from 1.x (experimental): a package declares a `Panneau\Upgrade\Extension` under `extra.panneau.upgrade` in its `composer.json`, and `panneau:install --upgrade --check` and the Rector rules convert and report its 1.x classes as its `FieldConversion`s say (docs/migration.md). An extension that can't be used is listed by `--check` and stops the Rector rules. The Panneau classes of laravel-folklore 1.1 move to a fallback, used until laravel-folklore declares an extension of its own (#348).
 - `Field::readValue(object $item)`, the raw value of a field in an item, which a field type overrides to read it elsewhere; `Slug::notUnique()`; `Panneau\Testing\SubmitsFields::submit()`, which validates and prepares values as an operation does, for the tests of field types (#345).
 - `requiredLocales([...])` requires a localized field in some locales only, for content that only has its main locale; the definition sends them in the rule, `{ "rule": "required", "locales": ["fr"] }`, and `isRequiredIn($locale)` tells whether a locale is required (#325).
 - `Repeater::getFields()`, as on `Group` (#326).
