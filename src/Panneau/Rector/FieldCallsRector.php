@@ -170,6 +170,8 @@ final class FieldCallsRector extends AbstractRector
         // Fields that arrow functions make, such as in array_map() (#197)
         $inArrows = false;
         foreach ($this->arrowFunctions($chain) as $arrow) {
+            // A group that an arrow function makes gives its fields too
+            $this->markNestedFields($arrow->expr);
             $field = $this->convert($arrow->expr, $todos, $nested || $arrow->expr->getAttribute(self::NESTED) === true);
             if ($field !== null) {
                 $arrow->expr = $field;
@@ -365,9 +367,13 @@ final class FieldCallsRector extends AbstractRector
             || ! ResourceTypesRector::isBlockType((string) $this->getName($class), $parent, $this->classes)) {
             return;
         }
+        // The arrays it returns, also through array_merge(parent::fields(), [...]): items that
+        // aren't fields, such as options, are left alone by the rule anyway
         foreach ((new NodeFinder)->findInstanceOf($class->getMethod('fields')->stmts ?? [], Stmt\Return_::class) as $return) {
-            foreach ($return->expr instanceof Expr\Array_ ? $return->expr->items : [] as $item) {
-                $item->setAttribute(self::NESTED, true);
+            foreach ($return->expr !== null ? (new NodeFinder)->findInstanceOf($return->expr, Expr\Array_::class) : [] as $array) {
+                foreach ($array->items as $item) {
+                    $item->setAttribute(self::NESTED, true);
+                }
             }
         }
     }
