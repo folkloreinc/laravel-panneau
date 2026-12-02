@@ -24,6 +24,10 @@ class Contacts extends Resource
                 // TODO(panneau-5): The field was hidden from the form (hideInForm()): notInForm() only applies to the fields at the top of a resource, not in a group or a block
                 ...array_map(fn (string $name) => Text::make($name)->notInForm(), ['a', 'b']),
             ]),
+            ...array_map(fn (string $locale) => Group::make($locale)->fields([
+                // TODO(panneau-5): 'label' was required in the form only (isRequired()): 1.x never validated the fields of a group or a block, 5.x does. Check that existing items have a value, or remove required()
+                Text::make('label')->required(),
+            ]), ['fr', 'en']),
         ];
     }
 }
@@ -40,6 +44,17 @@ class QuoteBlock extends ResourceType
     }
 }
 
+// TODO(panneau-5): a 1.x resource type: a BlockType of the Repeater of the blocks (BlockTypes::register() of laravel-folklore 2), then delete it
+class LinkBlock extends ResourceType
+{
+    public function fields(): array
+    {
+        return array_merge(parent::fields(), [
+            // TODO(panneau-5): 'url' was required in the form only (isRequired()): 1.x never validated the fields of a group or a block, 5.x does. Check that existing items have a value, or remove required()
+            Text::make('url')->required(),
+        ]);
+    }
+}
 ?>
 -----
 <?php
@@ -68,6 +83,10 @@ class Contacts extends Resource
                 // TODO(panneau-5): The field was hidden from the form (hideInForm()): notInForm() only applies to the fields at the top of a resource, not in a group or a block
                 ...array_map(fn (string $name) => Text::make($name)->notInForm(), ['a', 'b']),
             ]),
+            ...array_map(fn (string $locale) => Group::make($locale)->fields([
+                // TODO(panneau-5): 'label' was required in the form only (isRequired()): 1.x never validated the fields of a group or a block, 5.x does. Check that existing items have a value, or remove required()
+                Text::make('label')->required(),
+            ]), ['fr', 'en']),
         ];
     }
 }
@@ -84,4 +103,15 @@ class QuoteBlock extends ResourceType
     }
 }
 
+// TODO(panneau-5): a 1.x resource type: a BlockType of the Repeater of the blocks (BlockTypes::register() of laravel-folklore 2), then delete it
+class LinkBlock extends ResourceType
+{
+    public function fields(): array
+    {
+        return array_merge(parent::fields(), [
+            // TODO(panneau-5): 'url' was required in the form only (isRequired()): 1.x never validated the fields of a group or a block, 5.x does. Check that existing items have a value, or remove required()
+            Text::make('url')->required(),
+        ]);
+    }
+}
 ?>
