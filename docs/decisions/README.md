@@ -16,7 +16,7 @@ Laravel-specific decision records for Panneau 5. Shared decisions (versioning, p
 | [0010](0010-global-search.md) | The global search goes through the repositories, and through Scout for searchable models | Accepted |
 | [0011](0011-slug-checks.md) | Slugs check their value through the repository, and saving checks it again | Accepted |
 | [0012](0012-embeds-and-more-field-types.md) | Embeds come from an allowlist of oEmbed providers, and saving resolves them again | Accepted |
-| [0013](0013-upgrade-from-1x.md) | The upgrade from 1.x reads the project without running it, and never loses a file | Accepted |
+| [0013](0013-upgrade-from-1x.md) | The upgrade from 1.x reads the project without running it, and never loses a file | Accepted; amended by [0035](0035-capped-upgrade-and-small-public-api.md) |
 | [0014](0014-roles-module.md) | An optional roles module on Policies and the Gate, without spatie/laravel-permission | Accepted |
 | [0015](0015-current-context.md) | The context is checked param by param, through the repositories, on every request | Proposed |
 | [0016](0016-password-reset-and-email-verification.md) | Password reset and email verification send Panneau's own emails, to pages of the app | Proposed |
@@ -37,3 +37,4 @@ Laravel-specific decision records for Panneau 5. Shared decisions (versioning, p
 | [0031](0031-search-words.md) | A search finds every word, in any field, whatever its case and its accents | Proposed |
 | [0032](0032-upload-file-tool.md) | A sixth tool, `upload_file`, sends the files of agents to a media library by a signed URL | Proposed |
 | [0033](0033-several-panels.md) | Several panels per app, declared with `Panneau::panel()`, configured under `panneau.panels`, and read through the current panel | Proposed |
+| [0035](0035-capped-upgrade-and-small-public-api.md) | The upgrade from 1.x is capped, and the public API of 5.0 is small | Proposed |

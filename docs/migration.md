@@ -2,6 +2,8 @@
 
 The migration strategy, order and v1 → 5 mapping are in [`panneau-js/docs/migration.md`](https://github.com/folkloreinc/panneau-js/blob/v5.x/docs/migration.md). This page adds the Laravel steps, for a project on 1.3 or 1.4. The tools never run the project's code: they read its files, since its 1.x classes extend classes that 5.x no longer has. See [decisions/0013](decisions/0013-upgrade-from-1x.md).
 
+The tools convert what the projects migrated so far have shown, not every 1.x pattern ([decisions/0035](decisions/0035-capped-upgrade-and-small-public-api.md)). What they don't convert, they leave as a `// TODO(panneau-5)`, or this guide says what to do: finish it by hand. A pattern that a project needs converted goes in an issue that names the project and quotes its code.
+
 ## 1. Before
 
 - **Commit everything.** The upgrade keeps a backup of what it replaces, but the diff is the best review.
