@@ -30,6 +30,11 @@ trait AcceptsFiles
         return $this->multiple;
     }
 
+    protected function holdsList(): bool
+    {
+        return $this->multiple;
+    }
+
     /**
      * Accepted MIME types: `image/*`, `application/pdf`…
      *

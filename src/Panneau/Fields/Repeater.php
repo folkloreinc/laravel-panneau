@@ -216,4 +216,9 @@ class Repeater extends Field
 
         return [];
     }
+
+    protected function holdsList(): bool
+    {
+        return true;
+    }
 }
