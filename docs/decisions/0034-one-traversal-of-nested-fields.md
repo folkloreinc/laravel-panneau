@@ -338,7 +338,7 @@ What each walk of folkloreinc/panneau-js#557 becomes is in the companion decisio
 | Walk | Becomes |
 |---|---|
 | `protocol/src/rules.ts`, `checkFieldValue()` | A visitor of `walkValues()` in `write` mode. Its localized branch and its `types`/`fields` lookup go. It then checks the configured locales, as the server does; today it checks the locales that are keys of the value, so a value with a stale locale is checked by the client and dropped by the server |
-| `forms/src/paths.ts` (path to field) | `getPathSteps()` with the form's values: the field of the item's type, not the first of that name in any type |
+| `forms/src/paths.ts` (path to field) | Removed. It already has a `getPathSteps()` and a `PathStep`, internal to `@panneau/forms` (the package index doesn't export them), with one step per field. The runtime's replace them, with one step per segment and the form's values: the field of the item's type, not the first of that name in any type. `describe.ts` and `formatError.ts` are its two callers |
 | `forms/src/localeMarks.ts` | `walkValues()`; `types` before `fields` comes from `getFieldSets()` alone |
 | `forms/src/contentLocale.ts` | `walkFields()` |
 | `forms/src/FormBinding.tsx`: `NESTED_TYPES`, `selectInvalidPaths` | Removed: `getPathSteps()` for parts, core's `selectErrors(state, path, { nested: true })` for errors |
@@ -416,7 +416,7 @@ A second resource puts the locale below: a `Repeater` that isn't localized, whos
 - **From 1.x.** The Rector rules and the audit write resources and calls to fields, not field classes: nothing they emit names a method that changes. P6 checks it with the upgrade fixtures, and checks the TODO texts of `ClassesToMoveByHandRector` for the removed names.
 - **From an earlier alpha.** No rewrite is mechanical, so no Rector rule. `panneau:upgrade --check` gains one `manual` finding per class that extends a field and overrides `serialize()`, `extract()`, `prepare()` or `collectRules()`; or that extends `Group` or `Repeater` and overrides `serializeValue()`, `extractValue()`, `prepareValue()`, `collectNestedRules()`, `prepareAbsent()` or `fieldsOfBlock()`, or reads `$this->types`; or that calls `MediaReferences::queueMedia()` or `references()`. Each finding names the replacement of the table above.
 - **Changelog.** One `Changed` entry with a "To upgrade" paragraph per row of the table that isn't "Nothing".
-- **`@panneau/codemods`.** Nothing to cover if the functions J2 to J4 remove aren't exported by a package index; J1 checks, and a codemod renames the imports of any that is.
+- **`@panneau/codemods`.** Nothing to cover: the helpers J2 to J4 remove (`forms/src/paths.ts`, `localeMarks.ts`, `contentLocale.ts`, `NESTED_TYPES`) aren't exported by a package index, and `checkValues()` keeps its signature. J1 only adds exports.
 
 ## Consequences
 
