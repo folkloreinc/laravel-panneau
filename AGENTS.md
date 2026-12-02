@@ -30,7 +30,13 @@ Other branches aren't maintained. `v0`, `v1` and `v1.2` are frozen: old projects
 1. **Secure by default.** Routes are opt-in, with middleware. Every operation is authorized by a Policy. Only validated data reaches a repository. Only declared fields are serialized.
 2. **Resources are backed by repositories, not models.** Never assume Eloquent outside `EloquentRepository`. Items are any object.
 3. **No static mutable configuration.** Settings come from config or the container.
-4. **Public API.** Contracts, builders, resource methods meant to be overridden, config keys and events are public. Mark everything else `@internal` or make it `final`.
+4. **A small public API.** The semver promise of 5.0 covers what a site writes or configures: the methods of `Resource` meant to be overridden, the builders of fields, filters, actions and layout, contracts such as `ResourceRepository`, config keys and events, and what the protocol requires. Everything else is `@internal` (or `private`, or `final`) until a real project needs it. Make a member public when a project asks for it, not in advance. See [`docs/architecture.md`](docs/architecture.md#public-api) and [decisions/0035](docs/decisions/0035-capped-upgrade-and-small-public-api.md).
+5. **The upgrade from 1.x is capped** ([decisions/0035](docs/decisions/0035-capped-upgrade-and-small-public-api.md)). `panneau:install --upgrade`, `--check` and the Rector rules (`src/Panneau/Upgrade`, `src/Panneau/Rector`) serve the projects being migrated, and nothing more.
+   - Add a Rector rule, a `--check` finding or a fix only for a pattern seen in the code of a real project being migrated. The issue or the pull request names the project and quotes its code.
+   - Don't chase hypothetical 1.x cases. A pattern found by reading this package's code, or by imagining what a site might have written, justifies no issue, no rule and no fix.
+   - A rare case, or one of a single project: leave a `// TODO(panneau-5)` in the converted code, or a note in [`docs/migration.md`](docs/migration.md). The agent that migrates the project does the rest by hand.
+   - Code reviews (structural, or across packages) don't open issues on the upgrade.
+   - The upgrade has no public API, and is removed once the 1.x projects are migrated.
 
 ## Style
 

@@ -1523,7 +1523,7 @@ Page::dashboard('activity')->label(__('Activity'))->period(['7d', '30d', 'month'
 
 ## Public API
 
-What 5.x keeps stable, as decided for [#345](https://github.com/folkloreinc/laravel-panneau/issues/345). **The public API is as small as possible.** A member is public only when these docs or a stub tell a site or a plugin to use it, or when a known consumer needs it outside its tests. Everything else is marked `@internal`, or is `private` or `final`. Promoting a member later is additive; the reverse needs a major release. The member-by-member list, with the reasons, is in [`public-api-proposal.md`](public-api-proposal.md).
+What 5.x keeps stable, as decided for [#345](https://github.com/folkloreinc/laravel-panneau/issues/345) and [decisions/0035](decisions/0035-capped-upgrade-and-small-public-api.md). **The public API is as small as possible:** what a site writes or configures, and what the protocol requires. A member is public only when these docs or a stub tell a site or a plugin to use it, or when a known consumer needs it outside its tests. Everything else is marked `@internal`, or is `private` or `final`, until a real project needs it: a member becomes public when a project asks, not in advance. Promoting a member later is additive; the reverse needs a major release. The member-by-member list, with the reasons, is in [`public-api-proposal.md`](public-api-proposal.md).
 
 ### Field types
 
