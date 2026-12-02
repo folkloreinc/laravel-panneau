@@ -476,7 +476,7 @@ final class FieldCallsRector extends AbstractRector
      */
     private function isFiveXFile(): bool
     {
-        return preg_match('/(?<![\\w\\\\])Panneau\\\\(Resources|Lists|Forms|Layout)\\\\/', $this->getFile()->getOriginalFileContent()) === 1;
+        return preg_match(V1::FIVE_X_FILE_PATTERN, $this->getFile()->getOriginalFileContent()) === 1;
     }
 
     /**

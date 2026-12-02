@@ -691,6 +691,34 @@ class UpgradeCommandTest extends TestCase
         $this->assertNull($this->audit()->section('field-uses')->find("PageSlug::make('handle') without localized()"));
     }
 
+    public function test_the_check_leaves_the_page_slugs_of_5x_code_alone(): void
+    {
+        $this->project('v1.4');
+        file_put_contents($this->project.'/app/Panneau/Resources/Landings.php', <<<'PHP'
+            <?php
+
+            namespace App\Panneau\Resources;
+
+            use Folklore\Panneau\Fields\PageSlug;
+            use Panneau\Resources\Resource;
+
+            class Landings extends Resource
+            {
+                public function fields(): array
+                {
+                    return [PageSlug::make('slug')];
+                }
+            }
+            PHP);
+
+        // A migrated project that keeps the localized default of laravel-folklore 2, as the
+        // Rector rules do
+        $this->assertSame([], array_values(array_filter(
+            $this->audit()->section('field-uses')->findings,
+            fn (Finding $finding): bool => str_starts_with((string) $finding->location, 'app/Panneau/Resources/Landings.php'),
+        )));
+    }
+
     public function test_the_check_asks_for_the_columns_of_tel_fields_after_the_rector_rules(): void
     {
         $this->project('v1.4');
@@ -797,6 +825,28 @@ class UpgradeCommandTest extends TestCase
         }
         $this->assertStringContainsString("route('panneau.api.resources.…'", $macros[0]->target);
         $this->assertStringContainsString("\$request->route('resource')", $macros[4]->target);
+
+        // Untyped, as in the API resources of Laravel 9 and earlier
+        file_put_contents($this->project.'/app/Http/Probe.php', <<<'PHP'
+            <?php
+
+            namespace App\Http;
+
+            use Closure;
+            use Illuminate\Http\Resources\Json\JsonResource;
+
+            class Probe extends JsonResource
+            {
+                public function handle($request, Closure $next) { return $request->resource(); }
+                public function toArray($request) { return [$request->resource()]; }
+                public function show($route) { return $route->resource(); }
+            }
+            PHP);
+        $probe = array_values(array_filter(
+            $this->audit()->section('macros')->findings,
+            fn (Finding $finding): bool => str_starts_with((string) $finding->location, 'app/Http/Probe.php'),
+        ));
+        $this->assertSame(['app/Http/Probe.php:10', 'app/Http/Probe.php:11', 'app/Http/Probe.php:12'], array_map(fn (Finding $finding): ?string => $finding->location, $probe));
     }
 
     public function test_the_check_lists_1x_methods_on_fields_that_keep_their_name(): void
@@ -818,8 +868,10 @@ class UpgradeCommandTest extends TestCase
                         Text::make('x')->withTransLabel('fields.x')->isRequired(),
                         Text::make('y')->label(__('fields.y'))->required(),
                         // The 5.x getter isRequired()
-                        Text::make('z')->required()->isRequired(),
+                        Text::make('z')->readOnly()->isRequired(),
                         Text::make('w')->isRequired(FormMode::Create),
+                        // label() is a getter of 1.x fields: it doesn't make the chain 5.x
+                        Text::make('b')->label('B')->isRequired(),
                     ];
                 }
             }
@@ -831,6 +883,7 @@ class UpgradeCommandTest extends TestCase
         $this->assertTrue($finding->isManual());
         $this->assertStringContainsString('(label(), required())', $finding->target);
         $this->assertNull($this->audit()->section('field-uses')->find("Text::make('y') calls label(), required()"));
+        $this->assertSame('app/Http/Fields.php:19', $this->finding('field-uses', "Text::make('b') calls isRequired()")->location);
         $this->assertSame([], array_values(array_filter(
             $this->audit()->section('field-uses')->findings,
             fn (Finding $finding): bool => in_array($finding->location, ['app/Http/Fields.php:14', 'app/Http/Fields.php:16', 'app/Http/Fields.php:17'], true),

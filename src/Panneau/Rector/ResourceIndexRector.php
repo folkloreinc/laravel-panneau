@@ -2,6 +2,7 @@
 
 namespace Panneau\Rector;
 
+use Panneau\Upgrade\Legacy\LaravelFolklore;
 use Panneau\Upgrade\Php;
 use Panneau\Upgrade\V1;
 use PhpParser\BuilderFactory;
@@ -199,14 +200,14 @@ final class ResourceIndexRector extends AbstractRector
     }
 
     /**
-     * The components of the 1.x fields and of those of the extensions (`text`,
+     * The components of the 1.x fields and of those of laravel-folklore 1.1 (`text`,
      * `text-localized`…): a column that names one shows its field as 5.x does.
      *
      * @return list<string>
      */
     private function fieldComponents(): array
     {
-        $components = array_values(array_filter(array_map(fn (array $field): string => $field[0], $this->classes->fields())));
+        $components = array_values(array_filter(array_map(fn (array $field): string => $field[0], LaravelFolklore::withV1Fields())));
 
         return [...$components, ...array_map(fn (string $component): string => $component.'-localized', $components)];
     }

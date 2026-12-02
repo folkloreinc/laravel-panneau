@@ -1158,7 +1158,8 @@ final class Audit
      * throw an undefined method once called (#365). Every PSR-4 file is read: before the Rector
      * rules, those of `app/Panneau` are listed too; after, those the rules didn't reach. One
      * finding by chain. The 5.x getter `isRequired()` is told apart from the 1.x method: given a
-     * `FormMode`, or in a chain that already calls 5.x methods (`required()->isRequired()`).
+     * `FormMode`, or in a chain that already calls a method 1.x fields don't have
+     * (`readOnly()->isRequired()`).
      */
     private function auditFieldMethods(Section $uses): void
     {
@@ -1201,13 +1202,15 @@ final class Audit
     }
 
     /**
-     * The 5.x methods that replace 1.x builder methods (`label`, `required`…).
+     * The 5.x methods that replace 1.x builder methods and that 1.x fields don't have (`help`,
+     * `readOnly`…): they make a chain 5.x code. 1.x fields have `label()`, `required()` and others
+     * as getters, so those tell nothing.
      *
      * @return list<string>
      */
     private static function fiveXFieldMethods(): array
     {
-        return array_values(array_unique(array_filter(array_column(V1::FIELD_METHODS, 0))));
+        return array_values(array_diff(array_unique(array_filter(array_column(V1::FIELD_METHODS, 0))), V1::FIELD_GETTERS));
     }
 
     /**
@@ -1225,20 +1228,21 @@ final class Audit
 
     /**
      * Whether an expression is the request of the framework, on which 1.x registered `resource()`:
-     * `request()`, `Request::`, `app('request')`, or a parameter typed with its `Request` (or a
-     * form request).
+     * `request()`, `Request::`, `app('request')`, a parameter typed with its `Request` (or a form
+     * request), or a `$request` typed with no other class.
      */
     private function isRequest(string $file, Node $expr): bool
     {
         return $this->isFacade($expr, 'Request')
             || ($expr instanceof Expr\FuncCall && $this->callName($expr) === 'request' && $expr->getArgs() === [])
             || $this->isAppBinding($expr, 'request')
-            || $this->isTyped($file, $expr, ['Illuminate\\Http\\Request', 'Illuminate\\Foundation\\Http\\FormRequest']);
+            || $this->isTyped($file, $expr, ['Illuminate\\Http\\Request', 'Illuminate\\Foundation\\Http\\FormRequest'], 'request');
     }
 
     /**
      * Whether an expression is a route of the framework, on which 1.x registered `resource()`:
-     * the `route()` of its request, `Route::current()`, or a parameter typed with its `Route`.
+     * the `route()` of its request, `Route::current()`, a parameter typed with its `Route`, or a
+     * `$route` typed with no other class.
      */
     private function isRoute(string $file, Node $expr): bool
     {
@@ -1249,7 +1253,7 @@ final class Audit
             return $this->isFacade($expr->class, 'Route') && in_array($this->callName($expr), ['current', 'getCurrentRoute'], true);
         }
 
-        return $this->isTyped($file, $expr, ['Illuminate\\Routing\\Route']);
+        return $this->isTyped($file, $expr, ['Illuminate\\Routing\\Route'], 'route');
     }
 
     /**
@@ -1270,12 +1274,14 @@ final class Audit
     }
 
     /**
-     * Whether a variable is a parameter of the innermost function around it, typed with one of
-     * these classes or a class of the project that extends one.
+     * Whether a variable holds one of these classes: a parameter of the innermost function around
+     * it typed with one of them, or a class of the project that extends one. A variable of the
+     * conventional name (`$request`, `$route`) counts too, unless it is typed with another class:
+     * the API resources of Laravel 9 and earlier take an untyped `toArray($request)`.
      *
      * @param  list<string>  $classes
      */
-    private function isTyped(string $file, Node $expr, array $classes): bool
+    private function isTyped(string $file, Node $expr, array $classes, ?string $conventional = null): bool
     {
         if (! $expr instanceof Expr\Variable || ! is_string($expr->name)) {
             return false;
@@ -1294,15 +1300,18 @@ final class Audit
                 }
             }
         }
+        if ($type === null) {
+            return $expr->name === $conventional;
+        }
 
-        return $type !== null && (in_array($type, $classes, true) || $this->code->isA($type, $classes));
+        return in_array($type, $classes, true) || $this->code->isA($type, $classes);
     }
 
     /**
      * The uses of a field class of laravel-folklore that keeps its name and gets calls in 1.x
      * code (`PageSlug`, `->localized(false)`), without those calls: the Rector
      * rules add them in a file of 1.x code only, and leave a TODO in a file that is neither 1.x
-     * nor 5.x. Calling the methods, with any arguments, settles it (#364).
+     * nor 5.x; a file of 5.x code is left out. Calling the methods, with any arguments, settles it (#364).
      */
     private function auditKeptFields(Section $uses): void
     {
@@ -1311,6 +1320,10 @@ final class Audit
             return;
         }
         foreach ($this->sourceFiles() as $file) {
+            // 5.x code says what it wants: the Rector rules leave it alone too
+            if (preg_match(V1::FIVE_X_FILE_PATTERN, (string) $this->code->read($file)) === 1) {
+                continue;
+            }
             foreach ([...$this->code->find($file, Expr\StaticCall::class), ...$this->code->find($file, Expr\New_::class)] as $call) {
                 $class = $call->class instanceof Node\Name ? $call->class->toString() : null;
                 $make = $call instanceof Expr\StaticCall;

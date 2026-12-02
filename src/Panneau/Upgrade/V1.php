@@ -203,6 +203,12 @@ final class V1
     ];
 
     /**
+     * A file of 5.x code: it names a class of `Panneau\\Resources`, `Lists`, `Forms` or `Layout`,
+     * which 1.x doesn't have. `FieldCallsRector` and `--check` leave its fields alone.
+     */
+    public const FIVE_X_FILE_PATTERN = '/(?<![\\w\\\\])Panneau\\\\(Resources|Lists|Forms|Layout)\\\\/';
+
+    /**
      * Builder methods of 1.x fields: the 5.x method (null: removed), and what's left to do, with
      * the field's name for `%s`. `FieldCallsRector` converts them, and `--check` lists those it
      * didn't, called on a 5.x field class.
@@ -245,6 +251,13 @@ final class V1
         'withTypes' => [null, '%s had types (withTypes()): a resource whose scope() has the types'],
         'withoutType' => [null, "%s left out a type (withoutType()): exceptTypes('id'), by id"],
     ];
+
+    /**
+     * Public methods of 1.x fields that 5.x fields have under the same name: getters in 1.x
+     * (`label(): string`, `required(): bool`), setters in 5.x. A chain that calls them may be
+     * either.
+     */
+    public const FIELD_GETTERS = ['label', 'required', 'fields', 'options', 'resource', 'rules', 'settings'];
 
     /**
      * The macros of the URL generator, of routes and of requests that 1.x registers besides
