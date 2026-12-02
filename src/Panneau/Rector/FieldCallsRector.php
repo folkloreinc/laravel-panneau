@@ -224,7 +224,9 @@ final class FieldCallsRector extends AbstractRector
         // The calls the chain already has, on a second run of a class that keeps its name
         $existing = array_map(fn (Expr\MethodCall $call): ?string => $this->getName($call->name), $calls);
         $extras = array_values(array_filter($extras, fn (string $extra): bool => ! in_array(explode(':', $extra)[0], $existing, true)));
-        if (isset(self::CLASSES[$class][2])) {
+        // Only on a chain it converts: Password keeps its name, and a chain that already says
+        // hashed() is 5.x code, or one whose TODO was handled (#363)
+        if (isset(self::CLASSES[$class][2]) && ($target !== $class || $extras !== [])) {
             $todos[] = $name.' is '.self::CLASSES[$class][2];
         }
 
