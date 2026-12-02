@@ -47,6 +47,11 @@ class ValidatesItemValuesTest extends TestCase
                 'types' => [
                     ['id' => 'event', 'fields' => [['name' => 'starts_on', 'type' => 'date']]],
                 ],
+            ], [
+                // Without types, as the definitions the tests build give them
+                'id' => 'products',
+                'fields' => [['name' => 'type', 'type' => 'select']],
+                'types' => [],
             ]],
         ];
     }
@@ -134,6 +139,15 @@ class ValidatesItemValuesTest extends TestCase
         $this->expectExceptionMessage($message);
 
         $this->assertItemMatchesDefinition(self::definition(), 'pages', [...self::item(), ...$values], 'pages[0]');
+    }
+
+    public function test_a_field_named_type_in_a_resource_without_types_is_a_value(): void
+    {
+        $this->assertItemMatchesDefinition(self::definition(), 'products', ['id' => '1', 'version' => null, 'abilities' => [], 'type' => 'book']);
+
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessage('products[0].type: a select value is the value of an option');
+        $this->assertItemMatchesDefinition(self::definition(), 'products', ['id' => '1', 'version' => null, 'abilities' => [], 'type' => ['book']], 'products[0]');
     }
 
     public function test_an_item_of_a_type_the_resource_does_not_have_fails(): void

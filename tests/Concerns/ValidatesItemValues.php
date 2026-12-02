@@ -128,8 +128,8 @@ trait ValidatesItemValues
     }
 
     /**
-     * Checks the items of a response of the API, by its operation: lists, items, and the
-     * results of the search.
+     * Checks the items of a response of the API, by its operation: lists, items, the current
+     * item of a version conflict, and the results of the search.
      *
      * @param  array<string, string>  $parameters  the parameters of the operation's path
      */
@@ -137,6 +137,10 @@ trait ValidatesItemValues
     {
         $definition = $this->itemDefinitions;
         $this->itemDefinitions = null;
+        // A version conflict (412) gives the current item
+        if (is_array($body) && is_array($body['current'] ?? null) && $template === '/resources/{resource}/{id}') {
+            $body = ['data' => $body['current']];
+        }
         if (! is_array($body) || ! array_key_exists('data', $body)) {
             return;
         }
@@ -176,7 +180,8 @@ trait ValidatesItemValues
         Assert::assertNotNull($resource, sprintf('%s: no resource %s in the definition.', $label, $resourceId));
         Assert::assertIsArray($item, sprintf('%s: an item is an object.', $label));
         $fields = $resource['fields'];
-        if (isset($item['type']) && isset($resource['types'])) {
+        // In a resource without types, `type` can be the value of a field
+        if (isset($item['type']) && ($resource['types'] ?? []) !== []) {
             $type = array_values(array_filter($resource['types'], fn (array $type): bool => $type['id'] === $item['type']));
             Assert::assertCount(1, $type, sprintf('%s: no type %s in resource %s.', $label, json_encode($item['type']), $resourceId));
             $fields = [...$fields, ...($type[0]['fields'] ?? [])];

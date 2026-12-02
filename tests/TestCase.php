@@ -54,7 +54,7 @@ class TestCase extends BaseTestCase
         if ($api !== null) {
             $this->assertMatchesOpenApi($method, substr($path, strlen($api)), $response);
             $operation = self::operationOf($method, substr($path, strlen($api)));
-            if ($operation !== null && $response->isSuccessful()) {
+            if ($operation !== null && ($response->isSuccessful() || $response->getStatusCode() === 412)) {
                 $this->assertItemsOfResponseMatchDefinition(strtolower($method), $operation[0], $operation[1], json_decode((string) $response->getContent(), true));
             }
         }
