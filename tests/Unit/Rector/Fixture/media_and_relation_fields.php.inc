@@ -99,11 +99,11 @@ class Venues extends Resource
             Relation::make('events')->multiple(),
             Group::make('address')->fields([
                 Text::make('street')->label(__('fields.street')),
-                // TODO(panneau-5): 'city' was required in some locales (isRequired([...])): 5.x requires every locale
-                Text::make('city')->localized()->required(),
+                Text::make('city')->localized()->requiredLocales(['fr']),
             ]),
             Select::make('status')->options(['open' => 'Open', 'closed' => 'Closed'])->default('open'),
             Select::make('size')->options(['s', 'm', 'l']),
+            // TODO(panneau-5): 'phone' is a Tel: its values are in E.164 (+15145550199). List its column in panneau.phones.columns and run panneau:convert-phones (--dry-run -v first), or its forms refuse the numbers kept as typed
             Tel::make('phone')->onlyForTypes(['venue']),
             // TODO(panneau-5): 'code' is a Password: write-only and required to create only in 5.x. hashed(false) leaves the hashing to the repository, as in 1.x: remove it if neither the repository nor the model hashes. Not a password? Use Text
             Password::make('code')->hashed(false),

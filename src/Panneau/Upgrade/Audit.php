@@ -1016,7 +1016,53 @@ final class Audit
             $uses->add(class_basename($class).' ×'.$count.' ('.$this->fields[$class][0].')', $this->fields[$class][1]);
         }
         $this->auditPasswords($uses);
+        $this->auditPhones($uses);
         $this->auditRangesAndAmounts($uses);
+    }
+
+    /**
+     * The `Tel` fields whose column `panneau.phones.columns` doesn't name: 5.x keeps numbers in
+     * E.164, and the forms refuse those that 1.x kept as typed until `panneau:convert-phones`
+     * converts them. A `Telephone` that Rector converted is no longer counted with the 1.x
+     * fields, so this is the reminder that stays until the deployment (#356). A column is named
+     * by its name (`contacts.phone`) or the last key of its path in JSON (`orders.data:contact.phone`).
+     */
+    private function auditPhones(Section $uses): void
+    {
+        $columns = Php::get($this->config, 'phones.columns');
+        if ($columns !== null && ! $columns instanceof Expr\Array_) {
+            // Not a literal: its columns can't be read
+            return;
+        }
+        $named = [];
+        foreach (Php::items($columns) as $key => $value) {
+            $column = is_string($key) ? $key : Php::value($value);
+            if (is_string($column)) {
+                $path = explode(':', $column, 2);
+                $named[] = Str::afterLast($path[0], '.');
+                if (isset($path[1])) {
+                    $named[] = Str::afterLast($path[1], '.');
+                }
+            }
+        }
+        foreach ($this->sourceFiles() as $file) {
+            foreach ([...$this->code->find($file, Expr\StaticCall::class), ...$this->code->find($file, Expr\New_::class)] as $call) {
+                $make = $call instanceof Expr\StaticCall;
+                if (! $call->class instanceof Node\Name || $call->class->toString() !== 'Panneau\\Fields\\Tel'
+                    || ($make && ! ($call->name instanceof Node\Identifier && $call->name->toString() === 'make'))) {
+                    continue;
+                }
+                $name = Php::value(Php::args($call)[0]->value ?? null);
+                if (is_string($name) && in_array($name, $named, true)) {
+                    continue;
+                }
+                $uses->add(
+                    sprintf('%s(%s) without its column in panneau.phones.columns', $make ? 'Tel::make' : 'new Tel', Php::describe(Php::args($call)[0]->value ?? null, 30)),
+                    'manual: Tel values are in E.164 (+15145550199): list its column in panneau.phones.columns, then run panneau:convert-phones (--dry-run -v first), or its forms refuse the numbers kept as typed',
+                    $file.':'.$call->getStartLine(),
+                );
+            }
+        }
     }
 
     /**
