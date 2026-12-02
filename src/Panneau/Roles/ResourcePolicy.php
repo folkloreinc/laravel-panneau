@@ -29,7 +29,9 @@ abstract class ResourcePolicy
     protected string $resource;
 
     public function __construct(
+        /** @internal `permits()` is the check a subclass falls back on. */
         protected readonly RoleManager $roles,
+        /** @internal */
         protected readonly ResourceRegistry $resources,
     ) {}
 
@@ -83,6 +85,7 @@ abstract class ResourcePolicy
             && $this->roles->owns($user, $this->resourceInstance(), $item);
     }
 
+    /** @internal */
     protected function resourceInstance(): Resource
     {
         return $this->resources->find($this->resource)

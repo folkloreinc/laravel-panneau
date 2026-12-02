@@ -48,9 +48,12 @@ class Media extends Field
 
     /**
      * @var list<string>
+     *
+     * @internal
      */
     protected array $resources = [];
 
+    /** @internal */
     protected bool $transforms = true;
 
     public function type(): string
@@ -190,6 +193,8 @@ class Media extends Field
      *
      * @param  array<array-key, mixed>  $ratios
      * @return list<string>
+     *
+     * @internal
      */
     protected static function ratioList(array $ratios): array
     {
@@ -245,6 +250,8 @@ class Media extends Field
 
     /**
      * The id of a value: an id, or an object with an `id`.
+     *
+     * @internal
      */
     public static function idOf(mixed $value): ?string
     {

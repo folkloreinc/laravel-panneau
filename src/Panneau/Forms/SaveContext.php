@@ -43,6 +43,9 @@ final class SaveContext
      * @param  (Closure(mixed): ?Upload)|null  $uploads  Resolves an upload reference for the user.
      * @param  AgentCaller|null  $agent  The agent that saves the item through a tool, for the
      *                                   fields and revisions that record it. Null outside tools.
+     *
+     * @internal Built by Panneau's operations. Tests submit values with
+     * `Panneau\Testing\SubmitsFields`.
      */
     public function __construct(
         public readonly FormMode $mode = FormMode::Create,

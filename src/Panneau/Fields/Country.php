@@ -14,6 +14,7 @@ use Panneau\Forms\ValidationContext;
  */
 class Country extends Field
 {
+    /** @internal */
     protected bool $multiple = false;
 
     /**

@@ -42,6 +42,8 @@ final class RuleSet
 
     /**
      * @return array<string, list<mixed>>
+     *
+     * @internal Read by `Form`.
      */
     public function rules(): array
     {
@@ -50,6 +52,8 @@ final class RuleSet
 
     /**
      * @return array<string, string>
+     *
+     * @internal Read by `Form`.
      */
     public function messages(): array
     {
@@ -58,6 +62,8 @@ final class RuleSet
 
     /**
      * @return array<string, string>
+     *
+     * @internal Read by `Form`.
      */
     public function attributes(): array
     {
