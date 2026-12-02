@@ -2,6 +2,7 @@
 
 namespace App\Panneau\Resources;
 
+use Panneau\Fields\Password;
 use Panneau\Fields\Text;
 use Panneau\Lists\ResourceList;
 use Panneau\Resources\Resource;
@@ -15,7 +16,11 @@ class TagsResource extends Resource
 
     public function fields(): array
     {
-        return [Text::make('name')->localized()->required()->label(__('fields.name'))];
+        return [
+            Text::make('name')->localized()->required()->label(__('fields.name')),
+            // Written for 5.x: no TODO (#363)
+            Password::make('password')->hashed(),
+        ];
     }
 
     public function list(ResourceList $list): ResourceList
@@ -29,6 +34,7 @@ class TagsResource extends Resource
 namespace App\Panneau\Resources;
 
 use App\Contracts\Repositories\Tags;
+use Panneau\Fields\Password;
 use Panneau\Fields\Text;
 use Panneau\Lists\ResourceList;
 use Panneau\Resources\Resource;
@@ -42,7 +48,11 @@ class TagsResource extends Resource
 
     public function fields(): array
     {
-        return [Text::make('name')->localized()->required()->label(__('fields.name'))];
+        return [
+            Text::make('name')->localized()->required()->label(__('fields.name')),
+            // Written for 5.x: no TODO (#363)
+            Password::make('password')->hashed(),
+        ];
     }
 
     public function list(ResourceList $list): ResourceList

@@ -139,11 +139,12 @@ final class ResourceTypesRector extends AbstractRector
 
     /**
      * Whether a 1.x type is a block type, which becomes a `BlockType` of a repeater rather than a
-     * resource type: its name says so, or it extends the `BlockWithBlocks` of laravel-folklore.
+     * resource type: its short name says so, or it extends the `BlockWithBlocks` of laravel-folklore.
      */
     public static function isBlockType(string $class, ?string $parent, ProjectClasses $classes): bool
     {
-        return str_contains($class, 'Block') || $classes->isA($parent ?? $class, ['Folklore\\Panneau\\Resources\\BlockWithBlocks']);
+        return preg_match(V1::BLOCK_TYPE_PATTERN, class_basename($class)) === 1
+            || $classes->isA($parent ?? $class, ['Folklore\\Panneau\\Resources\\BlockWithBlocks']);
     }
 
     /**

@@ -925,7 +925,8 @@ final class Audit
      */
     private function isBlockType(string $class): bool
     {
-        return str_contains($class, 'Block') || $this->code->isA($class, ['Folklore\\Panneau\\Resources\\BlockWithBlocks']);
+        return preg_match(V1::BLOCK_TYPE_PATTERN, class_basename($class)) === 1
+            || $this->code->isA($class, ['Folklore\\Panneau\\Resources\\BlockWithBlocks']);
     }
 
     // Fields
