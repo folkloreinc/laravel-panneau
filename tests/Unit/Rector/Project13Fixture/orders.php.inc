@@ -70,6 +70,7 @@ class Invoices extends Resource
     {
         return \App\Repositories\Invoices::class;
     }
+    // TODO(panneau-5): this toItem() resolves the 1.x JsonResource, which shaped items for the 1.x admin. 5.x reads the value of each field without it; with a toItem() of its own, lists read every value, relations included, and relations and media are referenced from what it returns, which should be the stored values (ids, not nested JsonResources). Keep it for computed values only, or delete it
     public function toItem(object $item): array
     {
         return InvoiceResource::make($item)->resolve();

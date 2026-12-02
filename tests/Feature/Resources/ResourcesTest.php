@@ -3,6 +3,7 @@
 namespace Panneau\Tests\Feature\Resources;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Collection;
 use InvalidArgumentException;
 use LogicException;
@@ -289,6 +290,22 @@ class ResourcesTest extends TestCase
 
         $this->assertSame(['id' => 'a', 'version' => null, 'abilities' => $item['abilities'], 'title' => 'T!'], $item);
     }
+
+    public function test_a_to_item_that_resolves_a_1x_json_resource(): void
+    {
+        // What ResourcePropertiesRector writes for a 1.x $jsonResource, with a TODO (#360)
+        $registry = $this->app->make(ResourceRegistry::class);
+        $registry->register([new PostsWithJsonResource, AuthorsResource::class, new TagsResource]);
+        $author = Author::query()->create(['name' => 'Ada']);
+        $post = Post::query()->create(['title' => 'Title', 'author_id' => $author->id]);
+
+        // resolve() leaves the nested JsonResource of the relation as is: the item can't be
+        // serialized, which is why the rule leaves a TODO on that toItem()
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Expected an instance of TestApp\\Models\\Author, got '.AuthorJsonResource::class);
+
+        $this->app->make(ItemSerializer::class)->serialize($registry->find('posts-with-json'), $post, ['title', 'author']);
+    }
 }
 
 class BlogPosts extends Resource
@@ -324,5 +341,33 @@ class BlogPostsWithActions extends BlogPosts
     public function actions(): array
     {
         return $this->actions;
+    }
+}
+
+class PostsWithJsonResource extends PostsResource
+{
+    public function toItem(object $item): array
+    {
+        return PostJsonResource::make($item)->resolve();
+    }
+}
+
+class PostJsonResource extends JsonResource
+{
+    public function toArray($request): array
+    {
+        return [
+            'id' => $this->id,
+            'title' => $this->title,
+            'author' => new AuthorJsonResource($this->author),
+        ];
+    }
+}
+
+class AuthorJsonResource extends JsonResource
+{
+    public function toArray($request): array
+    {
+        return ['id' => $this->id, 'name' => $this->name];
     }
 }

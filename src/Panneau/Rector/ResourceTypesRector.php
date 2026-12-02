@@ -98,7 +98,7 @@ final class ResourceTypesRector extends AbstractRector
                 ? $this->getName($value->class) : null;
             if ($property === 'jsonResource' && $class !== null && $node->getMethod('toItem') === null) {
                 $factory = new BuilderFactory;
-                $stmts[] = $factory->method('toItem')->makePublic()
+                $stmts[] = ResourcePropertiesRector::withTodo($factory->method('toItem')->makePublic()
                     ->addParam($factory->param('item')->setType('object'))
                     ->addParam($factory->param('values')->setType('array'))
                     ->setReturnType('array')
@@ -106,7 +106,7 @@ final class ResourceTypesRector extends AbstractRector
                         new Expr\StaticCall(new FullyQualified($class), 'make', [new Node\Arg(new Expr\Variable('item'))]),
                         'resolve',
                     )))
-                    ->getNode();
+                    ->getNode(), ResourcePropertiesRector::JSON_RESOURCE_TODO);
                 $changed = true;
 
                 continue;
