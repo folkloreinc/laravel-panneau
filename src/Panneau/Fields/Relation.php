@@ -15,8 +15,10 @@ use Panneau\Forms\ValidationContext;
  */
 class Relation extends Field
 {
+    /** @internal */
     protected ?string $resource = null;
 
+    /** @internal */
     protected bool $multiple = false;
 
     public function type(): string

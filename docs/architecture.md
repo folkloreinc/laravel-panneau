@@ -521,7 +521,7 @@ Each `BlockType` is also built once per request and locale ([#246](https://githu
 
 ### Compound fields
 
-A compound field ([panneau-js decision 0065](https://github.com/folkloreinc/panneau-js/blob/v5.x/docs/decisions/0065-compound-fields.md)) is a type of a plugin made of sub-fields. In PHP, it is a subclass of `Group` or `Repeater` whose `type()` isn't built in: the definition gives that type, its `fields`, and `multiple` for a repeater, and the field validates, saves and serializes as the group or the repeater it is. The app lays it out with the type's plugin, or shows a group or a repeater without it.
+A compound field ([panneau-js decision 0065](https://github.com/folkloreinc/panneau-js/blob/v5.x/docs/decisions/0065-compound-fields.md)) is a type of a plugin made of sub-fields. In PHP, it is a subclass of `Group` or `Repeater` whose `type()` isn't built in, and which sets its sub-fields with `fields()` in its constructor ([Public API](#field-types)): the definition gives that type, its `fields`, and `multiple` for a repeater, and the field validates, saves and serializes as the group or the repeater it is. The app lays it out with the type's plugin, or shows a group or a repeater without it.
 
 ```php
 Credits::make('credits')->people(PeopleResource::class)->roles(RolesResource::class)->append([Textarea::make('note')]),
@@ -1481,6 +1481,34 @@ Page::dashboard('activity')->label(__('Activity'))->period(['7d', '30d', 'month'
       }
   }
   ```
+
+## Public API
+
+What 5.x keeps stable, as decided for [#345](https://github.com/folkloreinc/laravel-panneau/issues/345). **The public API is as small as possible.** A member is public only when these docs or a stub tell a site or a plugin to use it, or when a known consumer needs it outside its tests. Everything else is marked `@internal`, or is `private` or `final`. Promoting a member later is additive; the reverse needs a major release. The member-by-member list, with the reasons, is in [`public-api-proposal.md`](public-api-proposal.md).
+
+### Field types
+
+A field type of a plugin or a site extends `Field`, or a built-in type:
+
+- **Its definition:** override `typeDefinition()`, the only way to add to a definition. Its properties replace the common ones of the same name, except `settings`, which go under those set with `settings()`. `toDefinition()` is `final`.
+- **Its configuration:** read it through the getters, and set it through the setters, in the constructor if needed. Protected properties are `@internal`, except `Field::$name`. A `Slug` that is unique by default turns that off with `notUnique()`.
+- **Its value:** override `readValue(object $item)` to read the raw value elsewhere in the item. `resolve()` serializes it, and the checks of stored references read it. The closure of `resolveUsing()` is `@internal`.
+- **The hooks of its rules:** `valueRules()` (rules of one value), `rule()`, `hasRule()` and `removeRule()` (portable rules), and `toLaravelRule()` (its own portable rules).
+- **The hooks of compound fields:** a subclass of `Group` or `Repeater` calls `fields()` in its constructor and reads `getFields()`. `$fields` is `@internal`.
+- **Tests:** the constructors of `ValidationContext` and `SaveContext`, and `Form::validate()`, are `@internal`. `Panneau\Testing\SubmitsFields::submit($fields, $input, $mode, $item, $locales, $partial)` validates and prepares values as an operation does.
+
+**Waiting for the traversal of nested fields** ([#341](https://github.com/folkloreinc/laravel-panneau/issues/341), decision 0034). The traversal changes these members, so nothing is marked on them yet:
+
+- `serialize()`, `collectRules()`, `extract()` and `prepare()` become `final`;
+- the hooks for one value become the API for subclasses: `serializeValue()`, `collectNestedRules()`, `extractValue()`, `prepareValue()` and `prepareAbsent()`;
+- `Form::rules()`, `extract()` and `prepare()`, `ValidationContext::nested()` and `Repeater::fieldsOfBlock()` become `@internal`, and `fieldsOfBlock()` is then removed;
+- `Repeater::$types` becomes `private`, since a container describes its children through `fieldSets()` and `levels()`.
+
+### Other classes
+
+- **`ItemSerializer`** is `@internal` and `final`: operations serialize items through it. A service that gives the reference to a related item will be added when a site needs one.
+- **`ResourcePolicy`:** a policy sets `$resource`, and overrides its abilities or falls back on `permits()`. `$roles` and `$resources` are `@internal`.
+- **Helpers** are `@internal`: `Media::idOf()`, `Select::normalizeOptions()`, `Slug::copyValue()` and `Field::regex()`.
 
 ## laravel-folklore
 

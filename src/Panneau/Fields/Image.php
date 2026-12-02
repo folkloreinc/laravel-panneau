@@ -27,13 +27,18 @@ class Image extends Media
 
     /**
      * @var list<string>|null
+     *
+     * @internal
      */
     protected ?array $ratios = null;
 
+    /** @internal */
     protected ?bool $rotate = null;
 
+    /** @internal */
     protected ?bool $focalPoint = null;
 
+    /** @internal */
     protected ?string $transformBase = null;
 
     public function __construct(string $name)

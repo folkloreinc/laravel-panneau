@@ -8,12 +8,19 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ### Added
 
+- `Field::readValue(object $item)`, the raw value of a field in an item, which a field type overrides to read it elsewhere; `Slug::notUnique()`; `Panneau\Testing\SubmitsFields::submit()`, which validates and prepares values as an operation does, for the tests of field types (#345).
 - `requiredLocales([...])` requires a localized field in some locales only, for content that only has its main locale; the definition sends them in the rule, `{ "rule": "required", "locales": ["fr"] }`, and `isRequiredIn($locale)` tells whether a locale is required (#325).
 - `Repeater::getFields()`, as on `Group` (#326).
 - `Repeater::fieldsOfBlock($block)`: the fields of a block, those of its type in a repeater with types (#117).
 
 ### Changed
 
+- **Breaking.** The public API of the field classes is marked (#345, docs/architecture.md "Public API"):
+  - `Field::toDefinition()` is `final`: a type adds to its definition in `typeDefinition()`, whose `settings` now go under those set with `settings()` (`Password` and `Tel` moved there);
+  - protected properties of the field types are `@internal`, except `Field::$name`; subclasses use the getters, the setters, `readValue()` and `notUnique()`. `Credits` and `Sessions` set their sub-fields with `fields()`;
+  - `ItemSerializer`, the constructors of `ValidationContext` and `SaveContext`, the closures of `ValidationContext`, `Form::validate()`, `RuleSet::rules()`/`messages()`/`attributes()`, `ResourcePolicy::$roles`/`$resources`/`resourceInstance()`, `Media::idOf()`, `Select::normalizeOptions()`, `Slug::copyValue()`, `Field::regex()` and the helpers of `AcceptsFiles` and `Media` are `@internal`;
+  - `Slug::suggest()`, `Field::appliesIn()` and `Field::portableLaravelRules()` are `private`.
+  The members that the traversal of nested fields changes (decision 0034) are marked with it.
 - **Behaviour change.** Saving a `relation`, the page of a `link` or a `media` requires that the user may view the related item, through its resource's policy (`view`, the ability the show operation checks), on top of finding it within the resource's scope: otherwise the value is a `422` on its path, as an unknown id. It applies to creating, updating and running actions, over HTTP and through the agent tools. A value the item already stores at the same place is only checked within the scope, so items that keep a related item the user can't view still save. A related resource without a policy is allowed only with `Panneau::allowWithoutPolicies()`, as its items are in the show operation: give it a policy whose `view` allows the users who pick its items. There is no setting to turn it off. The `validationContext()` of the operations takes the user, and the `relationExists` and `media` closures of `ValidationContext` take a third, optional argument.
 - `docs/architecture.md` describes the `laravel-folklore` adapter as it is built: on the typed query, with its scope, version, ids and unique slugs (#116).
 - `composer.json` declares a `conflict` with `folklore/laravel-mediatheque` `>=2.0.0-alpha.1 <2.0.0-alpha.8`, the alphas that can't replace a media's file or give its transform: `MediathequeResource` would fail at runtime with them. 1.x stays allowed (#103).
@@ -21,6 +28,7 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ### Removed
 
+- `Field::filled()`, which nothing called; `Values::filled()` is the same (#345).
 - `MediaReferences::preload()`: nothing calls it since the global search preloads its results with `ItemSerializer::preload()`, which also finds the media of `media` fields (#343).
 
 ### Fixed
