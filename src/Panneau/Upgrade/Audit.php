@@ -1220,7 +1220,7 @@ final class Audit
     private function isUrlGenerator(string $file, Node $expr): bool
     {
         return $this->isFacade($expr, 'URL')
-            || ($expr instanceof Expr\FuncCall && $this->callName($expr) === 'url' && $expr->getArgs() === [])
+            || ($expr instanceof Expr\FuncCall && $this->callName($expr) === 'url' && $this->hasNoArguments($expr))
             || $this->isAppBinding($expr, 'url')
             || ($expr instanceof Expr\Variable && $expr->name === 'url')
             || $this->isTyped($file, $expr, ['Illuminate\\Routing\\UrlGenerator', 'Illuminate\\Contracts\\Routing\\UrlGenerator']);
@@ -1234,7 +1234,7 @@ final class Audit
     private function isRequest(string $file, Node $expr): bool
     {
         return $this->isFacade($expr, 'Request')
-            || ($expr instanceof Expr\FuncCall && $this->callName($expr) === 'request' && $expr->getArgs() === [])
+            || ($expr instanceof Expr\FuncCall && $this->callName($expr) === 'request' && $this->hasNoArguments($expr))
             || $this->isAppBinding($expr, 'request')
             || $this->isTyped($file, $expr, ['Illuminate\\Http\\Request', 'Illuminate\\Foundation\\Http\\FormRequest'], 'request');
     }
@@ -1246,7 +1246,7 @@ final class Audit
      */
     private function isRoute(string $file, Node $expr): bool
     {
-        if (($expr instanceof Expr\MethodCall || $expr instanceof Expr\NullsafeMethodCall) && $this->callName($expr) === 'route' && $expr->getArgs() === []) {
+        if (($expr instanceof Expr\MethodCall || $expr instanceof Expr\NullsafeMethodCall) && $this->callName($expr) === 'route' && $this->hasNoArguments($expr)) {
             return $this->isRequest($file, $expr->var);
         }
         if ($expr instanceof Expr\StaticCall) {
@@ -1286,7 +1286,8 @@ final class Audit
         if (! $expr instanceof Expr\Variable || ! is_string($expr->name)) {
             return false;
         }
-        $type = null;
+        // No parameter of that name: a local variable, which only its name tells
+        $types = [];
         $span = PHP_INT_MAX;
         foreach ($this->code->find($file, Node\FunctionLike::class) as $function) {
             if ($function->getStartLine() > $expr->getStartLine() || $function->getEndLine() < $expr->getEndLine()
@@ -1295,16 +1296,59 @@ final class Audit
             }
             foreach ($function->getParams() as $param) {
                 if ($param->var instanceof Expr\Variable && $param->var->name === $expr->name) {
-                    $type = $param->type instanceof Node\Name ? $param->type->toString() : null;
+                    $types = $this->typeNames($param->type);
                     $span = $function->getEndLine() - $function->getStartLine();
                 }
             }
         }
-        if ($type === null) {
+        // A type without a class (string): not the framework's
+        if ($types === null) {
+            return false;
+        }
+        // No type at all: only its name tells
+        if ($types === []) {
             return $expr->name === $conventional;
         }
 
-        return in_array($type, $classes, true) || $this->code->isA($type, $classes);
+        foreach ($types as $type) {
+            if (in_array($type, $classes, true) || $this->code->isA($type, $classes)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The class names of a parameter's type, unwrapping `?Request` and `Request|Foo`: an empty
+     * list for a parameter without a type, null for a type without a class (`string`).
+     *
+     * @return list<string>|null
+     */
+    private function typeNames(?Node $type): ?array
+    {
+        if ($type === null) {
+            return [];
+        }
+        if ($type instanceof Node\NullableType) {
+            return $this->typeNames($type->type);
+        }
+        if ($type instanceof Node\UnionType || $type instanceof Node\IntersectionType) {
+            $names = array_merge(...array_map(fn (Node $part): array => $this->typeNames($part) ?? [], $type->types));
+
+            return $names === [] ? null : $names;
+        }
+
+        return $type instanceof Node\Name ? [$type->toString()] : null;
+    }
+
+    /**
+     * Whether a call is made without arguments: not a first-class callable (`url(...)`), whose
+     * getArgs() fails (#184).
+     */
+    private function hasNoArguments(Expr\CallLike $call): bool
+    {
+        return ! $call->isFirstClassCallable() && Php::args($call) === [];
     }
 
     /**
@@ -1321,7 +1365,7 @@ final class Audit
         }
         foreach ($this->sourceFiles() as $file) {
             // 5.x code says what it wants: the Rector rules leave it alone too
-            if (preg_match(V1::FIVE_X_FILE_PATTERN, (string) $this->code->read($file)) === 1) {
+            if (V1::isFiveXCode((string) $this->code->read($file))) {
                 continue;
             }
             foreach ([...$this->code->find($file, Expr\StaticCall::class), ...$this->code->find($file, Expr\New_::class)] as $call) {
@@ -2050,8 +2094,8 @@ final class Audit
                 }
                 $receiver = $call instanceof Expr\StaticCall ? $call->class : $call->var;
                 $isMacro = $name === 'resourceRoute'
-                    ? $call->getArgs() !== [] && $this->isUrlGenerator($file, $receiver)
-                    : $call->getArgs() === [] && ($this->isRequest($file, $receiver) || $this->isRoute($file, $receiver));
+                    ? Php::args($call) !== [] && $this->isUrlGenerator($file, $receiver)
+                    : Php::args($call) === [] && ($this->isRequest($file, $receiver) || $this->isRoute($file, $receiver));
                 if ($isMacro) {
                     $section->add("{$name}()", 'manual: '.V1::ROUTE_MACROS[$name].' (5.x has no such macro)', $file.':'.$call->getStartLine());
                 }

@@ -203,10 +203,10 @@ final class V1
     ];
 
     /**
-     * A file of 5.x code: it names a class of `Panneau\\Resources`, `Lists`, `Forms` or `Layout`,
-     * which 1.x doesn't have. `FieldCallsRector` and `--check` leave its fields alone.
+     * A name of 5.x code: a class of `Panneau\\Resources`, `Lists`, `Forms` or `Layout`, which 1.x
+     * doesn't have, imported or fully qualified, but not `Folklore\\Panneau\\…`. See isFiveXCode().
      */
-    public const FIVE_X_FILE_PATTERN = '/(?<![\\w\\\\])Panneau\\\\(Resources|Lists|Forms|Layout)\\\\/';
+    public const FIVE_X_NAME_PATTERN = '/(?<![\\w\\\\])\\\\?Panneau\\\\(Resources|Lists|Forms|Layout)\\\\/';
 
     /**
      * Builder methods of 1.x fields: the 5.x method (null: removed), and what's left to do, with
@@ -343,4 +343,21 @@ final class V1
      * Keys of 1.x configs that 5.x configs don't have, to tell them apart.
      */
     public const CONFIG_KEYS = ['routes', 'intl', 'only_declared_fields'];
+
+    /**
+     * Whether a file is 5.x code: its code, not its comments, names a class of 5.x
+     * (`FIVE_X_NAME_PATTERN`). `FieldCallsRector` and `--check` leave its fields alone.
+     */
+    public static function isFiveXCode(string $content): bool
+    {
+        $code = '';
+        foreach (token_get_all($content) as $token) {
+            if (is_array($token) && in_array($token[0], [T_COMMENT, T_DOC_COMMENT], true)) {
+                continue;
+            }
+            $code .= is_array($token) ? $token[1] : $token;
+        }
+
+        return preg_match(self::FIVE_X_NAME_PATTERN, $code) === 1;
+    }
 }

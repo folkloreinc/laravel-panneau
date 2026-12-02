@@ -712,12 +712,51 @@ class UpgradeCommandTest extends TestCase
             }
             PHP);
 
+        // Fully qualified, without a use
+        file_put_contents($this->project.'/app/Panneau/Resources/Landings2.php', <<<'PHP'
+            <?php
+
+            namespace App\Panneau\Resources;
+
+            use Folklore\Panneau\Fields\PageSlug;
+
+            class Landings2 extends \Panneau\Resources\Resource
+            {
+                public function fields(): array
+                {
+                    return [PageSlug::make('fq')];
+                }
+            }
+            PHP);
+        // A comment that names a 5.x class doesn't make a file 5.x code
+        mkdir($this->project.'/app/Panneau/Concerns');
+        file_put_contents($this->project.'/app/Panneau/Concerns/HasSlug.php', <<<'PHP'
+            <?php
+
+            namespace App\Panneau\Concerns;
+
+            use Folklore\Panneau\Fields\PageSlug;
+
+            /**
+             * The slug of a page (see Panneau\Resources\Resource).
+             */
+            trait HasSlug
+            {
+                public function slugField(): PageSlug
+                {
+                    return PageSlug::make('commented');
+                }
+            }
+            PHP);
+
         // A migrated project that keeps the localized default of laravel-folklore 2, as the
         // Rector rules do
-        $this->assertSame([], array_values(array_filter(
+        $findings = array_values(array_filter(
             $this->audit()->section('field-uses')->findings,
-            fn (Finding $finding): bool => str_starts_with((string) $finding->location, 'app/Panneau/Resources/Landings.php'),
-        )));
+            fn (Finding $finding): bool => str_starts_with((string) $finding->location, 'app/Panneau/Resources/Landings'),
+        ));
+        $this->assertSame([], $findings);
+        $this->assertSame('app/Panneau/Concerns/HasSlug.php:14', $this->finding('field-uses', "PageSlug::make('commented') without localized()")->location);
     }
 
     public function test_the_check_asks_for_the_columns_of_tel_fields_after_the_rector_rules(): void
@@ -834,20 +873,32 @@ class UpgradeCommandTest extends TestCase
             namespace App\Http;
 
             use Closure;
+            use Illuminate\Http\Request;
             use Illuminate\Http\Resources\Json\JsonResource;
+            use Other\Package\Http\Request as OtherRequest;
 
             class Probe extends JsonResource
             {
                 public function handle($request, Closure $next) { return $request->resource(); }
                 public function toArray($request) { return [$request->resource()]; }
                 public function show($route) { return $route->resource(); }
+                // Nullable and union types: the framework's, under any name
+                public function c(?Request $req) { return $req->resource(); }
+                public function d(Request|OtherRequest $req) { return $req->resource(); }
+                // Typed with another class, or with no class: not the macro
+                public function b(?OtherRequest $request) { return $request->resource(); }
+                public function e(string $request) { return $request->resource(); }
+                // First-class callables, which getArgs() can't read (#184): not the macros
+                public function f() { return [url(...)->resourceRoute('a'), request(...)->resource(), request()->route(...)->resource()]; }
             }
             PHP);
         $probe = array_values(array_filter(
             $this->audit()->section('macros')->findings,
             fn (Finding $finding): bool => str_starts_with((string) $finding->location, 'app/Http/Probe.php'),
         ));
-        $this->assertSame(['app/Http/Probe.php:10', 'app/Http/Probe.php:11', 'app/Http/Probe.php:12'], array_map(fn (Finding $finding): ?string => $finding->location, $probe));
+        $locations = array_map(fn (Finding $finding): ?string => $finding->location, $probe);
+        sort($locations, SORT_NATURAL);
+        $this->assertSame(['app/Http/Probe.php:12', 'app/Http/Probe.php:13', 'app/Http/Probe.php:14', 'app/Http/Probe.php:16', 'app/Http/Probe.php:17'], $locations);
     }
 
     public function test_the_check_lists_1x_methods_on_fields_that_keep_their_name(): void
