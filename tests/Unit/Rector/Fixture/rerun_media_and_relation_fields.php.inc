@@ -39,6 +39,7 @@ class Venues extends Resource
             Select::make('status')->options(['open' => 'Open', 'closed' => 'Closed'])->default('open'),
             Select::make('size')->options(['s', 'm', 'l']),
             // TODO(panneau-5): 'phone' was only for some types (onlyForTypes()): resource types are not built yet in 5.x
+            // TODO(panneau-5): 'phone' is a Tel: its values are in E.164 (+15145550199). List its column in panneau.phones.columns and run panneau:convert-phones (--dry-run -v first), or its forms refuse the numbers kept as typed
             Tel::make('phone'),
             // TODO(panneau-5): 'code' is a Password: write-only and required to create only in 5.x. hashed(false) leaves the hashing to the repository, as in 1.x: remove it if neither the repository nor the model hashes. Not a password? Use Text
             Password::make('code')->hashed(false),

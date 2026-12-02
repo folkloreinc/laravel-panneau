@@ -25,6 +25,7 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ### Fixed
 
+- `FieldCallsRector` leaves a TODO on a `Telephone` it converts to `Tel`, and `panneau:install --upgrade --check` lists, as manual, the `Tel` fields of the project whose column `panneau.phones.columns` doesn't name: until `panneau:convert-phones` converts them, the forms refuse the numbers 1.x kept as typed. The reminder no longer disappears once Rector has converted the fields (#356).
 - `FieldCallsRector` leaves a TODO on a field whose `withRules()` is given a closure or a first-class callable: 1.x called it with the request, 5.x calls `rules()` with a `ValidationContext`, whose `item` is the item being updated (#355).
 - `panneau:install --upgrade --check`: a class that extends or implements a 1.x contract is one finding, with the other uses of its file under it, and the lines of a flow list of branches over several lines (`branches: [\n  develop,\n  panneau-5 ]`) in a workflow's triggers are no longer reported (#126).
 - `panneau:install --upgrade` no longer writes `intl.locales` to `locales` when a `LocalizedField::setLocalesResolver()` overrode it: it leaves `locales` null with a TODO naming the resolver and what it returns, and `--check` says so. `--check` reads the request macros (`isPanneau()`…) in `bootstrap/app.php` and `routes/*.php` too, and leaves out of the 1.x route names those the project's own routes declare. `FieldCallsRector` converts the fields that arrow functions make, such as in `array_map()` (#197).
