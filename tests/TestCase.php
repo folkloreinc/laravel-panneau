@@ -52,6 +52,9 @@ class TestCase extends BaseTestCase
         $route = $response->baseRequest?->route();
         $api = $route instanceof Route ? $this->apiOf($route, $path) : null;
         if ($api !== null) {
+            // The method that ran: a multipart update is a `POST` with `_method`, as the REST
+            // adapter of `@panneau/data` sends it
+            $method = $response->baseRequest?->getMethod() ?? $method;
             $this->assertMatchesOpenApi($method, substr($path, strlen($api)), $response);
             $operation = self::operationOf($method, substr($path, strlen($api)));
             if ($operation !== null && ($response->isSuccessful() || $response->getStatusCode() === 412)) {
