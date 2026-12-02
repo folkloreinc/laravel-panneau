@@ -118,7 +118,7 @@ final class V1
         'Folklore\\Panneau\\Fields\\Page' => ['item', 'the Page field of laravel-folklore 2 (a relation to the pages)', self::GROUP_FOLKLORE],
         'Folklore\\Panneau\\Fields\\Block' => ['resource-item', 'manual: a block type of the Blocks field of laravel-folklore 2', self::GROUP_FOLKLORE],
         'Folklore\\Panneau\\Fields\\Blocks' => ['items', 'the Blocks field of laravel-folklore 2 (a repeater of block types)', self::GROUP_FOLKLORE],
-        'Folklore\\Panneau\\Fields\\PageSlug' => ['page-slug', 'the PageSlug field of laravel-folklore 2 (a slug with unique() and url())', self::GROUP_FOLKLORE],
+        'Folklore\\Panneau\\Fields\\PageSlug' => ['page-slug', 'the PageSlug field of laravel-folklore 2 (a slug with unique() and url()), localized there: ->localized(false) keeps a column that holds a string', self::GROUP_FOLKLORE],
         'Folklore\\Panneau\\Fields\\PageSlugLocalized' => ['page-slug-localized', 'the PageSlug field of laravel-folklore 2, localized by default', self::GROUP_FOLKLORE],
     ];
 

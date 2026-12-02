@@ -85,7 +85,12 @@ final class FieldCallsRector extends AbstractRector
         self::FIELDS.'Item' => [self::FIELDS.'Relation', [], 'a relation: name the related resource with resource()'],
         self::FIELDS.'ResourceItem' => [self::FIELDS.'Relation', []],
         self::FIELDS.'ResourceItems' => [self::FIELDS.'Relation', ['multiple']],
-        self::FOLKLORE.'PageSlugLocalized' => [self::FOLKLORE.'PageSlug', []],
+        // localized() is the default in laravel-folklore 2: said, so that the result isn't
+        // taken for a 1.x PageSlug
+        self::FOLKLORE.'PageSlugLocalized' => [self::FOLKLORE.'PageSlug', ['localized']],
+        // Localized in laravel-folklore 2: the 1.x one wasn't, only in a file of 1.x code (#364)
+        self::FOLKLORE.'PageSlug' => [self::FOLKLORE.'PageSlug', ['localized:false']],
+        self::FOLKLORE.'Block' => [self::FIELDS.'Relation', [], 'a 1.x Block, which laravel-folklore 2 doesn\'t have: a relation to the blocks resource (resource()), or a block type of its Blocks field'],
     ];
 
     /**
@@ -233,6 +238,10 @@ final class FieldCallsRector extends AbstractRector
         $name = $this->fieldName($root);
         $isOwnClass = ! isset(self::CLASSES[$class]) && ! str_starts_with($class, self::FOLKLORE);
         [$target, $extras] = self::CLASSES[$class] ?? [$class, []];
+        if ($class === self::FOLKLORE.'PageSlug' && ! $this->isOneXFile()) {
+            // The same name in laravel-folklore 2: a file the rules converted, or written for 2.x
+            $extras = [];
+        }
         // The calls the chain already has, on a second run of a class that keeps its name
         $existing = array_map(fn (Expr\MethodCall $call): ?string => $this->getName($call->name), $calls);
         $extras = array_values(array_filter($extras, fn (string $extra): bool => ! in_array(explode(':', $extra)[0], $existing, true)));
@@ -331,7 +340,7 @@ final class FieldCallsRector extends AbstractRector
         foreach ($extras as $extra) {
             $field = match (true) {
                 str_starts_with($extra, 'accept:') => new Expr\MethodCall($field, 'accept', [new Arg($this->nodeFactory->createArray([substr($extra, 7)]))]),
-                $extra === 'hashed:false' => new Expr\MethodCall($field, 'hashed', [new Arg($this->nodeFactory->createFalse())]),
+                str_ends_with($extra, ':false') => new Expr\MethodCall($field, explode(':', $extra)[0], [new Arg($this->nodeFactory->createFalse())]),
                 default => new Expr\MethodCall($field, $extra),
             };
         }
