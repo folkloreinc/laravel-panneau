@@ -234,7 +234,10 @@ final class FieldCallsRector extends AbstractRector
         $todo = $conversion['todo'] ?? null;
         // A class of an extension that keeps its name: its calls and its TODO in 1.x code only (a
         // file or a chain), since 5.x code that uses the class is written for 5.x (#348)
+        $undecided = [];
         if (! isset(self::CLASSES[$class]) && $target === $class && ! $this->isOneXFile() && ! $this->isOneXChain($root, $calls)) {
+            // Neither 1.x nor 5.x (a trait, a helper): a TODO says what 1.x code needs (#364)
+            $undecided = $this->isFiveXFile() ? [] : $added;
             $added = [];
             $todo = null;
         }
@@ -247,6 +250,18 @@ final class FieldCallsRector extends AbstractRector
             $existing[] = $method !== null ? (self::METHODS[$method][0] ?? null) : null;
         }
         $added = array_filter($added, fn (string $method): bool => ! in_array($method, $existing, true), ARRAY_FILTER_USE_KEY);
+        $undecided = array_filter($undecided, fn (string $method): bool => ! in_array($method, $existing, true), ARRAY_FILTER_USE_KEY);
+        if ($undecided !== []) {
+            // Until the chain calls these methods, with any arguments
+            $todos[] = sprintf(
+                '%s may be a 1.x %s: add %s if it is 1.x code (%s), or call %s as 5.x code wants, to settle it',
+                $name,
+                class_basename($class),
+                implode('', array_map(fn (string $method, array $arguments): string => '->'.$method.'('.implode(', ', array_map(self::literal(...), $arguments)).')', array_keys($undecided), $undecided)),
+                $extensions->fields()[$class][1] ?? $class,
+                implode(', ', array_map(fn (string $method): string => $method.'()', array_keys($undecided))),
+            );
+        }
         if ($class === self::FIELDS.'Password' && $added !== [] && ! $this->isOneXFile() && ! $this->isOneXChain($root, $calls)) {
             // The same class in 5.x, which hashes: a Password of a file of 5.x code, or whose
             // hashed(false) was removed, stays as it is. Elsewhere (a trait, a helper), a TODO
@@ -360,6 +375,18 @@ final class FieldCallsRector extends AbstractRector
         }
 
         return $field;
+    }
+
+    /**
+     * A literal argument of a `FieldConversion`, as PHP code: `false`, `'blocks'`, `['image/*']`.
+     */
+    private static function literal(mixed $value): string
+    {
+        if (is_array($value)) {
+            return '['.implode(', ', array_map(self::literal(...), $value)).']';
+        }
+
+        return $value === null ? 'null' : var_export($value, true);
     }
 
     /**

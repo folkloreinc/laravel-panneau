@@ -657,6 +657,41 @@ class UpgradeCommandTest extends TestCase
         $this->assertSame('app/Http/Fields.php:15', $this->finding('field-uses', "new Password('secret') without hashed()")->location);
     }
 
+    public function test_the_check_lists_page_slugs_of_laravel_folklore_that_dont_say_if_they_are_localized(): void
+    {
+        $this->project('v1.4');
+        mkdir($this->project.'/app/Panneau/Concerns');
+        file_put_contents($this->project.'/app/Panneau/Concerns/HasPageFields.php', <<<'PHP'
+            <?php
+
+            namespace App\Panneau\Concerns;
+
+            use Folklore\Panneau\Fields\PageSlug;
+
+            trait HasPageFields
+            {
+                public function pageFields(): array
+                {
+                    return [
+                        PageSlug::make('slug'),
+                        PageSlug::make('slug2')->label('Slug'),
+                        PageSlug::make('path')->localized(),
+                        PageSlug::make('handle')->localized(false),
+                    ];
+                }
+            }
+            PHP);
+
+        // #364: localized in laravel-folklore 2, not in 1.1; saying it settles it, either way
+        $slug = $this->finding('field-uses', "PageSlug::make('slug') without localized()");
+        $this->assertSame('app/Panneau/Concerns/HasPageFields.php:12', $slug->location);
+        $this->assertTrue($slug->isManual());
+        $this->assertStringContainsString('->localized(false) keeps a column that holds a string', $slug->target);
+        $this->assertSame('app/Panneau/Concerns/HasPageFields.php:13', $this->finding('field-uses', "PageSlug::make('slug2') without localized()")->location);
+        $this->assertNull($this->audit()->section('field-uses')->find("PageSlug::make('path') without localized()"));
+        $this->assertNull($this->audit()->section('field-uses')->find("PageSlug::make('handle') without localized()"));
+    }
+
     public function test_the_check_asks_for_the_columns_of_tel_fields_after_the_rector_rules(): void
     {
         $this->project('v1.4');

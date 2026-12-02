@@ -172,7 +172,7 @@ final class Extensions
             }
         }
         if (! $folklore) {
-            $extensions[] = new LaravelFolklore(isset($declared[LaravelFolklore::PACKAGE]) || isset($root['require'][LaravelFolklore::PACKAGE]));
+            $extensions[] = new LaravelFolklore(isset($declared[LaravelFolklore::PACKAGE]) || isset($root['require'][LaravelFolklore::PACKAGE]) || isset($root['require-dev'][LaravelFolklore::PACKAGE]));
         }
 
         return new self($extensions, $errors, $read);
@@ -234,6 +234,24 @@ final class Extensions
     public function renamedFields(): array
     {
         return array_keys(array_filter($this->conversions, fn (array $conversion, string $class): bool => $conversion['target'] !== $class, ARRAY_FILTER_USE_BOTH));
+    }
+
+    /**
+     * The field classes of the extensions that keep their name and get calls in 1.x code: the
+     * methods of those calls, by class (`Folklore\\Panneau\\Fields\\PageSlug` => `['localized']`).
+     *
+     * @return array<string, list<string>>
+     */
+    public function callsOfKeptFields(): array
+    {
+        $calls = [];
+        foreach ($this->conversions as $class => $conversion) {
+            if ($conversion['target'] === $class && $conversion['calls'] !== []) {
+                $calls[$class] = array_keys($conversion['calls']);
+            }
+        }
+
+        return $calls;
     }
 
     /**
