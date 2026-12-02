@@ -18,7 +18,9 @@ use Panneau\Fields\Link;
 use Panneau\Fields\Money;
 use Panneau\Fields\Sessions;
 use Panneau\Fields\Text;
+use Panneau\Navigation\Page;
 use Panneau\Resources\Duplication;
+use Panneau\Resources\Open;
 use Panneau\Resources\Resource;
 use Panneau\Resources\ResourceRegistry;
 use Panneau\Support\Facade;
@@ -331,6 +333,47 @@ class DefinitionBuilderTest extends TestCase
         $this->assertArrayNotHasKey('itemActions', $this->resource('tags'));
     }
 
+    public function test_items_that_open_a_page(): void
+    {
+        Facade::pages([Page::dashboard('tag-stats')->params(['tag'])->widgets([])]);
+        $this->app->make(ResourceRegistry::class)->register([OpensATagPage::class]);
+
+        // A string, which an older client reads as `edit`
+        $this->assertSame('page:tag-stats', $this->resource('tag-pages')['open']);
+    }
+
+    public function test_items_open_otherwise_for_a_user_without_the_page(): void
+    {
+        $this->app->make(ResourceRegistry::class)->register([OpensATagPage::class]);
+        // Not declared for this user, then declared but not for them to view
+        Facade::pages(fn (): array => []);
+        $this->assertSame('panel', $this->resource('tag-pages')['open']);
+        Facade::pages([Page::dashboard('tag-stats')->params(['tag'])->can(fn (): bool => false)->widgets([])]);
+        $this->assertSame('panel', $this->resource('tag-pages')['open']);
+    }
+
+    /**
+     * @return iterable<string, array{\Closure(): void, string}>
+     */
+    public static function invalidOpenPages(): iterable
+    {
+        yield 'a page without its param' => [fn () => Facade::pages([Page::make('tag-stats', 'tag-stats')]), 'needs one param for the id of the item, not 0'];
+    }
+
+    /**
+     * @param  \Closure(): void  $declare
+     */
+    #[DataProvider('invalidOpenPages')]
+    public function test_a_page_that_opens_items_is_checked(\Closure $declare, string $message): void
+    {
+        $declare();
+        $this->app->make(ResourceRegistry::class)->register([OpensATagPage::class]);
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage($message);
+        $this->definition();
+    }
+
     public function test_the_image_of_items(): void
     {
         $this->assertArrayNotHasKey('itemImage', $this->resource('tags'));
@@ -579,5 +622,18 @@ class DefinitionBuilderTest extends TestCase
         $this->app['config']->set('panneau.theme', ['tokens' => [], 'extends' => null]);
 
         $this->assertArrayNotHasKey('theme', $this->definition());
+    }
+}
+
+final class OpensATagPage extends TagsResource
+{
+    public function id(): string
+    {
+        return 'tag-pages';
+    }
+
+    public function open(): string|Open
+    {
+        return Open::page('tag-stats')->otherwise('panel');
     }
 }

@@ -170,4 +170,9 @@ class Relation extends Field
 
         return null;
     }
+
+    protected function holdsList(): bool
+    {
+        return $this->multiple;
+    }
 }

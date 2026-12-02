@@ -1039,13 +1039,32 @@ abstract class Field
     {
         if ($this->localized && is_array($value)) {
             foreach ($value as $locale => $localized) {
-                $value[$locale] = $this->prepareValue($localized, $path.'.'.$locale, $context);
+                $value[$locale] = $this->prepareValue($this->emptiedList($localized), $path.'.'.$locale, $context);
             }
 
             return $value;
         }
 
-        return $this->prepareValue($value, $path, $context);
+        return $this->prepareValue($this->emptiedList($value), $path, $context);
+    }
+
+    /**
+     * Whether the value of the field is a list (blocks, multiple values): `null` is then stored
+     * as `[]`. A multipart request can't send an empty list: `@panneau/data` sends `''`, which
+     * Laravel turns into `null`, so a list emptied in a form with a file is stored as a JSON body
+     * stores it.
+     */
+    protected function holdsList(): bool
+    {
+        return false;
+    }
+
+    /**
+     * `null` as an empty list, for a field that holds a list.
+     */
+    private function emptiedList(mixed $value): mixed
+    {
+        return $value === null && $this->holdsList() ? [] : $value;
     }
 
     /**
