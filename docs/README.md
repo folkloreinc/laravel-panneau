@@ -20,7 +20,7 @@ This folder covers the Laravel side.
 | [migration.md](migration.md) | Laravel steps to migrate a project from v1 |
 | [panels.md](panels.md) | Several panels in one app: declaring a panel, what it inherits, its routes, who gets in |
 | [mcp.md](mcp.md) | Setting up the MCP server of the agents in an existing project, with Sanctum or Passport, and troubleshooting |
-| [public-api-proposal.md](public-api-proposal.md) | Proposal for #345: which members of the field classes and `ItemSerializer` are public API at 5.0, to decide |
+| [public-api-proposal.md](public-api-proposal.md) | Decided for #345: which members of the field classes and `ItemSerializer` are public API at 5.0, with decision 0034 |
 | [decisions/](decisions/) | Laravel-specific decision records |
 | [roadmap.md](roadmap.md) | The Laravel side of the plan of 5.0 |
 
