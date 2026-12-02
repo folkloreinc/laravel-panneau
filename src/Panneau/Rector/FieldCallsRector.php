@@ -3,7 +3,6 @@
 namespace Panneau\Rector;
 
 use Panneau\Upgrade\Php;
-use Panneau\Upgrade\V1;
 use PhpParser\Node;
 use PhpParser\Node\Arg;
 use PhpParser\Node\ArrayItem;
@@ -25,10 +24,9 @@ final class FieldCallsRector extends AbstractRector
 {
     private const FIELDS = 'Panneau\\Fields\\';
 
-    private const FOLKLORE = 'Folklore\\Panneau\\Fields\\';
-
     /**
-     * 1.x field classes: the 5.x class, the calls it adds, and what's left to do.
+     * 1.x field classes: the 5.x class, the calls it adds, and what's left to do. Extensions add
+     * the classes of their packages (`Extension::fieldCalls()`).
      *
      * @var array<string, array{0: string, 1: list<string>, 2?: string}>
      */
@@ -78,7 +76,6 @@ final class FieldCallsRector extends AbstractRector
         self::FIELDS.'Item' => [self::FIELDS.'Relation', [], 'a relation: name the related resource with resource()'],
         self::FIELDS.'ResourceItem' => [self::FIELDS.'Relation', []],
         self::FIELDS.'ResourceItems' => [self::FIELDS.'Relation', ['multiple']],
-        self::FOLKLORE.'PageSlugLocalized' => [self::FOLKLORE.'PageSlug', []],
     ];
 
     /**
@@ -120,15 +117,6 @@ final class FieldCallsRector extends AbstractRector
         'withQuery' => [null, '%s had a query (withQuery()): the scope() of the related resource'],
         'withTypes' => [null, '%s had types (withTypes()): a resource whose scope() has the types'],
         'withoutType' => [null, "%s left out a type (withoutType()): exceptTypes('id'), by id"],
-    ];
-
-    /**
-     * Methods that a 5.x class keeps, by class.
-     *
-     * @var array<string, list<string>>
-     */
-    private const KEPT = [
-        self::FOLKLORE.'Blocks' => ['onlyTypes', 'exceptTypes'],
     ];
 
     public function __construct(private readonly ProjectClasses $classes) {}
@@ -195,18 +183,20 @@ final class FieldCallsRector extends AbstractRector
         }
         /** @var Expr\StaticCall|Expr\New_ $root */
         $class = (string) $this->getName($root->class);
-        $base = $this->classes->nearest($class, array_keys(V1::FIELDS));
+        $base = $this->classes->nearest($class, array_keys($this->classes->fields()));
         if ($base === null) {
             return null;
         }
+        $extensions = $this->classes->extensions();
+        $classes = [...$extensions->fieldCalls(), ...self::CLASSES];
         $name = $this->fieldName($root);
-        $isOwnClass = ! isset(self::CLASSES[$class]) && ! str_starts_with($class, self::FOLKLORE);
-        [$target, $extras] = self::CLASSES[$class] ?? [$class, []];
+        $isOwnClass = ! isset($classes[$class]) && ! $extensions->owns($class);
+        [$target, $extras] = $classes[$class] ?? [$class, []];
         // The calls the chain already has, on a second run of a class that keeps its name
         $existing = array_map(fn (Expr\MethodCall $call): ?string => $this->getName($call->name), $calls);
         $extras = array_values(array_filter($extras, fn (string $extra): bool => ! in_array(explode(':', $extra)[0], $existing, true)));
-        if (isset(self::CLASSES[$class][2])) {
-            $todos[] = $name.' is '.self::CLASSES[$class][2];
+        if (isset($classes[$class][2])) {
+            $todos[] = $name.' is '.$classes[$class][2];
         }
 
         $args = Php::args($root);
@@ -218,7 +208,7 @@ final class FieldCallsRector extends AbstractRector
         foreach ($calls as $call) {
             $method = $this->getName($call->name);
             $hasResource = $hasResource || in_array($method, ['resource', 'withResource'], true);
-            if ($method === null || in_array($method, self::KEPT[$target] ?? [], true)
+            if ($method === null || in_array($method, $extensions->keptMethods()[$target] ?? [], true)
                 || ($isOwnClass && $this->classes->declares($class, $method))) {
                 $kept[] = $call;
 

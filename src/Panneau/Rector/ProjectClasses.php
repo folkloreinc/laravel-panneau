@@ -4,6 +4,7 @@ namespace Panneau\Rector;
 
 use Illuminate\Filesystem\Filesystem;
 use Panneau\Upgrade\Codebase;
+use Panneau\Upgrade\Extensions;
 
 /**
  * The parents of the project's classes, read from its files: Rector can't load classes that
@@ -17,6 +18,11 @@ final class ProjectClasses
      * @var array<string, Codebase>
      */
     private array $code = [];
+
+    /**
+     * @var array<string, Extensions>
+     */
+    private array $extensions = [];
 
     public function __construct(private readonly ?string $basePath = null) {}
 
@@ -59,6 +65,26 @@ final class ProjectClasses
         }
 
         return false;
+    }
+
+    /**
+     * The upgrade's extensions that the project declares or installed (#348).
+     */
+    public function extensions(): Extensions
+    {
+        $path = $this->basePath ?? (string) getcwd();
+
+        return $this->extensions[$path] ??= Extensions::of($path);
+    }
+
+    /**
+     * The field classes of 1.x and of the extensions.
+     *
+     * @return array<string, array{string, string, string}>
+     */
+    public function fields(): array
+    {
+        return $this->extensions()->fields();
     }
 
     private function code(): Codebase

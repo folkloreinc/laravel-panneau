@@ -155,3 +155,30 @@ The field rules apply to chains that make a 1.x field, or a field of the project
 2. **Check the public ids.** The repository's `id()` decides them. Folklore repositories keep their current ids.
 3. **Delete the backups** (`*.1x.bak`) once the project works.
 4. **Run the project's tests,** and check every resource page in the browser.
+
+## Extensions of the upgrade (for packages)
+
+A package that had its own Panneau 1.x classes (fields, base classes of block types, static setters) converts them itself, through an extension of the upgrade ([#348](https://github.com/folkloreinc/laravel-panneau/issues/348)). `--check` and the Rector rules then treat its classes as they treat those of 1.x, and this package doesn't name them.
+
+1. Extend `Panneau\Upgrade\Extension`. `name()` is required. The other methods return nothing by default:
+
+    | Method | What it gives | Read by |
+    |---|---|---|
+    | `fields()` | The package's 1.x field classes: the component each sends to the JS, and what it becomes (`manual: …` when it moves by hand) | `--check` (field classes and their uses), `FieldCallsRector`, `ClassesToMoveByHandRector` |
+    | `fieldCalls()` | How `FieldCallsRector` converts a chain that makes one: the 5.x class, the calls it adds (`localized`, `multiple`, `accept:video/*`), and a TODO | `FieldCallsRector` |
+    | `keptMethods()` | Methods of its 5.x field classes that have the name of a 1.x builder method, which the rule would otherwise remove | `FieldCallsRector` |
+    | `namespaces()` | The namespaces of its classes: the rule doesn't treat them as the project's own classes, and `--check` reports their static setters | both |
+    | `blockTypeBases()`, `blockTypeTarget()` | Its 1.x base classes of block types, and what a block type becomes | `--check`, `ResourceTypesRector`, `ClassesToMoveByHandRector` |
+    | `resolvers()` | Its static methods that configure 1.x classes at boot (`Class::method`), and what replaces them | `--check` |
+    | `contracts()`, `contractsWith()` | What replaces a 1.x contract of Panneau in its projects, and what to do when a class also extends or implements one of its classes | `--check` |
+    | `packages()` | Packages the project must require at a major version for 5.x | `--check` |
+
+2. Declare it in the package's `composer.json`:
+
+    ```json
+    "extra": { "panneau": { "upgrade": ["Acme\\Widgets\\Upgrade\\PanneauExtension"] } }
+    ```
+
+    Composer copies it to the project's `vendor/composer/installed.json`, where the upgrade reads it: the Rector rules run outside the app, so extensions don't go through the container. A project can declare its own in its `composer.json` too. The class is built with `new`, without arguments, and must load with the project's autoloader. A class that doesn't is listed under Packages by `--check`, and the upgrade goes on without it.
+
+Until `folklore/laravel-folklore` declares an extension, the upgrade converts the Panneau classes of laravel-folklore 1.1 as it did before extensions (`Panneau\Upgrade\Legacy\LaravelFolklore`). The installed version that declares one replaces it.

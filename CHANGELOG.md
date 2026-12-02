@@ -8,6 +8,7 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ### Added
 
+- Extensions of the upgrade from 1.x: a package declares a `Panneau\Upgrade\Extension` under `extra.panneau.upgrade` in its `composer.json`, and `panneau:install --upgrade --check` and the Rector rules convert and report its 1.x classes as it says (docs/migration.md). The Panneau classes of laravel-folklore 1.1 move to a fallback extension, used until laravel-folklore declares its own (#348).
 - `requiredLocales([...])` requires a localized field in some locales only, for content that only has its main locale; the definition sends them in the rule, `{ "rule": "required", "locales": ["fr"] }`, and `isRequiredIn($locale)` tells whether a locale is required (#325).
 - `Repeater::getFields()`, as on `Group` (#326).
 - `Repeater::fieldsOfBlock($block)`: the fields of a block, those of its type in a repeater with types (#117).

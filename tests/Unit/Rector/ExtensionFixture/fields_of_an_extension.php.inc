@@ -1,0 +1,45 @@
+<?php
+
+namespace App\Panneau\Resources;
+
+use Acme\Widgets\Fields\Gallery;
+use App\Panneau\Fields\Carousel;
+use Folklore\Panneau\Fields\PageSlugLocalized;
+
+class Articles extends \Panneau\Support\Resource
+{
+    public function fields()
+    {
+        return [
+            Gallery::make('photos')->withTransLabel('fields.photos')->withSettings(['slides' => 3]),
+            Carousel::make('carousel'),
+            PageSlugLocalized::make('slug'),
+        ];
+    }
+}
+
+?>
+-----
+<?php
+
+namespace App\Panneau\Resources;
+
+use Panneau\Resources\Resource;
+use Acme\Widgets\Fields\Images;
+use App\Panneau\Fields\Carousel;
+use Folklore\Panneau\Fields\PageSlugLocalized;
+
+class Articles extends Resource
+{
+    public function fields()
+    {
+        return [
+            // TODO(panneau-5): 'photos' is a gallery: check its slides
+            Images::make('photos')->multiple()->label(__('fields.photos'))->withSettings(['slides' => 3]),
+            Carousel::make('carousel'),
+            PageSlugLocalized::make('slug'),
+        ];
+    }
+}
+
+?>
