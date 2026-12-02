@@ -3,21 +3,9 @@
 namespace Panneau\Upgrade;
 
 /**
- * A 1.x field class of a package, and what it becomes in 5.x: what an `Extension` gives for
- * each of them.
+ * A 1.x field class of another package, and what it becomes in 5.x (`Legacy\LaravelFolklore`).
  *
- * ```php
- * new FieldConversion(
- *     class: 'Acme\\Widgets\\Fields\\Gallery',
- *     component: 'gallery',
- *     target: 'the Images field of acme/laravel-widgets 2',
- *     convertTo: 'Acme\\Widgets\\Fields\\Images',
- *     calls: ['multiple' => [], 'accept' => [['image/*']]],
- *     todo: 'a gallery: check its slides',
- * );
- * ```
- *
- * @experimental The upgrade's extensions may change in a 5.x minor release (#348).
+ * @internal
  */
 final class FieldConversion
 {

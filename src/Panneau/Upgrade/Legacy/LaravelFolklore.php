@@ -2,30 +2,83 @@
 
 namespace Panneau\Upgrade\Legacy;
 
-use Panneau\Upgrade\Extension;
 use Panneau\Upgrade\FieldConversion;
+use Panneau\Upgrade\V1;
 
 /**
- * The Panneau classes of laravel-folklore 1.1, as the upgrade converted them before extensions
- * (#348). It applies until an installed laravel-folklore declares an extension that loads: then
- * it is left out, and it goes with the release that requires that version.
+ * The Panneau classes of laravel-folklore 1.1, and what each becomes with laravel-folklore 2:
+ * `--check` and the Rector rules convert and report them with those of 1.x. They are the only
+ * `Folklore\` names of the upgrade, kept here until laravel-folklore converts its own classes
+ * (#348).
  *
  * @internal
- *
- * @deprecated laravel-folklore converts its own classes through an extension.
  */
-final class LaravelFolklore extends Extension
+final class LaravelFolklore
 {
     public const PACKAGE = 'folklore/laravel-folklore';
 
+    /**
+     * The group of its fields in `--check`.
+     */
+    public const GROUP = 'laravel-folklore';
+
+    /**
+     * The namespace of its classes: `FieldCallsRector` doesn't treat them as the project's own
+     * classes, and `--check` reports their static setters.
+     */
+    public const NAMESPACE = 'Folklore\\Panneau';
+
+    /**
+     * Its 1.x base classes of block types: their subclasses are block types, which become
+     * `BlockType`s of a `Repeater` rather than resource types.
+     */
+    public const BLOCK_TYPE_BASES = ['Folklore\\Panneau\\Resources\\BlockWithBlocks'];
+
+    /**
+     * The version of laravel-folklore that works with 5.x: the major, and the constraint.
+     */
+    public const REQUIRES = [2, '^2.0@alpha'];
+
+    /**
+     * Its static setters that configure 1.x classes at boot, and what replaces each.
+     *
+     * @var array<string, string>
+     */
+    public const STATIC_SETTERS = [
+        self::FIELDS.'PageSlug::setRoutesResolver' => "'site.pages.routes' of laravel-folklore 2, or url() on the PageSlug field",
+    ];
+
+    /**
+     * What replaces 1.x contracts in Folklore projects.
+     *
+     * @var array<string, string>
+     */
+    public const CONTRACTS = [
+        'Panneau\\Contracts\\ResourceItem' => 'Folklore\\Contracts\\Entities\\Entity in Folklore projects, or nothing: 5.x items are any object',
+        'Panneau\\Contracts\\Repository' => 'Folklore\\Contracts\\Repositories\\Entities in Folklore projects; a resource reads a Panneau\\Contracts\\ResourceRepository',
+    ];
+
+    /**
+     * What to do with a 1.x contract when the class also extends or implements a Folklore
+     * contract, by 1.x contract, then by that contract.
+     *
+     * @var array<string, array<string, string>>
+     */
+    public const CONTRACTS_WITH = [
+        'Panneau\\Contracts\\ResourceItem' => [
+            'Folklore\\Contracts\\Entities\\Entity' => 'remove it: Entity, which it extends too, declares id()',
+        ],
+    ];
+
     private const FIELDS = 'Folklore\\Panneau\\Fields\\';
 
-    public function name(): string
-    {
-        return 'laravel-folklore';
-    }
-
-    public function fields(): array
+    /**
+     * Its 1.x field classes, and what each becomes. A class that keeps its name gets its calls
+     * and its TODO in 1.x code only.
+     *
+     * @return list<FieldConversion>
+     */
+    public static function fields(): array
     {
         return [
             new FieldConversion(self::FIELDS.'Page', 'item', 'the Page field of laravel-folklore 2 (a relation to the pages)'),
@@ -36,59 +89,97 @@ final class LaravelFolklore extends Extension
         ];
     }
 
-    public function namespaces(): array
+    /**
+     * The field classes of 1.x and of laravel-folklore 1.1: their component, what they become,
+     * and their group.
+     *
+     * @return array<string, array{string, string, string}>
+     */
+    public static function withV1Fields(): array
     {
-        return ['Folklore\\Panneau'];
-    }
+        $fields = [];
+        foreach (self::fields() as $field) {
+            $fields[$field->class] = [$field->component, $field->target, self::GROUP];
+        }
 
-    public function blockTypeBases(): array
-    {
-        return ['Folklore\\Panneau\\Resources\\BlockWithBlocks'];
-    }
-
-    public function blockTypeTarget(): string
-    {
-        return 'a BlockType of the Repeater of the blocks (BlockTypes::register() of laravel-folklore 2)';
-    }
-
-    public function staticSetters(): array
-    {
-        return [
-            self::FIELDS.'PageSlug::setRoutesResolver' => "'site.pages.routes' of laravel-folklore 2, or url() on the PageSlug field",
-        ];
-    }
-
-    public function requires(): array
-    {
-        return [self::PACKAGE => '^2.0@alpha'];
+        return [...$fields, ...V1::FIELDS];
     }
 
     /**
-     * What replaces 1.x contracts in Folklore projects. Not part of the extensions: what
-     * laravel-folklore says of contracts belongs to its own upgrade.
-     *
-     * @return array<string, string>
+     * The conversion of one of its field classes.
      */
-    public function contracts(): array
+    public static function conversion(string $class): ?FieldConversion
     {
-        return [
-            'Panneau\\Contracts\\ResourceItem' => 'Folklore\\Contracts\\Entities\\Entity in Folklore projects, or nothing: 5.x items are any object',
-            'Panneau\\Contracts\\Repository' => 'Folklore\\Contracts\\Repositories\\Entities in Folklore projects; a resource reads a Panneau\\Contracts\\ResourceRepository',
-        ];
+        foreach (self::fields() as $field) {
+            if ($field->class === ltrim($class, '\\')) {
+                return $field;
+            }
+        }
+
+        return null;
     }
 
     /**
-     * What to do with a 1.x contract when the class also extends or implements a Folklore
-     * contract, by 1.x contract, then by that contract.
+     * Its field classes that a 5.x class of another name replaces.
      *
-     * @return array<string, array<string, string>>
+     * @return list<string>
      */
-    public function contractsWith(): array
+    public static function renamedFields(): array
     {
-        return [
-            'Panneau\\Contracts\\ResourceItem' => [
-                'Folklore\\Contracts\\Entities\\Entity' => 'remove it: Entity, which it extends too, declares id()',
-            ],
-        ];
+        return array_values(array_map(
+            fn (FieldConversion $field): string => $field->class,
+            array_filter(self::fields(), fn (FieldConversion $field): bool => $field->convertTo !== null && $field->convertTo !== $field->class),
+        ));
+    }
+
+    /**
+     * Methods of a 5.x class that have the name of a 1.x builder method.
+     *
+     * @return list<string>
+     */
+    public static function keptMethods(string $class): array
+    {
+        foreach (self::fields() as $field) {
+            if (($field->convertTo ?? $field->class) === ltrim($class, '\\') && $field->keeps !== []) {
+                return $field->keeps;
+            }
+        }
+
+        return [];
+    }
+
+    /**
+     * Whether a class is one of laravel-folklore's.
+     */
+    public static function owns(string $class): bool
+    {
+        return str_starts_with(ltrim($class, '\\'), self::NAMESPACE.'\\');
+    }
+
+    /**
+     * What a 1.x block type becomes: a `BlockType` of laravel-folklore 2 when it extends one of
+     * its bases, or of the repeater of the blocks for one that its name tells apart.
+     */
+    public static function blockTypeTarget(bool $extendsBase): string
+    {
+        return $extendsBase
+            ? 'a BlockType of the Repeater of the blocks (BlockTypes::register() of laravel-folklore 2)'
+            : 'a BlockType of the Repeater of the blocks';
+    }
+
+    /**
+     * What to do with a 1.x contract that a class extends or implements with other classes.
+     *
+     * @param  list<string>  $others
+     */
+    public static function contractWith(string $contract, array $others): ?string
+    {
+        foreach (self::CONTRACTS_WITH[$contract] ?? [] as $class => $target) {
+            if (in_array($class, $others, true)) {
+                return $target;
+            }
+        }
+
+        return null;
     }
 }
