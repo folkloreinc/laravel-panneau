@@ -3,6 +3,7 @@
 namespace Panneau\Rector;
 
 use Panneau\Upgrade\Php;
+use Panneau\Upgrade\Unknown;
 use Panneau\Upgrade\V1;
 use PhpParser\Node;
 use PhpParser\Node\Arg;
@@ -169,6 +170,8 @@ final class FieldCallsRector extends AbstractRector
         // Fields that arrow functions make, such as in array_map() (#197)
         $inArrows = false;
         foreach ($this->arrowFunctions($chain) as $arrow) {
+            // A group that an arrow function makes gives its fields too
+            $this->markNestedFields($arrow->expr);
             $field = $this->convert($arrow->expr, $todos, $nested || $arrow->expr->getAttribute(self::NESTED) === true);
             if ($field !== null) {
                 $arrow->expr = $field;
@@ -277,13 +280,22 @@ final class FieldCallsRector extends AbstractRector
                 // 1.x called it with the request (#355)
                 $todos[] = "{$name} gets its rules from a closure (withRules()): 5.x calls it with a Panneau\\Forms\\ValidationContext, not the request. Use \$context->item for the item being updated, such as ->ignore(\$context->item?->id)";
             } elseif ($method === 'isRequired' && $call->args !== []) {
-                // isRequired(null) required every locale (#357)
+                // Only the isRequired(?array $locales) of a localized field takes an argument: a
+                // list of locales becomes requiredLocales(), and the argument of another call
+                // (isRequired(null), or isRequired(true) that 1.x ignored) is dropped (#357)
                 $locales = Php::args($call)[0]->value ?? null;
-                if ($locales instanceof Expr\ConstFetch && $this->isName($locales, 'null')) {
-                    $call->args = [];
-                } else {
+                if ($locales instanceof Expr\Array_) {
                     $call->name = new Node\Identifier('requiredLocales');
+                } else {
+                    if ($locales !== null && Php::value($locales) === Unknown::Value) {
+                        $todos[] = sprintf('%1$s was required with isRequired(%2$s): requiredLocales(%2$s) if it is a list of locales, to require only those', $name, Php::describe($locales, 40));
+                    }
+                    $call->args = [];
                 }
+            }
+            if ($method === 'isRequired' && $nested) {
+                // 1.x only validated it at the top of a resource (#358)
+                $todos[] = "{$name} was required in the form only (isRequired()): 1.x never validated the fields of a group or a block, 5.x does. Check that existing items have a value, or remove {$call->name->toString()}()";
             } elseif ($method === 'hideInForm' && $nested) {
                 $todos[] = "{$name} was hidden from the form (hideInForm()): notInForm() only applies to the fields at the top of a resource, not in a group or a block";
             }
@@ -355,9 +367,13 @@ final class FieldCallsRector extends AbstractRector
             || ! ResourceTypesRector::isBlockType((string) $this->getName($class), $parent, $this->classes)) {
             return;
         }
+        // The arrays it returns, also through array_merge(parent::fields(), [...]): items that
+        // aren't fields, such as options, are left alone by the rule anyway
         foreach ((new NodeFinder)->findInstanceOf($class->getMethod('fields')->stmts ?? [], Stmt\Return_::class) as $return) {
-            foreach ($return->expr instanceof Expr\Array_ ? $return->expr->items : [] as $item) {
-                $item->setAttribute(self::NESTED, true);
+            foreach ($return->expr !== null ? (new NodeFinder)->findInstanceOf($return->expr, Expr\Array_::class) : [] as $array) {
+                foreach ($array->items as $item) {
+                    $item->setAttribute(self::NESTED, true);
+                }
             }
         }
     }

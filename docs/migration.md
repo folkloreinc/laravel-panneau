@@ -58,7 +58,7 @@ It writes:
 
 **It never loses a file.** A file it changes (the config, the routes, the provider at the same path, the view, the provider list, `package.json`, the Vite config) is kept next to it as `{file}.1x.bak`. A file it doesn't recognize as 1.x is kept, unless `--force`. When `{file}.1x.bak` is already there with other contents, it keeps the file, or with `--force` backs it up again as `{file}.1x.bak.2`: a backup is never overwritten. Running it again changes nothing.
 
-It then lists what is left to move by hand (the `manual` findings of `--check`), and the 1.x files the package replaces. It asks before deleting them, without a backup; without a terminal (`--no-interaction`), it keeps them.
+It then lists what is left to move by hand (the `manual` findings of `--check`), and the 1.x files the package replaces: the base `Controller` of the generated controllers is one of them only when no other controller of the project extends it. It asks before deleting them, without a backup; without a terminal (`--no-interaction`), it keeps them.
 
 ## 5. Run the Rector rules
 
@@ -92,11 +92,11 @@ Run them on the directories that hold the resources and fields (`app/Panneau` us
 | | `PageSlugLocalized` of `laravel-folklore` 1.1 | `PageSlug`, localized by default |
 | | `make('name', 'Label')`, `new Text('name')` | `Text::make('name')->label('Label')` |
 | | `withTransLabel()`, `withLabel()`, `withTransHelpText()`, `withHelpText()` | `label(__())`, `label()`, `help(__())`, `help()` |
-| | `isRequired()`, `isDisabled()`, `withFields()`, `withDefaultValue()`, `withOptions()`, `withRules()`, `withSettings()`, `withResource()` | `required()`, `readOnly()`, `fields()`, `default()`, `options()`, `rules()`, `settings()`, `resource()`. A closure given to `withRules()` gets a TODO: 1.x called it with the request, 5.x with a `Panneau\Forms\ValidationContext`, whose `item` is the item being updated (`->ignore($context->item?->id)`) |
+| | `isRequired()`, `isDisabled()`, `withFields()`, `withDefaultValue()`, `withOptions()`, `withRules()`, `withSettings()`, `withResource()` | `required()`, `readOnly()`, `fields()`, `default()`, `options()`, `rules()`, `settings()`, `resource()`. `isRequired()` on a field of a group or a block gets a TODO: 1.x only validated the fields at the top of a resource, so existing items may have no value there. A closure given to `withRules()` gets a TODO: 1.x called it with the request, 5.x with a `Panneau\Forms\ValidationContext`, whose `item` is the item being updated (`->ignore($context->item?->id)`) |
 | | `onlyForTypes()`, `exceptForTypes()` | Kept: 5.x fields have them, with the same type ids |
 | | `onlyTypes()`, `exceptTypes()` | Removed, with a TODO: `onlyForTypes()`, `exceptForTypes()` |
 | | `hideInForm()` | `notInForm()`: in lists and details, left out of forms. In a group or a block, with a TODO: `notInForm()` only applies to the fields at the top of a resource |
-| | `isRequired(['fr'])`, with locales | `requiredLocales(['fr'])`: required in those locales only |
+| | `isRequired(['fr'])`, with locales | `requiredLocales(['fr'])`: required in those locales only. Another argument, which 1.x ignored (`isRequired(true)`), is dropped: `required()`, with a TODO when it isn't a literal (`isRequired($locales)`) |
 | | `withAttributes()`, `withComponents()`, `withSiblingFields()`, `withQuery()`, `withTypes()`, `withoutType()` | Removed, with a TODO |
 | | `withButton()`, `withoutReset()`, `uploadOnly()`, `withEndpoint()`, `isNullable()`, `isEnabled()`, `isText()`, `showInForm()` | Removed: they only changed the 1.x UI, or were defaults |
 | `ResourceTypesRector` | `extends Panneau\Support\ResourceType` (not a block type) | `extends Panneau\Resources\ResourceType` |
