@@ -86,7 +86,7 @@ class DashboardEndpointTest extends HttpTestCase
             Widget::metric('posts-metric')->resource('posts'),
             Widget::series('sources')->per('day', 'published_at')->sources([Source::make('posts', 'Posts')]),
             Widget::table('rows')->rows([Row::make('posts', 'Posts')]),
-            // Text and no data (panneau-js decision 0117)
+            // Text and no data (panneau-js decision 0119)
             Widget::metric('no-data')->using(fn (): array => ['value' => null, 'help' => 'Not reported yet']),
             Widget::table('contracts')->using(fn (): array => [
                 'columns' => [['key' => 'contract', 'label' => 'Contract', 'type' => 'text'], ['key' => 'amount', 'label' => 'Amount']],

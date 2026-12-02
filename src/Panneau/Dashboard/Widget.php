@@ -87,7 +87,7 @@ class Widget
 
     /**
      * What the cells of a column of the data of a `table` hold (its `type`): numbers (the
-     * default), or text, strings written as they are (panneau-js decision 0117).
+     * default), or text, strings written as they are (panneau-js decision 0119).
      */
     public const TABLE_COLUMN_TYPES = ['number', 'text'];
 
@@ -615,7 +615,7 @@ class Widget
 
     /**
      * Shows the whole description of each item of a `list`, wrapped, instead of one line cut
-     * with an ellipsis (panneau-js decision 0117).
+     * with an ellipsis (panneau-js decision 0119).
      */
     protected function wrap(bool $wrap = true): static
     {

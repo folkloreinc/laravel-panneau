@@ -11,7 +11,7 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 - `requiredLocales([...])` requires a localized field in some locales only, for content that only has its main locale; the definition sends them in the rule, `{ "rule": "required", "locales": ["fr"] }`, and `isRequiredIn($locale)` tells whether a locale is required (#325).
 - `Repeater::getFields()`, as on `Group` (#326).
 - `Repeater::fieldsOfBlock($block)`: the fields of a block, those of its type in a repeater with types (#117).
-- Text and no data in widgets (panneau-js decision 0117), with `@panneau/*` that has it: `Widget::list(...)->wrap()` shows the whole description of each item (`settings.wrap`); the data of a `table` takes columns of text (`'type' => 'text'`, cells that are strings or `null`, counted in the 6 columns); the data of a `metric` takes `'value' => null` for no data, drawn "—" with its help, where a project had to send 0 (#367).
+- Text and no data in widgets (panneau-js decision 0119), with `@panneau/*` that has it: `Widget::list(...)->wrap()` shows the whole description of each item (`settings.wrap`); the data of a `table` takes columns of text (`'type' => 'text'`, cells that are strings or `null`, counted in the 6 columns); the data of a `metric` takes `'value' => null` for no data, drawn "—" with its help, where a project had to send 0 (#367).
 
 ### Changed
 

@@ -71,7 +71,7 @@ final class WidgetShape
     private static function stat(array $data, bool $nullable = false): array
     {
         $wrong = [];
-        // The number of a `metric` may be null, for no data (panneau-js decision 0117)
+        // The number of a `metric` may be null, for no data (panneau-js decision 0119)
         $noValue = $nullable && array_key_exists('value', $data) && $data['value'] === null;
         if (! $noValue && ! self::isNumber($data['value'] ?? null)) {
             $wrong[] = 'value';

@@ -348,7 +348,7 @@ class WidgetTest extends TestCase
                 'format' => ['style' => 'currency', 'currency' => 'USD'],
             ], []],
             'a metric of a value' => ['metric', ['value' => 3], []],
-            // No data (panneau-js decision 0117): null, not missing; a stat keeps its number
+            // No data (panneau-js decision 0119): null, not missing; a stat keeps its number
             'a metric without data' => ['metric', ['value' => null, 'previous' => 4, 'help' => 'Not reported yet'], []],
             'a metric without a value' => ['metric', ['help' => 'Not reported yet'], ['value']],
             'a stat without data' => ['stat', ['value' => null], ['value']],
