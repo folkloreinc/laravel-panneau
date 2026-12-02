@@ -907,7 +907,7 @@ final class Audit
             $isBlock = $this->isBlockType($class->name);
             $finding = $section->add(
                 $class->shortName().(is_string($id) ? " ({$id})" : '').($resources !== [] ? ' of '.implode(', ', $resources) : ''),
-                $isBlock ? 'manual: '.LaravelFolklore::blockTypeTarget($this->code->isA($class->name, LaravelFolklore::BLOCK_TYPE_BASES)) : 'a subclass of Panneau\\Resources\\ResourceType: the Rector rules convert it',
+                $isBlock ? 'manual: '.LaravelFolklore::blockTypeTarget($this->code->isA($class->name, LaravelFolklore::BLOCK_TYPE_BASES), LaravelFolklore::isRequiredBy($this->code->basePath)) : 'a subclass of Panneau\\Resources\\ResourceType: the Rector rules convert it',
                 $class->location(),
             );
             $fields = $class->returned('fields');

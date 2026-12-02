@@ -170,7 +170,8 @@ class UpgradeCommandTest extends TestCase
         $this->assertNull($pages->detail('id pages'));
         $this->assertTrue((bool) $jobs->detail("\$settings['hideInNavbar'] = true")?->isManual());
 
-        $this->assertStringStartsWith('manual: a BlockType', $this->finding('types', 'TextBlock (text) of Blocks')->target);
+        // The project requires laravel-folklore: its block types become those of laravel-folklore 2 (#364)
+        $this->assertSame('manual: a BlockType of the Repeater of the blocks (BlockTypes::register() of laravel-folklore 2)', $this->finding('types', 'TextBlock (text) of Blocks')->target);
         $this->assertSame(
             'a subclass of Panneau\\Resources\\ResourceType: the Rector rules convert it',
             $this->finding('types', 'Page (page) of Pages')->target,

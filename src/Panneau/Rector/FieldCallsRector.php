@@ -215,12 +215,12 @@ final class FieldCallsRector extends AbstractRector
         if ($undecided !== []) {
             // Until the chain calls these methods, with any arguments
             $todos[] = sprintf(
-                '%s may be a 1.x %s: add %s if it is 1.x code (%s), or call %s as 5.x code wants, to settle it',
-                $name,
+                'This %s%s may be 1.x code: add %s if it is, or call %s as 5.x code wants, to settle it. In 5.x it is %s',
                 class_basename($class),
+                str_starts_with($name, "'") ? " ({$name})" : '',
                 implode('', array_map(fn (string $method, array $arguments): string => '->'.$method.'('.implode(', ', array_map(self::literal(...), $arguments)).')', array_keys($undecided), $undecided)),
-                LaravelFolklore::conversion($class)->target ?? $class,
                 implode(', ', array_map(fn (string $method): string => $method.'()', array_keys($undecided))),
+                LaravelFolklore::conversion($class)->target ?? $class,
             );
         }
         if ($class === self::FIELDS.'Password' && $added !== [] && ! $this->isOneXFile() && ! $this->isOneXChain($root, $calls)) {

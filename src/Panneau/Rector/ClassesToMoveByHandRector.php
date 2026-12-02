@@ -36,7 +36,7 @@ final class ClassesToMoveByHandRector extends AbstractRector
         $todo = match (true) {
             // Other resource types are converted by ResourceTypesRector
             $this->classes->isA($parent, [V1::RESOURCE_TYPE, ...LaravelFolklore::BLOCK_TYPE_BASES]) => ResourceTypesRector::isBlockType((string) $this->getName($node), $parent, $this->classes)
-                ? 'a 1.x resource type: '.LaravelFolklore::blockTypeTarget($this->classes->isA($parent, LaravelFolklore::BLOCK_TYPE_BASES)).', then delete it'
+                ? 'a 1.x resource type: '.LaravelFolklore::blockTypeTarget($this->classes->isA($parent, LaravelFolklore::BLOCK_TYPE_BASES), $this->classes->requiresLaravelFolklore()).', then delete it'
                 : null,
             $this->classes->isA($parent, [V1::RESOURCE_CONTROLLER]) => 'a 1.x resource controller: move its methods to hooks (creating(), updating(), saved()…) and actions of the resource, then delete it',
             default => $this->fieldTodo($parent),
