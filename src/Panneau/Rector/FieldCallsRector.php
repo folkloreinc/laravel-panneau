@@ -140,6 +140,14 @@ final class FieldCallsRector extends AbstractRector
         self::FOLKLORE.'Blocks' => ['onlyTypes', 'exceptTypes'],
     ];
 
+    /**
+     * The files with a class that extends a 1.x resource or type through the project's classes,
+     * by path: 1.x code, though the file may name no 1.x class itself.
+     *
+     * @var array<string, true>
+     */
+    private array $oneXFiles = [];
+
     public function __construct(private readonly ProjectClasses $classes) {}
 
     public function getNodeTypes(): array
@@ -155,6 +163,10 @@ final class FieldCallsRector extends AbstractRector
         if ($node instanceof Stmt\Class_) {
             // Visited before the fields it makes
             $this->markBlockTypeFields($node);
+            $parent = $node->extends !== null ? (string) $this->getName($node->extends) : null;
+            if ($parent !== null && $this->classes->isA($parent, [V1::RESOURCE, V1::RESOURCE_TYPE])) {
+                $this->oneXFiles[$this->getFile()->getFilePath()] = true;
+            }
 
             return null;
         }
@@ -225,7 +237,18 @@ final class FieldCallsRector extends AbstractRector
         // The calls the chain already has, on a second run of a class that keeps its name
         $existing = array_map(fn (Expr\MethodCall $call): ?string => $this->getName($call->name), $calls);
         $extras = array_values(array_filter($extras, fn (string $extra): bool => ! in_array(explode(':', $extra)[0], $existing, true)));
-        if (isset(self::CLASSES[$class][2])) {
+        if ($class === self::FIELDS.'Password' && $extras !== [] && ! $this->isOneXFile() && ! $this->isOneXChain($root, $calls)) {
+            // The same class in 5.x, which hashes: a Password of a file of 5.x code, or whose
+            // hashed(false) was removed, stays as it is. Elsewhere (a trait, a helper), a TODO
+            // asks to say who hashes, until the chain says hashed() or hashed(false) (#363)
+            $extras = [];
+            if (! $this->isFiveXFile()) {
+                $todos[] = "{$name} is a Password, which 5.x hashes in the field: add hashed(false) if the repository or the model hashes it, as in 1.x, or hashed() to settle it";
+            }
+        }
+        // Only on a chain it converts: Password keeps its name, and a chain that already says
+        // hashed() is 5.x code, or one whose TODO was handled (#363)
+        if (isset(self::CLASSES[$class][2]) && ($target !== $class || $extras !== [])) {
             $todos[] = $name.' is '.self::CLASSES[$class][2];
         }
 
@@ -401,6 +424,60 @@ final class FieldCallsRector extends AbstractRector
         }
 
         return $found;
+    }
+
+    /**
+     * Whether the file has 1.x code, as it was before the rules ran: a class of `Panneau\Support`
+     * (`Resource`, `ResourceType`…, not the 5.x `Facade`), a 1.x field class that 5.x doesn't have
+     * under its name, or a class that extends a 1.x resource or type through the project's
+     * classes. Tells a 1.x class from the class of the same name of 5.x or laravel-folklore 2.
+     */
+    private function isOneXFile(): bool
+    {
+        if (isset($this->oneXFiles[$this->getFile()->getFilePath()])) {
+            return true;
+        }
+        // Names of the package only, not of a namespace of the project (App\Panneau\Support)
+        $content = $this->getFile()->getOriginalFileContent();
+        if (preg_match('/(?<![\\w\\\\])Panneau\\\\Support\\\\(?!Facade\\b)/', $content) === 1) {
+            return true;
+        }
+        foreach (self::CLASSES as $class => [$target]) {
+            if ($target !== $class && preg_match('/(?<![\\w\\\\])'.preg_quote($class, '/').'(?![\\w\\\\])/', $content) === 1) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether the file has 5.x code, as it was before the rules ran: a class of the 5.x resources,
+     * lists, forms or layouts of the package.
+     */
+    private function isFiveXFile(): bool
+    {
+        return preg_match('/(?<![\\w\\\\])Panneau\\\\(Resources|Lists|Forms|Layout)\\\\/', $this->getFile()->getOriginalFileContent()) === 1;
+    }
+
+    /**
+     * Whether a chain is 1.x on its own: made with `new` or with a label as the second argument of
+     * `make()`, or calling a 1.x builder method, in a file that may have no other 1.x code.
+     *
+     * @param  list<Expr\MethodCall>  $calls
+     */
+    private function isOneXChain(Expr\StaticCall|Expr\New_ $root, array $calls): bool
+    {
+        if ($root instanceof Expr\New_ || isset(Php::args($root)[1])) {
+            return true;
+        }
+        foreach ($calls as $call) {
+            if (isset(self::METHODS[(string) $this->getName($call->name)])) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
