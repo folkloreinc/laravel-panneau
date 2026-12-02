@@ -125,4 +125,9 @@ class Select extends Field
     {
         return ! $this->multiple;
     }
+
+    protected function holdsList(): bool
+    {
+        return $this->multiple;
+    }
 }
