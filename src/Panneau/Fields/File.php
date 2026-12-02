@@ -46,10 +46,13 @@ class File extends Field
 
     public const PRIVATE = 'private';
 
+    /** @internal */
     protected ?string $disk = null;
 
+    /** @internal */
     protected string $directory = 'files';
 
+    /** @internal */
     protected string $visibility = self::PRIVATE;
 
     public function type(): string

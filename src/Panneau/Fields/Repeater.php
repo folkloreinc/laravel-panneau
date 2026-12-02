@@ -23,6 +23,8 @@ class Repeater extends Field
 {
     /**
      * @var list<Field>
+     *
+     * @internal
      */
     protected array $fields = [];
 

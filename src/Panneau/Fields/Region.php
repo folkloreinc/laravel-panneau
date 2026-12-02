@@ -15,6 +15,7 @@ use Panneau\Forms\ValidationContext;
  */
 class Region extends Field
 {
+    /** @internal */
     protected ?string $from = null;
 
     public function type(): string

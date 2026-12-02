@@ -29,6 +29,9 @@ use ReflectionMethod;
  * An item asked for some fields has those, with its title and its image. Only their values are
  * read, unless the resource or the item's type has its own `toItem()`, which gets every value.
  * `preload()` loads what the values of a page of items read at once.
+ *
+ * @internal Operations serialize items through it; its signatures change with the traversal of
+ * nested fields (decision 0034).
  */
 final class ItemSerializer
 {
