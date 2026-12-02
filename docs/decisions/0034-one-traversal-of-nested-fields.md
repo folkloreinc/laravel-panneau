@@ -1,12 +1,12 @@
 # 0034: One traversal of nested fields, on the server and on the client
 
-- Status: proposed (the plan was reviewed on 2026-12-02; no code yet)
+- Status: proposed (the plan was reviewed on 2026-12-02 and re-read against `v5.x` at `248fdc2d`; implemented by the pull requests P1 to P6)
 - Date: 2026-12-02
 - Issue: [#341](https://github.com/folkloreinc/laravel-panneau/issues/341), [folkloreinc/panneau-js#557](https://github.com/folkloreinc/panneau-js/issues/557), [folkloreinc/laravel-folklore#218](https://github.com/folkloreinc/laravel-folklore/issues/218)
 
 ## Context
 
-A value that holds fields is walked in three steps: a localized field has one value per locale; a group or a compound field has `fields`; a repeater has blocks, each with the fields of its type. Each purpose writes that walk again, on both sides, and the copies differ. Read on `v5.x` at `42c44b3a` (laravel-panneau), `4110d07` (panneau-js) and `2220382` (laravel-folklore `v2.x`).
+A value that holds fields is walked in three steps: a localized field has one value per locale; a group or a compound field has `fields`; a repeater has blocks, each with the fields of its type. Each purpose writes that walk again, on both sides, and the copies differ. Read on `v5.x` at `42c44b3a` (laravel-panneau), `4110d07` (panneau-js) and `2220382` (laravel-folklore `v2.x`); the signatures cited below were read again at `248fdc2d`, after `readValue()`, `holdsList()` and the `@internal` marks of [`public-api-proposal.md`](../public-api-proposal.md).
 
 Since #341 was written, part of it was fixed walk by walk: `ItemSerializer::references()` is gone (#349), `ValidatesEachLocale` is gone and `Field::collectRules()` calls `collectNestedRules()` for each locale (#352), `MediaReferences::preload()` is gone (#366), the search preloads like a list (#350), and `describe` goes into repeaters and keys examples by locale (#353). Each of those fixes added to one walk what another already had. The walks are still separate:
 
@@ -240,7 +240,8 @@ The hooks for one value stay, with their signatures. A leaf field type (most of 
 
 | Method | Today | After | A site or a plugin writes |
 |---|---|---|---|
-| `resolve(object $item): mixed` | Reads, then `serialize()` | Unchanged, still overridable (`Password`, laravel-folklore's `PageSlug` and `Blocks` read their value another way) | Nothing |
+| `resolve(object $item): mixed` | `serialize($this->readValue($item))` | Unchanged, still overridable (`Text`, `Password` and `MediathequeFile` override it) | Nothing |
+| `readValue(object $item): mixed` | Protected: the raw value, before `serialize()` | Unchanged. The traversal never calls it: it gets values, not items | A field that reads its value another way overrides it, rather than `resolve()` |
 | `resolveUsing(Closure)` | | Unchanged | Nothing |
 | `serialize(mixed $value): mixed` | Public, overridable, splits locales | `final`: runs the traversal on this field | `serializeValue()` |
 | `serializeValue(mixed $value): mixed` | One locale; `Group` and `Repeater` recurse in it | One value. On a field that nests fields, it gets the value rebuilt from its levels, already serialized. `Group` and `Repeater` no longer define it | A leaf: nothing. A subclass of `Group` or `Repeater` that recursed in it: delete the recursion |
@@ -249,18 +250,21 @@ The hooks for one value stay, with their signatures. A leaf field type (most of 
 | `collectNestedRules(RuleSet, string $path, mixed $value, ValidationContext): void` | Parts of a value; `Group` and `Repeater` call `Form::rules()` in it | Parts of one value only (`{path}.*`, `{path}.city`). The rules of nested fields are the traversal's. `Repeater` keeps `{path}.*` and `{path}.*.type` | A leaf: nothing. A container: delete the call to `Form::rules()` |
 | `extract(mixed, ValidationContext): mixed` | Public, overridable | `final` | `extractValue()` |
 | `extractValue(mixed, ValidationContext): mixed` | One locale; containers recurse | One value; on a container, rebuilt from its levels (declared fields and `keeps`) | A leaf: nothing. A container that put a key back (an `id`): `keeps` in `levels()` |
-| `prepare(mixed, string $path, SaveContext): mixed` | Public, overridable | `final` | `prepareValue()` |
+| `prepare(mixed, string $path, SaveContext): mixed` | Public, overridable; turns `null` into `[]` for a field that `holdsList()`, for each locale | `final`. The `null` to `[]` rule is applied to each value by the traversal, before `prepareValue()` | `prepareValue()` |
+| `holdsList(): bool` | Protected | Unchanged | Nothing |
 | `prepareValue(mixed, string $path, SaveContext): mixed` | One locale; containers recurse | One value; on a container, after its levels are prepared | A leaf: nothing. A container: delete the recursion, keep what it does to its own value |
 | `prepareAbsent(string $path, SaveContext): void` | Containers pass it to their fields | Called by the traversal on every field under an absent or replaced value, with `*` paths, through `fieldSets()`. `Group` and `Repeater` no longer define it | A leaf (`File`): nothing. A container: delete it |
-| `omits()`, `isStored()`, `example()`, `toDefinition()`, `typeDefinition()` | | Unchanged | Nothing |
-| `Repeater::fieldsOfBlock(array $block)` | Unreleased | Removed | `levels()` |
+| `omits()`, `isStored()`, `example()`, `typeDefinition()` | | Unchanged | Nothing |
+| `toDefinition()` | `final` | Unchanged | Nothing |
+| `Repeater::fieldsOfBlock(array $block)` | Unreleased, `@internal` | Removed, without a deprecated alias | `levels()` |
+| `Repeater::$types` | Protected | `private`: a container describes what it holds through `fieldSets()` and `levels()` only | `fieldSets()` |
 | `Group::getFields()`, `Repeater::getFields()` | | Unchanged | Nothing |
-| `ValidationContext` | | Gains `?string $locale`: the locale of the value being validated, kept by `nested()` | |
+| `ValidationContext` | Its constructor is `@internal` | Gains `?string $locale`: the locale of the value being validated, kept by `nested()` | Tests submit values with `Panneau\Testing\SubmitsFields` |
 | `Form::rules()`, `extract()`, `prepare()`, `validate()` | Loops over a level | Same signatures; each runs its visitor | Nothing |
-| `ItemSerializer::serialize()`, `preload()` | | Same signatures | Nothing |
-| `ItemSerializer::reference(?Resource, object)` | Public | Kept, calls `References::reference()` | Nothing |
+| `ItemSerializer::serialize()`, `preload()` | `@internal` class, takes `MediaReferences` | Same signatures | Nothing |
+| `ItemSerializer::reference(?Resource, object)` | `@internal`; the `label` is a string or null | Kept, calls `References::reference()` | Nothing: a field gets references from `References` |
 | `ItemSerializer::references()` | | Already removed (#349) | |
-| `MediaReferences::queueMedia(Media, mixed)`, `references(Media, mixed)` | Take the value of the field, locales included | Take one value | Call them per locale, or use the field's `queueReferences()` |
+| `MediaReferences::queueMedia(Media, mixed)`, `references(Media, mixed)` | `@internal`; take the value of the field, locales included | Take one value | Use the field's `queueReferences()` and `withReferences()` |
 | `PreloadsFields::preloadFields()` | | Unchanged: the fields at the top | Nothing |
 
 A class that overrides a method made `final` fails when PHP loads it, which is the point: an override that would silently stop being called for nested values is worse.
@@ -466,7 +470,7 @@ To verify when P2 is written, not read yet: that `release.yml` of laravel-folklo
 ## Consequences
 
 - A container field of a plugin gets rules, extraction, preparation, serialization, references, preloading and examples from `fieldSets()`. A field of a plugin that holds references gets them at every level from `ReferencesItems`.
-- The fields a site overrides most (`serializeValue()`, `valueRules()`, `collectNestedRules()` on a leaf, `resolveUsing()`) don't change. What breaks is overriding the four whole-value methods and recursing by hand in a container: in the code we could read, only laravel-folklore's `Blocks` does.
+- The fields a site overrides most (`serializeValue()`, `valueRules()`, `collectNestedRules()` on a leaf, `resolveUsing()`) don't change. What breaks is overriding the four whole-value methods and recursing by hand in a container: in the code we could read, only laravel-folklore's `Blocks` does. In this package, `Relation` and `Slug` override `collectRules()` and move to `collectNestedRules()` (P3).
 - `Blocks` goes from five overrides that each rebuild its types to two methods that say what it holds.
 - A value stored without locales in a localized field is read the same way by every field type. A `relation` or `media` saved keyed by locale is read right when a locale is named `id`; a value stored without locales that has such a key still can't be, and has to be migrated (see [Locales, expanded once](#locales-expanded-once)).
 - `Field::serialize()` and `resolve()` need the traversal, so a field used outside a request needs the container. `Link` already reads it, for the current locale.
