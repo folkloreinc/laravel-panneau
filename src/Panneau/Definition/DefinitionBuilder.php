@@ -663,7 +663,7 @@ final class DefinitionBuilder
     }
 
     /**
-     * The pages that `open()` returns (panneau-js decision 0118), checked as the protocol's
+     * The pages that `open()` returns (panneau-js decision 0120), checked as the protocol's
      * `lintDefinition()` checks them: a page of `pages` with one param, for the item's id. For a
      * user who doesn't have the page (pages can be declared per user) or can't view it, the
      * resource opens its items with the `otherwise()` of its `Open`.

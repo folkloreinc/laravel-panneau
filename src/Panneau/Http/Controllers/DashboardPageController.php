@@ -10,7 +10,7 @@ use Panneau\Http\Problem;
 
 /**
  * `GET /dashboard/pages/{page}?params[content]=42`: a dashboard page with params, for their
- * values (panneau-js decision 0118). Its `resolve()` finds what they name and `can()` checks the
+ * values (panneau-js decision 0120). Its `resolve()` finds what they name and `can()` checks the
  * user, then it answers its title, or null for its label. A page that isn't a dashboard page of
  * the user with params, values that aren't exactly its params, or that name nothing, are a
  * `404`; a user who can't view it a `403`; malformed params a `422`.

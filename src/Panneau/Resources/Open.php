@@ -6,7 +6,7 @@ use InvalidArgumentException;
 
 /**
  * Where an item opens when `open()` returns a page of the app instead of `edit` or `panel`
- * (panneau-js decision 0118): `Open::page('content-stats')`, a page of `Panneau::pages()` with one
+ * (panneau-js decision 0120): `Open::page('content-stats')`, a page of `Panneau::pages()` with one
  * param, which gets the item's id. In the definition, `"open": "page:content-stats"`: a client
  * older than the decision reads it as `edit`.
  *

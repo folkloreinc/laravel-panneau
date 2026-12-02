@@ -461,7 +461,7 @@ final class Dashboard
     }
 
     /**
-     * A dashboard page with params, for their values (panneau-js decision 0118), in this order:
+     * A dashboard page with params, for their values (panneau-js decision 0120), in this order:
      * the page is a dashboard page of the user with exactly these params, of their formats; the
      * user can view such pages at all (`can()` without params); the page resolves them
      * (`resolve()`, `resolveItem()`, or the item of the resource that opens the page); the user

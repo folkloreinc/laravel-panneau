@@ -31,7 +31,7 @@ final class Page
 
     /**
      * The formats a param can declare (`params(['content' => 'integer'])`), checked before the
-     * page looks the value up: a value of another format is a `404` (panneau-js decision 0118).
+     * page looks the value up: a value of another format is a `404` (panneau-js decision 0120).
      */
     public const PARAM_FORMATS = [
         'integer' => '/^[0-9]{1,18}$/',
@@ -185,7 +185,7 @@ final class Page
      * `{basePath}/pages/{page}/{id}`, and the component gets them as `params`. A page with
      * params is about one thing: menus can't link to it. On a dashboard page, a param can
      * declare its format, `['content' => 'integer']` (`integer`, `uuid` or `slug`): another
-     * value is a `404` before anything looks it up (panneau-js decision 0118).
+     * value is a `404` before anything looks it up (panneau-js decision 0120).
      *
      * @param  list<string>|array<string, string>  $params
      */
@@ -219,7 +219,7 @@ final class Page
      * forbidden page (panneau-js decision 0046). The page only hides: the endpoints its
      * component calls still check the user.
      *
-     * On a dashboard page with params (panneau-js decision 0118), the ability is asked twice.
+     * On a dashboard page with params (panneau-js decision 0120), the ability is asked twice.
      * First with `$params` null (a Gate ability without argument): whether the user can view
      * such pages at all, for the definition and before anything is looked up; refused, the page
      * and its widgets are a `404` for any params, so that nothing tells whether an item exists.
@@ -279,7 +279,7 @@ final class Page
 
     /**
      * The page is about an item of a resource, whose id is its one param (panneau-js decision
-     * 0118): the recommended way to resolve it. The item is found as `GET /resources/{id}/{item}`
+     * 0120): the recommended way to resolve it. The item is found as `GET /resources/{id}/{item}`
      * finds it: through the repository of the resource, within its `scope()` (with the current
      * context), and the user must be allowed `viewAny` on the resource (else a `404`) and `view`
      * on the item (else a `403`). It is `$params->resolved()` for the title, `can()` and the
@@ -297,7 +297,7 @@ final class Page
 
     /**
      * Finds what the params of a dashboard page name, for anything that isn't an item of a
-     * resource (panneau-js decision 0118): a closure called through the container with the
+     * resource (panneau-js decision 0120): a closure called through the container with the
      * `PageParams` as `$params` and the user as `$user`, which returns it, or null when the
      * params name nothing (a `404`). Throw an `AuthorizationException` to refuse it (a `403`).
      *
@@ -315,7 +315,7 @@ final class Page
     }
 
     /**
-     * The title of a dashboard page for its params (panneau-js decision 0118): a closure called
+     * The title of a dashboard page for its params (panneau-js decision 0120): a closure called
      * through the container with the `PageParams` as `$params` and the user as `$user`, which
      * returns it, translated (`__('Stats: :title', ['title' => $params->resolved()->title])`),
      * or null for the page's `label()`.

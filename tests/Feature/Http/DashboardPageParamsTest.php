@@ -16,7 +16,7 @@ use TestApp\Panneau\Resources\PostsResource;
 use TestApp\Policies\PostPolicy;
 
 /**
- * Dashboard pages with params (panneau-js decision 0118): `GET /dashboard/pages/{page}` and the
+ * Dashboard pages with params (panneau-js decision 0120): `GET /dashboard/pages/{page}` and the
  * params of the data of their widgets.
  */
 class DashboardPageParamsTest extends HttpTestCase

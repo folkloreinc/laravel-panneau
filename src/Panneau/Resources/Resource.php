@@ -333,7 +333,7 @@ abstract class Resource
      * can't update still opens in the panel. Return `panel` for items read more than edited
      * (orders, submissions), or shown with their preview. Return `Open::page('content-stats')`
      * for a page of the app about the item, whose one param is the item's id (panneau-js
-     * decision 0118): `"open": "page:content-stats"` in the definition.
+     * decision 0120): `"open": "page:content-stats"` in the definition.
      *
      * @return 'panel'|'edit'|Open
      */

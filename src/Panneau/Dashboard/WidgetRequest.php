@@ -32,7 +32,7 @@ final readonly class WidgetRequest
      *                                     declares one: null without one, or for a widget with
      *                                     `period(false)`.
      * @param  PageParams|null  $params  On a dashboard page with params (panneau-js decision
-     *                                   0118): their values, and what the page's `resolve()`
+     *                                   0120): their values, and what the page's `resolve()`
      *                                   found for them. Null on another page or in a summary.
      */
     public function __construct(

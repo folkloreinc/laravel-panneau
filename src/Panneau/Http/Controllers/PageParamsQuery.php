@@ -7,7 +7,7 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * The values of the params of a dashboard page in a query string, `params[content]=42`
- * (panneau-js decision 0118), as `readPageParams()` of `@panneau/protocol` reads them: each one
+ * (panneau-js decision 0120), as `readPageParams()` of `@panneau/protocol` reads them: each one
  * once, with a value of at most 255 characters.
  *
  * @internal

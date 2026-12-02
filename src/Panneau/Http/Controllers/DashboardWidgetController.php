@@ -25,7 +25,7 @@ use stdClass;
  * 0084 and 0089), of a dashboard page (`?page={page}`, the home page without it), or of the summary
  * of a resource (`?resource={resource}`, with the filters and the search of its list), with the
  * period of its overview (`period[option]`, `period[from]`, `period[to]`), and on a dashboard page
- * with params, their values (`params[content]=42`, panneau-js decision 0118), resolved and
+ * with params, their values (`params[content]=42`, panneau-js decision 0120), resolved and
  * authorized by the page: a `404` or a `403` as `GET /dashboard/pages/{page}`. A widget that isn't on
  * that page or in that summary of the user, or that reads resources (a resource, the sources of a
  * series, the rows of a table), is a `404`; `page` and

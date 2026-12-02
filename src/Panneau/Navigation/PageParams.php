@@ -6,7 +6,7 @@ use InvalidArgumentException;
 
 /**
  * The values of the params of a page, from its path (`{basePath}/pages/content-stats/42`), and
- * what the page's `resolve()` found for them (panneau-js decision 0118). A dashboard page with
+ * what the page's `resolve()` found for them (panneau-js decision 0120). A dashboard page with
  * params gives them to its title, its ability, and the data of its widgets
  * (`WidgetRequest::$params`).
  */
