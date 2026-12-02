@@ -15,6 +15,8 @@ class Contacts extends Resource
         return [
             TextLocalized::make('title')->isRequired(null)->hideInForm(),
             TextLocalized::make('summary')->isRequired(['fr']),
+            Text::make('email')->isRequired(true),
+            TextLocalized::make('intro')->isRequired($this->locales()),
             Fields::make('contact')->withFields([
                 Text::make('internal')->hideInForm(),
                 Text::make('email')->isRequired(),
@@ -25,6 +27,11 @@ class Contacts extends Resource
                 Text::make('label')->isRequired(),
             ]), ['fr', 'en']),
         ];
+    }
+
+    private function locales(): array
+    {
+        return ['fr'];
     }
 }
 
@@ -65,6 +72,9 @@ class Contacts extends Resource
         return [
             Text::make('title')->localized()->required()->notInForm(),
             Text::make('summary')->localized()->requiredLocales(['fr']),
+            Text::make('email')->required(),
+            // TODO(panneau-5): 'intro' was required with isRequired($this->locales()): requiredLocales($this->locales()) if it is a list of locales, to require only those
+            Text::make('intro')->localized()->required(),
             Group::make('contact')->fields([
                 // TODO(panneau-5): 'internal' was hidden from the form (hideInForm()): notInForm() only applies to the fields at the top of a resource, not in a group or a block
                 Text::make('internal')->notInForm(),
@@ -81,9 +91,14 @@ class Contacts extends Resource
             ]), ['fr', 'en']),
         ];
     }
+
+    private function locales(): array
+    {
+        return ['fr'];
+    }
 }
 
-// TODO(panneau-5): a 1.x resource type: a BlockType of the Repeater of the blocks (BlockTypes::register() of laravel-folklore 2), then delete it
+// TODO(panneau-5): a 1.x resource type: a BlockType of the Repeater of the blocks, then delete it
 class QuoteBlock extends ResourceType
 {
     public function fields(): array
@@ -95,7 +110,7 @@ class QuoteBlock extends ResourceType
     }
 }
 
-// TODO(panneau-5): a 1.x resource type: a BlockType of the Repeater of the blocks (BlockTypes::register() of laravel-folklore 2), then delete it
+// TODO(panneau-5): a 1.x resource type: a BlockType of the Repeater of the blocks, then delete it
 class LinkBlock extends ResourceType
 {
     public function fields(): array

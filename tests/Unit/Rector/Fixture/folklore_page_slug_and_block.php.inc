@@ -16,6 +16,7 @@ class Pages extends Resource
             PageSlug::make('handle')->localized(),
             PageSlugLocalized::make('path'),
             Block::make('block'),
+            Block::make('header')->withResource('page-blocks'),
         ];
     }
 }
@@ -37,8 +38,10 @@ class Pages extends Resource
             PageSlug::make('slug')->localized(false)->label(__('fields.slug')),
             PageSlug::make('handle')->localized(),
             PageSlug::make('path')->localized(),
-            // TODO(panneau-5): 'block' is a 1.x Block, which laravel-folklore 2 doesn't have: a relation to the blocks resource (resource()), or a block type of its Blocks field
-            Relation::make('block'),
+            // TODO(panneau-5): 'block' is a 1.x Block, which laravel-folklore 2 doesn't have: a relation to the blocks resource (check the id given to resource()), or a block type of its Blocks field
+            Relation::make('block')->resource('blocks'),
+            // TODO(panneau-5): 'header' is a 1.x Block, which laravel-folklore 2 doesn't have: a relation to the blocks resource (check the id given to resource()), or a block type of its Blocks field
+            Relation::make('header')->resource('page-blocks'),
         ];
     }
 }

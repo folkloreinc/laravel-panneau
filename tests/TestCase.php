@@ -8,11 +8,13 @@ use Orchestra\Testbench\TestCase as BaseTestCase;
 use Panneau\Panels\Panels;
 use Panneau\ServiceProvider;
 use Panneau\Support\Facade;
+use Panneau\Tests\Concerns\ValidatesItemValues;
 use Panneau\Tests\Concerns\ValidatesOpenApi;
 use Symfony\Component\HttpFoundation\Response;
 
 class TestCase extends BaseTestCase
 {
+    use ValidatesItemValues;
     use ValidatesOpenApi;
 
     /**
@@ -29,7 +31,8 @@ class TestCase extends BaseTestCase
     protected $loadEnvironmentVariables = false;
 
     /**
-     * Checks every response of the Panneau API against the protocol's OpenAPI document.
+     * Checks every response of the Panneau API against the protocol's OpenAPI document, and
+     * the values of the items it holds against the definition (#344).
      *
      * @param  string  $method
      * @param  string  $uri
@@ -42,6 +45,7 @@ class TestCase extends BaseTestCase
      */
     public function call($method, $uri, $parameters = [], $cookies = [], $files = [], $server = [], $content = null)
     {
+        $this->captureItemDefinitions();
         $response = parent::call($method, $uri, $parameters, $cookies, $files, $server, $content);
         $path = (string) parse_url($uri, PHP_URL_PATH);
         // Requests that no route matched are not Panneau's
@@ -49,6 +53,10 @@ class TestCase extends BaseTestCase
         $api = $route instanceof Route ? $this->apiOf($route, $path) : null;
         if ($api !== null) {
             $this->assertMatchesOpenApi($method, substr($path, strlen($api)), $response);
+            $operation = self::operationOf($method, substr($path, strlen($api)));
+            if ($operation !== null && ($response->isSuccessful() || $response->getStatusCode() === 412)) {
+                $this->assertItemsOfResponseMatchDefinition(strtolower($method), $operation[0], $operation[1], json_decode((string) $response->getContent(), true));
+            }
         }
 
         return $response;
