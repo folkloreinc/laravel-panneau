@@ -82,6 +82,18 @@ class Pages extends Resource
     }
 }
 
+class PageCategories extends Resource
+{
+    public function id(): string
+    {
+        return 'pageCategories';
+    }
+    public function repository(): ?string
+    {
+        return \App\Contracts\Repositories\PageCategories::class;
+    }
+}
+
 ?>
 -----
 <?php
@@ -164,6 +176,18 @@ class Pages extends Resource
             Text::make('title')->localized()->required(),
             Sites::make('sites'),
         ];
+    }
+}
+
+class PageCategories extends Resource
+{
+    public function id(): string
+    {
+        return 'pageCategories';
+    }
+    public function repository(): ?string
+    {
+        return \App\Contracts\Repositories\PageCategories::class;
     }
 }
 

@@ -73,6 +73,7 @@ Run them on the directories that hold the resources and fields (`app/Panneau` us
 | Rule | 1.x | 5.x |
 |---|---|---|
 | `ResourcePropertiesRector` | `extends Panneau\Support\Resource` | `extends Panneau\Resources\Resource` |
+| | No `id()` | `id()` returning the 1.x id (`pageCategories` for `PageCategories`), which its URLs, permissions and the fields that name it use, when the 5.x one differs (`page-categories`) |
 | | `$repository` | `repository()` |
 | | `$jsonResource` | `toItem()`, which resolves the `JsonResource`, with a TODO: it shaped items for the 1.x admin, and 5.x reads each field's value without it. With a `toItem()` of its own, lists read every value, and a nested `JsonResource` (a relation, a media) can't be serialized: keep it for computed values only, returning the stored values |
 | | `$types` | `types()`; a TODO when it lists block types, or types that aren't classes |
