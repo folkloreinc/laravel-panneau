@@ -74,7 +74,7 @@ Run them on the directories that hold the resources and fields (`app/Panneau` us
 |---|---|---|
 | `ResourcePropertiesRector` | `extends Panneau\Support\Resource` | `extends Panneau\Resources\Resource` |
 | | `$repository` | `repository()` |
-| | `$jsonResource` | `toItem()`, which resolves the `JsonResource` |
+| | `$jsonResource` | `toItem()`, which resolves the `JsonResource`, with a TODO: it shaped items for the 1.x admin, and 5.x reads each field's value without it. With a `toItem()` of its own, lists read every value, and a nested `JsonResource` (a relation, a media) can't be serialized: keep it for computed values only, returning the stored values |
 | | `$types` | `types()`; a TODO when it lists block types, or types that aren't classes |
 | | `$settings` | Defaults removed; `canCreate` false and `hideInNavbar` true become TODOs; other keys go to `settings()` |
 | | `$controller`, `$index`, `$attributes`, `$components`, `$forms` | TODOs |
@@ -103,7 +103,7 @@ Run them on the directories that hold the resources and fields (`app/Panneau` us
 | | No `id()` | `id()` returning the 1.x id (`eventType` for `EventType`), which items store, when the 5.x one differs (`event`) |
 | | `name()` | `label()` |
 | | `$settings['canCreate']` false | `canCreate()` returning false; other settings become TODOs |
-| | `$jsonResource` | `toItem()` of the type, which resolves the `JsonResource` |
+| | `$jsonResource` | `toItem()` of the type, which resolves the `JsonResource`, with the same TODO |
 | | `$jsonCollection` | Removed: lists serialize each item like a single item |
 | | `$repository`, a constructor or `$this->resource` | A TODO: the resource saves every type, and types don't get their resource |
 | `ClassesToMoveByHandRector` | Block types (subclasses of `ResourceType` named `*Block*`, or of `BlockWithBlocks`), subclasses of 1.x fields, and of `ResourceController` | A TODO on the class: they keep their 1.x parent until they're moved by hand |

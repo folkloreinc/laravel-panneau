@@ -22,6 +22,12 @@ use Rector\Rector\AbstractRector;
  */
 final class ResourcePropertiesRector extends AbstractRector
 {
+    /**
+     * The TODO of the `toItem()` that resolves the 1.x `JsonResource` of a resource or a type:
+     * it reads every value, in lists too, in the shape of the 1.x admin (#360).
+     */
+    public const JSON_RESOURCE_TODO = 'this toItem() resolves the 1.x JsonResource, which shaped items for the 1.x admin. 5.x reads the value of each field without it; with a toItem() of its own, lists read every value, relations included, and relations and media are referenced from what it returns, which should be the stored values (ids, not nested JsonResources). Keep it for computed values only, or delete it';
+
     private const RESOURCE = 'Panneau\\Resources\\Resource';
 
     /**
@@ -189,14 +195,14 @@ final class ResourcePropertiesRector extends AbstractRector
         return match ($property) {
             'repository' => $this->method($class, 'repository', [], '?string', $value),
             'jsonResource' => $class->getMethod('toItem') !== null ? null : [
-                $factory->method('toItem')->makePublic()
+                self::withTodo($factory->method('toItem')->makePublic()
                     ->addParam($factory->param('item')->setType('object'))
                     ->setReturnType('array')
                     ->addStmt(new Stmt\Return_(new Expr\MethodCall(
                         new Expr\StaticCall($this->className($value), 'make', [new Node\Arg(new Expr\Variable('item'))]),
                         'resolve',
                     )))
-                    ->getNode(),
+                    ->getNode(), self::JSON_RESOURCE_TODO),
             ],
             'jsonCollection', 'onlyDeclaredFields' => [],
             'controller' => [$this->todo(sprintf(
@@ -327,6 +333,21 @@ final class ResourcePropertiesRector extends AbstractRector
         return $value instanceof Expr\ClassConstFetch && $value->class instanceof Node\Name && $this->isName($value->name, 'class')
             ? $this->getName($value->class)
             : null;
+    }
+
+    /**
+     * Adds a TODO above a node it returns.
+     *
+     * @template T of Node
+     *
+     * @param  T  $node
+     * @return T
+     */
+    public static function withTodo(Node $node, string $todo): Node
+    {
+        Todo::add($node, [$todo]);
+
+        return $node;
     }
 
     private function todo(string $todo): Stmt\Nop
