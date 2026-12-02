@@ -86,7 +86,7 @@ class FieldAbilitiesTest extends HttpTestCase
 
     private function createReport(string $title = 'Q3'): Report
     {
-        return Report::query()->create(['title' => $title, 'terms' => ['a'], 'sections' => ['b'], 'cover' => ['c']]);
+        return Report::query()->create(['title' => $title, 'terms' => 'a', 'sections' => ['b'], 'cover' => 'c']);
     }
 
     public function test_the_definition_gives_the_abilities_the_user_lacks(): void
@@ -126,7 +126,7 @@ class FieldAbilitiesTest extends HttpTestCase
             ->assertOk()
             ->assertJsonPath('data.title', 'Q4');
         $report->refresh();
-        $this->assertSame(['a'], $report->terms);
+        $this->assertSame('a', $report->terms);
         $this->assertSame(['b'], $report->sections);
 
         $created = $this->postJson(self::API.'/resources/reports', ['title' => 'Q1', 'sections' => ['z']])->assertCreated();
