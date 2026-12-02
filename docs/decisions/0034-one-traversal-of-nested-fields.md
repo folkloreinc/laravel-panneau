@@ -1,6 +1,6 @@
 # 0034: One traversal of nested fields, on the server and on the client
 
-- Status: proposed (a plan to validate: no code yet)
+- Status: proposed (the plan was reviewed on 2026-12-02; no code yet)
 - Date: 2026-12-02
 - Issue: [#341](https://github.com/folkloreinc/laravel-panneau/issues/341), [folkloreinc/panneau-js#557](https://github.com/folkloreinc/panneau-js/issues/557), [folkloreinc/laravel-folklore#218](https://github.com/folkloreinc/laravel-folklore/issues/218)
 
@@ -60,6 +60,13 @@ The traversal alone decides that a value is keyed by locale, with one rule:
 - **Reading** (serialize, references): a `stdClass` or an `ArrayObject` is read as an array. The value is keyed by locale when it is an empty array, or an array that isn't a list and has at least one configured locale among its keys; every key is then visited. Anything else (a scalar, a list, an object with none of the locales) is visited once, without a locale: a value stored before the field was localized stays readable, as `Relation`, `Media` and `Link` allow today.
 
 The `id` and `type` key tests go away. So do the localized branches of `Field::serialize()`, `collectRules()`, `extract()` and `prepare()`.
+
+**What the reading rule can't do.** It is a heuristic over stored data, and the data alone doesn't always say which form it has. A value that was stored without locales and has a key that is also a configured locale is read as keyed by locale: with Indonesian (`id`) configured, the stored reference `{ "id": "3" }` of a localized `relation` is the same bytes as "the item 3 in Indonesian", and nothing can tell them apart. The rule picks one reading for every field type, the one that is right for values saved by Panneau 5, where today each type picks its own; it doesn't make old values safe. So:
+
+- the collision is documented in `docs/architecture.md`, with the keys that can collide: those of the value of a type (`id`, `resource`, `transform` for `relation` and `media`; `type`, `url`, `page`, `file`, `label`, `newTab` for `link`; the parts of an `address`; the names of the fields of a group);
+- `panneau:upgrade --check` gains a finding for a localized field of a type whose value has a key that is a configured locale: its values must be keyed by locale in the stored data, by a migration of the project, before the field is read;
+- a field can turn the tolerance off: `localized(strict: true)` reads every array as keyed by locale, and is the way out once the data is migrated;
+- tests cover the collisions (see [Tests](#tests)).
 
 ### The contract of a field that holds fields
 
@@ -140,7 +147,7 @@ interface ReferencesItems
 }
 ```
 
-`Relation`, `Media` (and `Image`) and `Link` implement it; `Link` passes its `file` to `fileField()`. Both methods get one value: one locale, never the object of locales. `References` is what a field needs from the request: `queue(Resource|string $resource, string $id)`, `item(Resource|string $resource, string $id): ?object`, `reference(Resource|string|null $resource, object $item): ?array` (today's `ItemSerializer::reference()`), and the media methods of `MediaReferences`, per value. It is `MediaReferences` under an interface (see open question 2).
+`Relation`, `Media` (and `Image`) and `Link` implement it; `Link` passes its `file` to `fileField()`. Both methods get one value: one locale, never the object of locales. `References` is what a field needs from the request: `queue(Resource|string $resource, string $id)`, `item(Resource|string $resource, string $id): ?object`, `reference(Resource|string|null $resource, object $item): ?array` (today's `ItemSerializer::reference()`), and the media methods of `MediaReferences`, per value. It is `MediaReferences` under an interface (see answer 2).
 
 The `instanceof Relation|Media|Link` tests of `ItemSerializer`, `nestedReferences()`, `mapRelation()`, `relationEntries()`, `link()`, `queueLink()`, `linkValue()`, `page()` and `pageResource()` move into those three fields, about 330 lines.
 
@@ -225,7 +232,7 @@ final readonly class PathStep
 }
 ```
 
-The traversal is bound in the container, scoped, with the locales of the current panel. `Traversal`, `Visitor` and the visitors are `@internal` in 5.0 (open question 4); the two contracts, `FieldSet`, `FieldLevel` and the per-value hooks of `Field` are the public API.
+The traversal is bound in the container, scoped, with the locales of the current panel. `Traversal`, `Visitor` and the visitors are `@internal` in 5.0 (answer 4); the two contracts, `FieldSet`, `FieldLevel` and the per-value hooks of `Field` are the public API.
 
 ### What a field overrides
 
@@ -267,7 +274,7 @@ A class that overrides a method made `final` fails when PHP loads it, which is t
 | 3 | Extract | Visitor `ExtractValues`, same `fieldsOf()`, `omits()` checked per field, `leave()` calls `extractValue()` |
 | 4 | Prepare | Visitor `PrepareValues`: `leave()` calls `prepareValue()`, `absent()` calls `prepareAbsent()` on the field and, through `Traversal::fields()`, on what it holds; `isStored()` as today |
 | 5 | References | Visitors `QueueReferences` and `ConvertReferences`, which call the two methods of `ReferencesItems`. `mapNested()`, `mapContainer()`, `mapFields()`, `queueNested()`, `convertNested()` removed; the top level and nested levels take the same path, `Media` and `Link` at the top included |
-| 6 | Preload | `QueueReferences` over the fields at the top. The second `resolve()` of each item stays for now (open question 6) |
+| 6 | Preload | `QueueReferences` over the fields at the top. The second `resolve()` of each item stays for now (answer 6) |
 | 7 | Examples | `Describe::examples()` reads `fieldSets()` instead of `instanceof`: a container of a plugin gets its examples. Still pairs fields with the definition by name |
 | 8 | Definition arrays | Left alone. They walk the protocol's definition (`fields`, `types`, `typeSet`), not fields with values; the keys are the contract, and the client's `walkFields()` is their equivalent |
 | 9 | Path to a stored value | Left alone in 5.0: they read the stored item with `data_get()` and `*`, which the path grammar already matches. `Traversal::steps()` is there if one needs the field at a path |
@@ -348,7 +355,7 @@ What each walk becomes, on `v5.x` at `4110d07`. The localized early return of fo
 | `forms/src/contentLocale.ts` | `walkFields()` |
 | `forms/src/FormBinding.tsx`: `NESTED_TYPES` | `getFieldParts(field) !== null` |
 | `forms/src/FormBinding.tsx`: `selectInvalidPaths()` | Not a copy of core's `selectErrors(…, { nested: true })`, as #557 says: it returns the paths in error under a path, and core's returns messages. Core gains `selectErrorPaths(state, path)`, on `isPathWithin()`, and the binding uses it |
-| `core/src/form/form.ts`, `getDefaultValues()` (public) | `walkFields()`: the defaults of the fields of a group apply (open question 7); blocks keep getting theirs when they are added |
+| `core/src/form/form.ts`, `getDefaultValues()` (public) | `walkFields()`: left to J7 (answer 7): a visible change that only uses the walk |
 | `core/src/definition/form.ts`, `resolveFieldRules()` | `walkFields()` with a rebuild; not in #557 |
 | `fields`: `RepeaterField` (three lookups of the block type), `compound.tsx`, `DefinitionField.tsx` | `getFieldLevels()` for the fields of a block; they keep their rendering and their paths. `LocalizedFieldEntry` keeps rendering each locale at `{path}.{locale}` |
 | `forms/src/FormView.tsx`, `orderErrors()` | `getPathSteps()` for the locale of a path: it assumes the locale is the second segment, which only holds at the top |
@@ -381,6 +388,8 @@ Combinations a type refuses (`File` localized) are listed and skipped by the pro
 6. **Preload:** a list of the resource makes the same number of queries with 1 and 5 items.
 7. **Examples:** `describe` gives the field's `example` at that place, keyed by locale when the field is localized.
 
+Next to the matrix, `LocaleCollisionTest` reads, with the locales `fr`, `en` and `id`: a localized `relation` stored `{ "id": "3" }` (read as Indonesian, and the test says so), stored `"3"` and `["3", "4"]` (read as one value), stored `{ "fr": "3" }`; the same for `media` and `link`; a localized `group` with a field named `fr`; and each of them with `localized(strict: true)`.
+
 The provider and assertions 1 to 4 land first, against today's code, to hold the refactoring; each later pull request adds its assertion. A case that fails on today's code is reported in its own issue and added by the pull request that fixes it.
 
 ### End to end
@@ -394,7 +403,9 @@ The provider and assertions 1 to 4 land first, against today's code, to hold the
 - `GET` of the list with three such items: one query for the authors.
 - `PATCH` with `blocks.fr` reordered: saved in the new order, references intact.
 
-A second resource puts the locale below: a `Repeater` that isn't localized, whose block holds `Text::make('caption')->localized()->requiredLocales(['fr'])`. The missing caption fails at `blocks.0.caption.fr`.
+A second resource puts the locale below: a `Repeater` that isn't localized, whose block holds `Text::make('caption')->localized()->requiredLocales(['fr'])`. The missing caption fails at `blocks.0.caption.fr`. The two resources check two different paths, `blocks.fr.0.caption` and `blocks.0.caption.fr`, and both stay.
+
+A third has both: a localized repeater whose block holds a localized field. It saves and reads `blocks.fr.0.caption.en`, and a missing value fails at that path. On the client (J3), a form test renders it: two language switches, the outer one for the list and the inner one for the caption, each marking its own locale in error, and the content language of the form (panneau-js decision 0108) moving both.
 
 ## Pull requests
 
@@ -408,9 +419,11 @@ A second resource puts the locale below: a `Repeater` that isn't localized, whos
 | J2 | `rules.ts` on `walkValues()` | ~150, mostly removed | J1 |
 | J3 | `forms`: `paths.ts`, `localeMarks.ts`, `contentLocale.ts` and `orderErrors()` on the walker; the tests with two block types sharing a field name, a localized repeater and a path into a part | ~200 | J1 |
 | J4 | `selectErrorPaths()` in core; `FormBinding` uses it, `NESTED_TYPES` and `selectInvalidPaths()` removed | ~100 | J1 |
-| J5 | `getDefaultValues()`, `resolveFieldRules()`, the block type lookups of `RepeaterField` and `compound.tsx`, `blockTypeSets.ts` and `checkFieldSettings()` | ~250 | J1 |
+| J5 | `resolveFieldRules()`, the block type lookups of `RepeaterField` and `compound.tsx`, `blockTypeSets.ts` and `checkFieldSettings()` | ~250 | J1 |
+| J7 | The defaults of the fields of a group in `getDefaultValues()`. Separate from the traversal, which it only uses: a visible change, with examples in its description and tests for a group that is absent, partially filled, and inside another group | ~80 | J1 |
 | J6 | Conformance: `runConformance()` checks the error paths of a group, of a block of each type and of a localized repeater (today only top-level `address` and `link` parts), and the mock resolves `typeSet` | ~200 | J2 |
-| P1 | The two contracts, `FieldSet`, `FieldLevel`, `FieldNode`, `PathStep`, `Traversal`, the locale rule, the fixture test; `Group` and `Repeater` implement `NestsFields`. Nothing uses the traversal. The matrix provider with assertions 1 to 4 | ~500 | J1 (the fixture) |
+| F0 | A prototype of `Blocks` on the contracts of P1's branch, as a draft pull request that isn't merged: types built in `fieldSets()`, `id` in `keeps`, the ids of nested blocks, entities read in `levels()`. It says whether the two contracts are enough | prototype | P1 open |
+| P1 | The two contracts, `FieldSet`, `FieldLevel`, `FieldNode`, `PathStep`, `Traversal`, the locale rule, the fixture test; `Group` and `Repeater` implement `NestsFields`. Nothing uses the traversal. The matrix provider with assertions 1 to 4. **Merged only once F0 has run:** if `Blocks` needs its own walk, `Traversal::walk()` and `Visitor` are public from this pull request | ~500 | J1 (the fixture), F0 |
 | P2 | Serialize through the traversal; `serialize()` final | ~200 | P1 |
 | P3 | Rules, extract and prepare through the traversal; `collectRules()`, `extract()`, `prepare()` final; `ValidationContext::$locale`; `Slug` and `Relation` moved to `collectNestedRules()` | ~500 | P1 |
 | P4 | `ReferencesItems` on `Relation`, `Media`, `Link`; `References`; `ItemSerializer` loses its walk; preload through it | ~600, mostly moved | P2 |
@@ -418,11 +431,30 @@ A second resource puts the locale below: a `Repeater` that isn't localized, whos
 | P6 | The two fixtures outside `src`, the rest of the matrix, the end-to-end test, `docs/architecture.md`, `docs/migration.md`, the `--check` finding, this decision's status | ~300 | P2 to P5 |
 | F1 | laravel-folklore#218 on the new contract: `Blocks` implements `fieldSets()` and `levels()` (types built there, `id` in `keeps`, entities read as arrays), keeps `prepareValue()` for the ids, drops its conversion and `BlockLookups` | mostly removed | P4 |
 
-- J2 to J5 are independent of each other, and each can be released alone: none changes the protocol or a public signature (J4 adds a selector; J5 changes default values, and says so in its changelog).
+- J2 to J5 and J7 are independent of each other, and each can be released alone: none changes the protocol or a public signature (J4 adds a selector; J7 changes default values, and says so in its changelog).
 - J6 needs new resources in the conformance fixtures of each backend: it lands in panneau-js, then here with the bump of `tests/protocol/VERSION`, after P3.
 - P2, P3 and P5 are independent of each other. P4 needs P2 only because both touch what `ItemSerializer` receives.
-- **P2 to P6 and F1 are released together**, in one alpha of each package: laravel-folklore's `Blocks` overrides `serialize()`, which P2 makes final, so the release of laravel-folklore with F1 requires that alpha, and that alpha conflicts with the earlier laravel-folklore alphas. They can merge to `v5.x` one by one; no release is tagged between P2 and P6.
+- **P2 to P6 and F1 are released together**, by the procedure below. They can merge to `v5.x` one by one.
 - The two sides don't wait for each other after J1: the wire format doesn't change.
+
+### Releasing P2 to P6 with laravel-folklore
+
+`serialize()` final breaks `Blocks` the moment its class is loaded, and "the same day" protects nobody: what protects is the constraints. As read on 2026-12-02:
+
+- laravel-folklore `v2.x` (last release 2.0.0-alpha.19) has laravel-panneau in `require-dev` and `suggest`, as `^5.0.0-alpha.31`, and conflicts with `>=5.0.0-alpha.1,<5.0.0-alpha.31`. **Every released laravel-folklore alpha therefore accepts every future laravel-panneau alpha.** Released tags can't be changed, so the guard can only be in laravel-panneau.
+- laravel-panneau `v5.x` (last release 5.0.0-alpha.34) conflicts with nothing of laravel-folklore, and has no branch alias: a project can require `v5.x-dev` and get each merge.
+- laravel-folklore's CI has a job pinned to the lowest laravel-panneau it accepts (`panneau-lowest`), which needs that release to exist.
+
+The procedure, with `N` the laravel-panneau alpha that holds P2 to P6 and `M` the laravel-folklore alpha that holds F1:
+
+1. **P2 adds the guard, with the change that needs it:** `"conflict": { "folklore/laravel-folklore": "<2.0.0-alpha.M" }` in laravel-panneau's `composer.json`. `v5.x-dev` is guarded from that merge on. `M` is the next laravel-folklore alpha at that time; if laravel-folklore releases another alpha before F1, the pull request of that release raises `M` here first.
+2. **No laravel-panneau release is tagged between P2 and P6.** The release pull request of `N` is the first after P2, and checks it.
+3. **Before tagging `N`**, F1's branch runs laravel-folklore's whole test suite against `dev-v5.x` at the release commit, and the result is in the release pull request. A scratch project checks the guard: `composer require folklore/laravel-panneau:dev-v5.x folklore/laravel-folklore:2.0.0-alpha.19` must be refused.
+4. **Tag `N`.** A project with an earlier laravel-folklore can't get it: Composer keeps `N - 1`.
+5. **F1** raises laravel-folklore's requirement and its conflict to `N` (`^5.0.0-alpha.N`, `<5.0.0-alpha.N`), and its `panneau-lowest` job to `N`; its CI is green against the tag; merge, **tag `M`**.
+6. A project then gets both with one `composer update`, or neither. The scratch project checks the three combinations: old with old installs, `N` with `M` installs, and each mix is refused.
+
+To verify when P2 is written, not read yet: that `release.yml` of laravel-folklore and the release pull requests here don't tag automatically on merge, which step 2 relies on; and that no project gets either package in a way that skips `conflict` (a path repository, a `replace`).
 
 ### Upgrade tooling
 
@@ -436,7 +468,7 @@ A second resource puts the locale below: a `Repeater` that isn't localized, whos
 - A container field of a plugin gets rules, extraction, preparation, serialization, references, preloading and examples from `fieldSets()`. A field of a plugin that holds references gets them at every level from `ReferencesItems`.
 - The fields a site overrides most (`serializeValue()`, `valueRules()`, `collectNestedRules()` on a leaf, `resolveUsing()`) don't change. What breaks is overriding the four whole-value methods and recursing by hand in a container: in the code we could read, only laravel-folklore's `Blocks` does.
 - `Blocks` goes from five overrides that each rebuild its types to two methods that say what it holds.
-- A value stored without locales in a localized field is read the same way by every field type; a `relation` or `media` in a locale named `id` works.
+- A value stored without locales in a localized field is read the same way by every field type. A `relation` or `media` saved keyed by locale is read right when a locale is named `id`; a value stored without locales that has such a key still can't be, and has to be migrated (see [Locales, expanded once](#locales-expanded-once)).
 - `Field::serialize()` and `resolve()` need the traversal, so a field used outside a request needs the container. `Link` already reads it, for the current locale.
 - The walk costs a method call and a small object per value, where containers looped directly. P2 and P4 measure the fixture list before and after.
 
@@ -451,14 +483,24 @@ A second resource puts the locale below: a `Repeater` that isn't localized, whos
 - **Generating the PHP traversal from the TypeScript one, or the reverse.** The walk is about a hundred lines on each side; a shared fixture costs less than a generator and tests what matters, the paths.
 - **Folding the definition walks (8) into the traversal.** They read arrays that are already the protocol; a `Field` tree isn't available where `ResourceDescription` runs.
 
-## Open questions
+- **Presenting the locale rule as the fix for every stored value.** It can't be: see what the reading rule can't do. Strict reading by default was rejected too: three field types read un-keyed values today, and projects have such data.
+- **Releasing "the same day" without a guard**, or keeping `serialize()` overridable for one alpha with a deprecation: the first leaves a combination that installs and fails at boot, the second runs `Blocks` twice over nested values in between.
 
-1. **A localized field inside a localized container** (`blocks.fr.0.caption.en`). Nothing forbids it today and the traversal handles it. *Recommendation:* allow it, and have the definition lint of `@panneau/protocol` warn, since a form shows two language switches for one value. Alternative: refuse it when the definition is built.
-2. **The name of `MediaReferences`.** It finds any item of any resource since decision 0023, and the new contract types it. *Recommendation:* add the interface `Panneau\Contracts\Resources\References`, which `MediaReferences` implements, and type the contract with the interface; rename the class after 5.0, or never. Alternative: rename it now, with an alias for one release.
-3. **`collectNestedRules()` keeps its name** although it no longer collects the rules of nested fields. *Recommendation:* keep it: every leaf with parts overrides it, and the docblock says "parts". Alternative: `collectPartRules()`, with the old name called for one release.
-4. **`Traversal` and `Visitor` internal in 5.0.** *Recommendation:* internal until a second consumer needs its own visitor; the contracts are enough for containers and references. `Blocks` needs a walk for the ids of nested blocks: if F1 can't do it with `fieldSets()`, `Traversal::walk()` becomes public in the same release.
-5. **Reading a value that isn't keyed by locale in a localized field.** *Recommendation:* the tolerant rule above, since three field types already do it. Alternative: strict, every value of a localized field is an object of locales, and a migration is the project's job.
-6. **Resolving a list once.** `preload()` could keep the values it resolved for `serialize()`. *Recommendation:* not in this work; it changes `preload()`'s contract with `toItem()` (decision 0023), and deserves its own issue with a measure.
-7. **Nested defaults on the client** (J5). *Recommendation:* apply the defaults of the fields of a group when a form is created, which is what a site that wrote `default()` there expects. It is a visible change; it could wait for 5.1.
-8. **The end-to-end test of #341** reads two ways: the repeater required in one locale, or a field of a block required in one locale. *Recommendation:* both, as written above.
-9. **Releasing P2 to P6 and F1 as one alpha.** *Recommendation:* yes, one alpha per package on the same day. Alternative: keep `serialize()` overridable for one alpha with a deprecation, which lets `Blocks` run twice over nested values in between.
+## Answers to the open questions
+
+Reviewed on 2026-12-02. Each was an open question of the first draft.
+
+1. **A localized field inside a localized container** (`blocks.fr.0.caption.en`): allowed, with a warning of the definition lint of `@panneau/protocol`. Refusing it would be hard to lift later. The third end-to-end resource and the form test with two language switches cover it.
+2. **`MediaReferences`:** the interface `Panneau\Contracts\Resources\References` is added now and the contract is typed with it. The name of the class can wait: new consumers depend on the contract.
+3. **`collectNestedRules()` keeps its name.** A better name isn't worth another break for the extensions that override it.
+4. **`Traversal` and `Visitor` are internal at first**, and the choice is settled by a prototype, not by this document: F0 ports `Blocks` to the two contracts before P1 is merged.
+5. **Values that aren't keyed by locale are read with tolerance, within stated limits:** the rule is a heuristic, the collisions are documented, tested and reported by `--check`, and `localized(strict: true)` is the explicit way out. See [Locales, expanded once](#locales-expanded-once).
+6. **Resolving a list once** is postponed: an optimization with its own risks of changed behaviour, for its own issue, with a measure.
+7. **The defaults of the fields of a group** are a separate pull request (J7), independent of the traversal, possibly before the stable release.
+8. **The end-to-end test covers both places of the locale**, `blocks.fr.0.caption` and `blocks.0.caption.fr`.
+9. **P2 to P6 and F1 are released together, by a procedure that the constraints enforce:** see [Releasing P2 to P6 with laravel-folklore](#releasing-p2-to-p6-with-laravel-folklore).
+
+## Still open
+
+- **`localized(strict: true)` or another spelling.** It is the one new public name these answers add. The alternative is a separate method (`strictLocales()`), which doesn't change the signature of `localized(bool $localized = true)`.
+- **Whether `--check` can find the colliding values.** It reads the project without running it (decision 0013), so it can find the localized fields and the configured locales that collide with their keys, not the rows. Finding the rows is a command of its own, or the project's migration.
