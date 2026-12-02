@@ -1021,6 +1021,7 @@ final class Audit
         }
         $this->auditFieldMethods($uses);
         $this->auditPasswords($uses);
+        $this->auditKeptFields($uses);
         $this->auditPhones($uses);
         $this->auditRangesAndAmounts($uses);
     }
@@ -1222,6 +1223,50 @@ final class Audit
         $name = $name instanceof Node\Identifier ? $name->toString() : $name;
 
         return is_string($name) && preg_match('/(request|route)$/i', $name) === 1;
+    }
+
+    /**
+     * The uses of a field class of an extension that keeps its name and gets calls in 1.x code
+     * (the `PageSlug` of laravel-folklore, `->localized(false)`), without those calls: the Rector
+     * rules add them in a file of 1.x code only, and leave a TODO in a file that is neither 1.x
+     * nor 5.x. Calling the methods, with any arguments, settles it (#364).
+     */
+    private function auditKeptFields(Section $uses): void
+    {
+        $kept = $this->extensions->callsOfKeptFields();
+        if ($kept === []) {
+            return;
+        }
+        foreach ($this->sourceFiles() as $file) {
+            foreach ([...$this->code->find($file, Expr\StaticCall::class), ...$this->code->find($file, Expr\New_::class)] as $call) {
+                $class = $call->class instanceof Node\Name ? $call->class->toString() : null;
+                $make = $call instanceof Expr\StaticCall;
+                if ($class === null || ! isset($kept[$class]) || ($make && $this->callName($call) !== 'make')) {
+                    continue;
+                }
+                // The methods called on it: each call of its chain
+                $methods = [];
+                foreach ($this->code->find($file, Expr\MethodCall::class) as $method) {
+                    $root = $method->var;
+                    while ($root instanceof Expr\MethodCall) {
+                        $root = $root->var;
+                    }
+                    if ($root === $call) {
+                        $methods[] = $this->callName($method);
+                    }
+                }
+                $missing = array_values(array_diff($kept[$class], $methods));
+                if ($missing === []) {
+                    continue;
+                }
+                $name = Php::describe(Php::args($call)[0]->value ?? null, 30);
+                $uses->add(
+                    sprintf('%s without %s', $make ? class_basename($class)."::make({$name})" : 'new '.class_basename($class)."({$name})", implode(', ', array_map(fn (string $method): string => $method.'()', $missing))),
+                    'manual: '.($this->extensions->fields()[$class][1] ?? $class),
+                    $file.':'.$call->getStartLine(),
+                );
+            }
+        }
     }
 
     /**

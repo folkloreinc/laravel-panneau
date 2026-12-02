@@ -235,6 +235,7 @@ class UpgradeExtensionsTest extends TestCase
         $folklore = 'a BlockType of the Repeater of the blocks (BlockTypes::register() of laravel-folklore 2)';
 
         $this->assertSame($folklore, $named(Extensions::of($this->project(null, ['require' => ['folklore/laravel-folklore' => '^1.1']]))));
+        $this->assertSame($folklore, $named(Extensions::of($this->project(null, ['require-dev' => ['folklore/laravel-folklore' => '^1.1']]))));
         $this->assertSame($folklore, $named(Extensions::of($this->project(['packages' => [['name' => 'folklore/laravel-folklore', 'version' => '1.1.8']]]))));
         $this->assertSame('a BlockType of the Repeater of the blocks', $named(Extensions::of($this->project(null, ['require' => ['laravel/framework' => '^13.0']]))));
         // Once laravel-folklore declares its own extension, it says what its block types become
