@@ -50,7 +50,7 @@ step    = locale        ; after a localized field:  title.fr
 
 The order is fixed: field, then its locale when it is localized, then the index when it is a list, then the child field. `blocks.fr.2.image` is the image of the third block of the French list. A path without a value writes `*` for a locale or an index (`blocks.*.*.image`), as `prepareAbsent()` does today.
 
-A *part* is a key of a value that isn't a field: the `city` of an address, the `label` of a link, the entries of `tags`. Parts belong to the leaf that owns them (its hooks on the server, `getNestedShape()` on the client), and the traversal stops at the leaf.
+A *part* is a key of a value that isn't a field: the `city` of an address, the `label` of a link, the entries of `tags`. Parts belong to the leaf that owns them (its hooks on the server, `getFieldParts()` on the client), and the traversal stops at the leaf.
 
 ### Locales, expanded once
 
@@ -327,23 +327,34 @@ export function walkValues(fields: readonly FieldDefinition[], values: Record<st
 /** `Traversal::fields()`. */
 export function walkFields(fields: readonly FieldDefinition[], visit: (field: FieldDefinition, path: string, steps: PathStep[]) => void, options: TraversalOptions, prefix?: string): void;
 
-/** `Traversal::steps()`. Parts come from `getNestedShape()`. */
+/** `Traversal::steps()`. Parts come from `getFieldParts()`. */
 export function getPathSteps(fields: readonly FieldDefinition[], path: string, options: TraversalOptions, values?: Record<string, unknown>): PathStep[] | null;
+
+/** The parts of a leaf value that have their own paths: those of `address` and `link`. Null: none. */
+export function getFieldParts(field: FieldDefinition): readonly string[] | null;
 ```
 
-The names match the PHP ones on purpose (`FieldSet`, `FieldLevel`, `FieldNode`, `PathStep`, `walk`/`walkValues`, `fields`/`walkFields`, `steps`/`getPathSteps`). `getNestedShape()` stays: it describes the parts of a leaf.
+The names match the PHP ones on purpose (`FieldSet`, `FieldLevel`, `FieldNode`, `PathStep`, `walk`/`walkValues`, `fields`/`walkFields`, `steps`/`getPathSteps`). `getNestedShape()` stays, and `getFieldSets()` is built on it.
 
-What each walk of folkloreinc/panneau-js#557 becomes is in the companion decision of panneau-js, which this pull request doesn't write (panneau-js is the other half of the work, see [Pull requests](#pull-requests)). In short:
+They live in a module without zod, as the runtime requires, and take `blockTypeSets` so that they also work on a definition whose `typeSet` wasn't resolved into `types` (the mock backend never resolves them, so it doesn't validate the blocks of such a repeater today). Two rules that the copies disagree on are fixed there: `types` win over `fields`, as in `Repeater`; and a block whose `type` isn't one of the types has no fields, as `Repeater` answers (today `rules.ts` and the body of a block say none, the title of a block falls back to `fields`, and `localeMarks.ts` reads `fields` first).
+
+What each walk becomes, on `v5.x` at `4110d07`. The localized early return of folkloreinc/panneau-js#557 is already fixed (folkloreinc/panneau-js#573), with its regression test. The companion decision of panneau-js, which this pull request doesn't write, holds the detail:
 
 | Walk | Becomes |
 |---|---|
-| `protocol/src/rules.ts`, `checkFieldValue()` | A visitor of `walkValues()` in `write` mode. Its localized branch and its `types`/`fields` lookup go. It then checks the configured locales, as the server does; today it checks the locales that are keys of the value, so a value with a stale locale is checked by the client and dropped by the server |
-| `forms/src/paths.ts` (path to field) | Removed. It already has a `getPathSteps()` and a `PathStep`, internal to `@panneau/forms` (the package index doesn't export them), with one step per field. The runtime's replace them, with one step per segment and the form's values: the field of the item's type, not the first of that name in any type. `describe.ts` and `formatError.ts` are its two callers |
-| `forms/src/localeMarks.ts` | `walkValues()`; `types` before `fields` comes from `getFieldSets()` alone |
+| `protocol/src/rules.ts`: `checkFieldValue()`, `checkNested()`, `checkFields()` | A visitor of `walkValues()` in `write` mode; `checkFields()`' filter is its `fieldsOf()`. `checkValues()` keeps its signature. It then checks the configured locales, as the server does; today it checks the locales that are keys of the value, so a value with a stale locale is checked by the client and dropped by the server |
+| `forms/src/paths.ts` (path to field) | Removed. It already has a `getPathSteps()` and a `PathStep`, internal to `@panneau/forms`, with one step per field and no values: it merges the fields of every type. The runtime's replace them, with one step per segment and the form's values. Its callers, `describe.ts` (`describePath()`) and `formatError.ts` (`useFormatRuleFailure()`), keep their signatures. A path into a part (`venue.postalCode`) gets steps too: today it gets none, and the error summary shows the raw path |
+| `forms/src/localeMarks.ts` | `walkValues()` in `read` mode, stopping at localized fields as it does now |
 | `forms/src/contentLocale.ts` | `walkFields()` |
-| `forms/src/FormBinding.tsx`: `NESTED_TYPES`, `selectInvalidPaths` | Removed: `getPathSteps()` for parts, core's `selectErrors(state, path, { nested: true })` for errors |
-| `core/src/form/form.ts`, `getDefaultValues()` | `walkFields()`: defaults of nested fields of a group apply (a change of behaviour; blocks get theirs when they are added) |
-| `fields/src/shared/DefinitionField.tsx`, `fields/src/compound/compound.tsx`, `lists/src/useRenderValue.tsx` | Call `getFieldSets()` / `getFieldLevels()` for the fields of a value; they keep their own rendering |
+| `forms/src/FormBinding.tsx`: `NESTED_TYPES` | `getFieldParts(field) !== null` |
+| `forms/src/FormBinding.tsx`: `selectInvalidPaths()` | Not a copy of core's `selectErrors(…, { nested: true })`, as #557 says: it returns the paths in error under a path, and core's returns messages. Core gains `selectErrorPaths(state, path)`, on `isPathWithin()`, and the binding uses it |
+| `core/src/form/form.ts`, `getDefaultValues()` (public) | `walkFields()`: the defaults of the fields of a group apply (open question 7); blocks keep getting theirs when they are added |
+| `core/src/definition/form.ts`, `resolveFieldRules()` | `walkFields()` with a rebuild; not in #557 |
+| `fields`: `RepeaterField` (three lookups of the block type), `compound.tsx`, `DefinitionField.tsx` | `getFieldLevels()` for the fields of a block; they keep their rendering and their paths. `LocalizedFieldEntry` keeps rendering each locale at `{path}.{locale}` |
+| `forms/src/FormView.tsx`, `orderErrors()` | `getPathSteps()` for the locale of a path: it assumes the locale is the second segment, which only holds at the top |
+| `lists/src/useRenderValue.tsx`, `app/src/pages/ItemPanel.tsx`, `lists/src/ItemDetails.tsx` | Left alone: they summarize a value or lay out the fields of a group, by design (decision 0065), and don't walk values |
+| `protocol/src/blockTypeSets.ts`, `validate.ts` `checkFieldSettings()` | `walkFields()`; they are the definition walks, like walk 8 on the server |
+| `lists/src/inline/InlineCell.tsx`, `conformance/writes.ts`: their own `startsWith` | Left alone: one comparison of two paths, not a walk |
 
 ## Tests
 
@@ -393,11 +404,12 @@ A second resource puts the locale below: a `Repeater` that isn't localized, whos
 |---|---|---|---|
 | P0 | This decision | | |
 | J0 | The companion decision in panneau-js, and the path grammar in `docs/protocol.md` | docs | P0 validated |
-| J1 | `getFieldSets()`, `getFieldLevels()`, `getLocaleValues()`, `walkValues()`, `walkFields()`, `getPathSteps()` in `protocol/runtime`, with `traversal.json`. Nothing uses them | ~350 | J0 |
+| J1 | `getFieldSets()`, `getFieldLevels()`, `getLocaleValues()`, `walkValues()`, `walkFields()`, `getPathSteps()`, `getFieldParts()` in `protocol/runtime`, with `traversal.json`, the API report and the list of exports of `runtime/index.test.ts`. Nothing uses them | ~350 | J0 |
 | J2 | `rules.ts` on `walkValues()` | ~150, mostly removed | J1 |
-| J3 | `forms`: `paths.ts`, `localeMarks.ts`, `contentLocale.ts` on the walker; the test with two block types sharing a field name | ~150 | J1 |
-| J4 | `FormBinding`: core's nested error selector, `NESTED_TYPES` removed | ~100 | J1 |
-| J5 | `getDefaultValues()` and the three renderers | ~150 | J1 |
+| J3 | `forms`: `paths.ts`, `localeMarks.ts`, `contentLocale.ts` and `orderErrors()` on the walker; the tests with two block types sharing a field name, a localized repeater and a path into a part | ~200 | J1 |
+| J4 | `selectErrorPaths()` in core; `FormBinding` uses it, `NESTED_TYPES` and `selectInvalidPaths()` removed | ~100 | J1 |
+| J5 | `getDefaultValues()`, `resolveFieldRules()`, the block type lookups of `RepeaterField` and `compound.tsx`, `blockTypeSets.ts` and `checkFieldSettings()` | ~250 | J1 |
+| J6 | Conformance: `runConformance()` checks the error paths of a group, of a block of each type and of a localized repeater (today only top-level `address` and `link` parts), and the mock resolves `typeSet` | ~200 | J2 |
 | P1 | The two contracts, `FieldSet`, `FieldLevel`, `FieldNode`, `PathStep`, `Traversal`, the locale rule, the fixture test; `Group` and `Repeater` implement `NestsFields`. Nothing uses the traversal. The matrix provider with assertions 1 to 4 | ~500 | J1 (the fixture) |
 | P2 | Serialize through the traversal; `serialize()` final | ~200 | P1 |
 | P3 | Rules, extract and prepare through the traversal; `collectRules()`, `extract()`, `prepare()` final; `ValidationContext::$locale`; `Slug` and `Relation` moved to `collectNestedRules()` | ~500 | P1 |
@@ -406,7 +418,8 @@ A second resource puts the locale below: a `Repeater` that isn't localized, whos
 | P6 | The two fixtures outside `src`, the rest of the matrix, the end-to-end test, `docs/architecture.md`, `docs/migration.md`, the `--check` finding, this decision's status | ~300 | P2 to P5 |
 | F1 | laravel-folklore#218 on the new contract: `Blocks` implements `fieldSets()` and `levels()` (types built there, `id` in `keeps`, entities read as arrays), keeps `prepareValue()` for the ids, drops its conversion and `BlockLookups` | mostly removed | P4 |
 
-- J2 to J5 are independent of each other, and each can be released alone: none changes the protocol or a public signature (J5 changes default values, and says so in its changelog).
+- J2 to J5 are independent of each other, and each can be released alone: none changes the protocol or a public signature (J4 adds a selector; J5 changes default values, and says so in its changelog).
+- J6 needs new resources in the conformance fixtures of each backend: it lands in panneau-js, then here with the bump of `tests/protocol/VERSION`, after P3.
 - P2, P3 and P5 are independent of each other. P4 needs P2 only because both touch what `ItemSerializer` receives.
 - **P2 to P6 and F1 are released together**, in one alpha of each package: laravel-folklore's `Blocks` overrides `serialize()`, which P2 makes final, so the release of laravel-folklore with F1 requires that alpha, and that alpha conflicts with the earlier laravel-folklore alphas. They can merge to `v5.x` one by one; no release is tagged between P2 and P6.
 - The two sides don't wait for each other after J1: the wire format doesn't change.
@@ -416,7 +429,7 @@ A second resource puts the locale below: a `Repeater` that isn't localized, whos
 - **From 1.x.** The Rector rules and the audit write resources and calls to fields, not field classes: nothing they emit names a method that changes. P6 checks it with the upgrade fixtures, and checks the TODO texts of `ClassesToMoveByHandRector` for the removed names.
 - **From an earlier alpha.** No rewrite is mechanical, so no Rector rule. `panneau:upgrade --check` gains one `manual` finding per class that extends a field and overrides `serialize()`, `extract()`, `prepare()` or `collectRules()`; or that extends `Group` or `Repeater` and overrides `serializeValue()`, `extractValue()`, `prepareValue()`, `collectNestedRules()`, `prepareAbsent()` or `fieldsOfBlock()`, or reads `$this->types`; or that calls `MediaReferences::queueMedia()` or `references()`. Each finding names the replacement of the table above.
 - **Changelog.** One `Changed` entry with a "To upgrade" paragraph per row of the table that isn't "Nothing".
-- **`@panneau/codemods`.** Nothing to cover: the helpers J2 to J4 remove (`forms/src/paths.ts`, `localeMarks.ts`, `contentLocale.ts`, `NESTED_TYPES`) aren't exported by a package index, and `checkValues()` keeps its signature. J1 only adds exports.
+- **`@panneau/codemods`.** Nothing to cover: the helpers J2 to J4 remove (`forms/src/paths.ts`, `localeMarks.ts`, `contentLocale.ts`, `NESTED_TYPES`, `selectInvalidPaths()`) aren't exported by a package index, and `checkValues()`, `describePath()`, `useFormatRuleFailure()` and `getDefaultValues()` keep their signatures. J1 and J4 only add exports.
 
 ## Consequences
 
