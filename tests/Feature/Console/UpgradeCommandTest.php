@@ -745,24 +745,38 @@ class UpgradeCommandTest extends TestCase
             namespace App\Http\Controllers;
 
             use Illuminate\Http\Request;
+            use Illuminate\Support\Facades\Request as RequestFacade;
             use Illuminate\Support\Facades\Route;
             use Illuminate\Support\Facades\URL;
+            use Other\Package\Http\Request as OtherRequest;
             use Panneau\Fields\Relation;
 
             class ExportController
             {
-                public function show(Request $request): array
+                public function show(Request $request, OtherRequest $other): array
                 {
+                    $url = url();
+
                     return [
                         url()->resourceRoute('pages', 'index'),
                         URL::resourceRoute('pages', 'show', ['id' => 1]),
+                        app('url')->resourceRoute('pages', 'index'),
+                        $url->resourceRoute('pages', 'index'),
                         $request->resource(),
                         $request->route()?->resource(),
                         request()->resource(),
                         Route::current()->resource(),
-                        // resource() of other objects, without arguments: not the macro
+                        RequestFacade::resource(),
+                        app('request')->resource(),
+                        // Not the macros: other receivers, or other arguments
+                        $this->resourceRoute('pages'),
+                        Exports::resourceRoute('pages'),
+                        url()->resourceRoute(),
+                        $other->resource(),
+                        $this->apiRoute->resource(),
                         $this->exports->resource(),
                         $form->resource(),
+                        $request->resource('pages'),
                         Relation::make('page')->resource('pages'),
                     ];
                 }
@@ -776,14 +790,14 @@ class UpgradeCommandTest extends TestCase
         ));
         usort($macros, fn (Finding $a, Finding $b): int => strnatcmp((string) $a->location, (string) $b->location));
         $this->assertSame(
-            ['resourceRoute() :15', 'resourceRoute() :16', 'resource() :17', 'resource() :18', 'resource() :19', 'resource() :20'],
+            ['resourceRoute() :19', 'resourceRoute() :20', 'resourceRoute() :21', 'resourceRoute() :22', 'resource() :23', 'resource() :24', 'resource() :25', 'resource() :26', 'resource() :27', 'resource() :28'],
             array_map(fn (Finding $finding): string => $finding->subject.' '.str_replace('app/Http/Controllers/ExportController.php', '', (string) $finding->location), $macros),
         );
         foreach ($macros as $finding) {
             $this->assertTrue($finding->isManual());
         }
         $this->assertStringContainsString("route('panneau.api.resources.…'", $macros[0]->target);
-        $this->assertStringContainsString("\$request->route('resource')", $macros[2]->target);
+        $this->assertStringContainsString("\$request->route('resource')", $macros[4]->target);
     }
 
     public function test_the_check_lists_1x_methods_on_fields_that_keep_their_name(): void
@@ -795,6 +809,7 @@ class UpgradeCommandTest extends TestCase
             namespace App\Http;
 
             use Panneau\Fields\Text;
+            use Panneau\Forms\FormMode;
 
             class Fields
             {
@@ -803,6 +818,9 @@ class UpgradeCommandTest extends TestCase
                     return [
                         Text::make('x')->withTransLabel('fields.x')->isRequired(),
                         Text::make('y')->label(__('fields.y'))->required(),
+                        // The 5.x getter isRequired()
+                        Text::make('z')->required()->isRequired(),
+                        Text::make('w')->isRequired(FormMode::Create),
                     ];
                 }
             }
@@ -810,13 +828,13 @@ class UpgradeCommandTest extends TestCase
 
         // Outside the Rector rules' folder: an undefined method once called (#365)
         $finding = $this->finding('field-uses', "Text::make('x') calls withTransLabel(), isRequired()");
-        $this->assertSame('app/Http/Fields.php:12', $finding->location);
+        $this->assertSame('app/Http/Fields.php:13', $finding->location);
         $this->assertTrue($finding->isManual());
         $this->assertStringContainsString('(label(), required())', $finding->target);
         $this->assertNull($this->audit()->section('field-uses')->find("Text::make('y') calls label(), required()"));
         $this->assertSame([], array_values(array_filter(
             $this->audit()->section('field-uses')->findings,
-            fn (Finding $finding): bool => $finding->location === 'app/Http/Fields.php:13',
+            fn (Finding $finding): bool => in_array($finding->location, ['app/Http/Fields.php:14', 'app/Http/Fields.php:16', 'app/Http/Fields.php:17'], true),
         )));
     }
 
