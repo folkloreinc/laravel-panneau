@@ -97,4 +97,9 @@ class Tags extends Field
 
         return $tags;
     }
+
+    protected function holdsList(): bool
+    {
+        return true;
+    }
 }
