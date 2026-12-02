@@ -3,8 +3,8 @@
 namespace Panneau\Upgrade;
 
 /**
- * What the upgrade knows of laravel-panneau 1.3 and 1.4, and of the Panneau fields of
- * laravel-folklore 1.1: their classes, and what each becomes in 5.x.
+ * What the upgrade knows of laravel-panneau 1.3 and 1.4: their classes, and what each becomes in
+ * 5.x. Other packages add theirs through extensions (`Extensions`).
  *
  * @internal
  */
@@ -60,7 +60,10 @@ final class V1
 
     public const GROUP_FIELD = 'Field';
 
-    public const GROUP_FOLKLORE = 'laravel-folklore';
+    /**
+     * The groups of 1.x fields, in the order `--check` lists them.
+     */
+    public const FIELD_GROUPS = [self::GROUP_ITEMS, self::GROUP_FIELDS, self::GROUP_RELATION, self::GROUP_LOCALIZED, self::GROUP_FIELD, self::GROUP_BUILT_IN];
 
     /**
      * Field classes: their component, what they become, and their group.
@@ -115,11 +118,6 @@ final class V1
         'Panneau\\Fields\\DocumentLocalized' => ['localized', 'Media->localized(), on a library of documents', self::GROUP_LOCALIZED],
         self::LOCALIZED_FIELD => ['localized', 'the 5.x field of field(), ->localized()', self::GROUP_LOCALIZED],
         self::FIELD => ['', 'manual: a built-in type, or a field type with a JS plugin', self::GROUP_FIELD],
-        'Folklore\\Panneau\\Fields\\Page' => ['item', 'the Page field of laravel-folklore 2 (a relation to the pages)', self::GROUP_FOLKLORE],
-        'Folklore\\Panneau\\Fields\\Block' => ['resource-item', 'manual: a block type of the Blocks field of laravel-folklore 2', self::GROUP_FOLKLORE],
-        'Folklore\\Panneau\\Fields\\Blocks' => ['items', 'the Blocks field of laravel-folklore 2 (a repeater of block types)', self::GROUP_FOLKLORE],
-        'Folklore\\Panneau\\Fields\\PageSlug' => ['page-slug', 'the PageSlug field of laravel-folklore 2 (a slug with unique() and url()), localized there: ->localized(false) keeps a column that holds a string', self::GROUP_FOLKLORE],
-        'Folklore\\Panneau\\Fields\\PageSlugLocalized' => ['page-slug-localized', 'the PageSlug field of laravel-folklore 2, localized by default', self::GROUP_FOLKLORE],
     ];
 
     /**
@@ -202,7 +200,6 @@ final class V1
         'Panneau\\Fields\\Upload::setEndpoint' => "nothing: uploads are 'uploads' in config/panneau.php",
         'Panneau\\Fields\\Upload::setEndpointResolver' => "nothing: uploads are 'uploads' in config/panneau.php",
         'Panneau\\Fields\\Item::setRequestUrlResolver' => 'nothing: relations read their resource',
-        'Folklore\\Panneau\\Fields\\PageSlug::setRoutesResolver' => "'site.pages.routes' of laravel-folklore 2, or url() on the PageSlug field",
     ];
 
     /**
@@ -291,8 +288,8 @@ final class V1
      * @var array<string, string>
      */
     public const CONTRACTS = [
-        'Panneau\\Contracts\\ResourceItem' => 'Folklore\\Contracts\\Entities\\Entity in Folklore projects, or nothing: 5.x items are any object',
-        'Panneau\\Contracts\\Repository' => 'Folklore\\Contracts\\Repositories\\Entities in Folklore projects; a resource reads a Panneau\\Contracts\\ResourceRepository',
+        'Panneau\\Contracts\\ResourceItem' => 'nothing: 5.x items are any object',
+        'Panneau\\Contracts\\Repository' => 'a resource reads a Panneau\\Contracts\\ResourceRepository',
         'Panneau\\Contracts\\Resource' => 'Panneau\\Resources\\Resource',
         self::RESOURCE_TYPE_CONTRACT => 'Panneau\\Resources\\ResourceType',
         'Panneau\\Contracts\\Field' => 'Panneau\\Fields\\Field',
@@ -305,17 +302,18 @@ final class V1
     ];
 
     /**
+     * The short name of a 1.x block type (`TextBlock`, `QuoteBlockType`, `BlockImage`): a type
+     * named so becomes a `BlockType` of a repeater rather than a resource type. `Block` has to be
+     * a word at the start or the end of the name, so `BlockedUserType` or a type of an
+     * `App\\Blocks` namespace stays a resource type (#363).
+     */
+    public const BLOCK_TYPE_PATTERN = '/^Block(?=[A-Z])|Block(ResourceType|Type)?$/';
+
+    /**
      * Files that projects generated, now provided by the package, by class name.
      *
      * @var array<string, string>
      */
-    /**
-     * The short name of a 1.x block type (`TextBlock`, `QuoteBlockType`): a type named so becomes
-     * a `BlockType` of a repeater rather than a resource type. Only the end of the name counts,
-     * so `BlockedUserType` or a type of an `App\\Blocks` namespace stays a resource type (#363).
-     */
-    public const BLOCK_TYPE_PATTERN = '/Block(ResourceType|Type)?$/';
-
     public const GENERATED_CLASSES = [
         'HomeController' => 'the page of the app (panneau.app)',
         'AccountController' => 'the account of the app (not built yet)',
@@ -332,14 +330,4 @@ final class V1
      * Keys of 1.x configs that 5.x configs don't have, to tell them apart.
      */
     public const CONFIG_KEYS = ['routes', 'intl', 'only_declared_fields'];
-
-    /**
-     * The group and target of a field class of 1.x or laravel-folklore 1.1.
-     *
-     * @return array{string, string, string}|null
-     */
-    public static function field(string $class): ?array
-    {
-        return self::FIELDS[ltrim($class, '\\')] ?? null;
-    }
 }

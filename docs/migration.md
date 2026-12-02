@@ -38,7 +38,7 @@ It writes nothing, and works at every step of the migration. It lists what the p
 | Route names | `route('panneau.…')`, `to_route()`, `redirect()->route()` and `URL::route()` calls in PHP and Blade: 5.x routes are `panneau.app` and `panneau.api.*`. Names that the project's routes files declare (`->name()`, `Route::name('panneau.ai.')`, `'as' =>`) are left out, except those of a 1.x `routes/panneau.php`, which `--upgrade` replaces |
 | Service providers | The 1.x provider and where it is registered; static resolvers (`LocalizedField::setLocalesResolver()`, `Upload::setEndpoint()`, `PageSlug::setRoutesResolver()`), `Panneau::serving()`. A `setLocalesResolver()` overrides `intl.locales`: it is `manual`, with what its closure returns when it returns one expression, and `intl.locales` is marked as overridden, the `Panneau::class` policy, composers of `panneau::app` |
 | Files to delete | What the package now provides: `HomeController`, `AccountController`, `UploadController` and their requests, `PanneauPolicy`, the overridden views and translations of `vendor/panneau`. `AppComposer`, `PanneauComposer` and definition classes are `manual`: what they add to the page (props, menus, a home component) moves by hand |
-| Request macros | `isPanneau()`, `isPanneauIndex()`, `isInPanneau()`…, `url()->resourceRoute()`, `$request->resource()` and `$route->resource()`, and `panneau_route()`, usually in API resources, auth controllers and middleware, read in the PSR-4 directories, `bootstrap/app.php` (`withExceptions()`, `withMiddleware()`) and `routes/*.php`. They are `manual`: 5.x has no such macros, so each call throws until it becomes `$request->routeIs('panneau.*')` |
+| Request macros | `isPanneau()`, `isPanneauIndex()`, `isInPanneau()`…, `url()->resourceRoute()`, `$request->resource()` and `$route->resource()` (`resource()` without arguments on a request or a route: a variable or property named `$request` or `$route`, `request()`, `->route()`, `Route::current()`), and `panneau_route()`, usually in API resources, auth controllers and middleware, read in the PSR-4 directories, `bootstrap/app.php` (`withExceptions()`, `withMiddleware()`) and `routes/*.php`. They are `manual`: 5.x has no such macros, so each call throws until it becomes `$request->routeIs('panneau.*')` |
 | 1.x contracts | Every reference to a contract of 1.x that 5.x doesn't have (`Panneau\Contracts\ResourceItem`, `Repository`, `Resource`, `Field`…) in the project's PSR-4 directories, not only in `app/Panneau`: each `extends` or `implements`, and the other uses (types, `instanceof`) once by file and contract, under the class of the file that extends or implements one, if any: a helper is one finding. Files that the resource types, controllers and files to delete list are left out. They are `manual`, and they break the site too: a class that implements one can't be loaded once 5.x is installed. See [step 6](#6-move-the-rest-by-hand) |
 | Build and deployment | The site's bundler, the `build` script, `Envoy.blade.php` (the built files it copies need `public/build/`), Node versions in `.github/workflows` (not the `branches:` and `tags:` of their triggers), `.nvmrc` and `engines`, composer scripts, workflow and Envoy lines that name Panneau, `.gitignore` |
 
@@ -89,17 +89,17 @@ Run them on the directories that hold the resources and fields (`app/Panneau` us
 | | `Html`, `Toggle`, `Telephone`, `Radios` | `RichText`, `Boolean`, `Tel`, `Select`. `Tel` values are in E.164 (`+15145550199`): list the columns of the numbers kept as typed in `panneau.phones.columns`, and run `php artisan panneau:convert-phones` (`--dry-run -v` first), or their forms refuse them: Rector leaves a TODO on each `Tel` it converts, and `--check` lists the `Tel` fields whose column `panneau.phones.columns` doesn't name. An extension kept in its own field: `extension()` on the `Tel` field, and `'table.phone' => ['extension' => 'its_column']` to merge it |
 | | `Upload`, `Media`, `Image`, `ImageUpload`, `Video`, `Audio`, `Document` and their plurals | `Media` or `Image`, with `accept(['video/*'])`, `accept(['audio/*'])` or `multiple()`; documents get a TODO to name their library |
 | | `Items`, `Fields`, `Item`, `ResourceItem`, `ResourceItems` | `Repeater`, `Group`, `Relation`, `Relation->multiple()` |
-| | `Password` | `Password->hashed(false)`, with a TODO: 1.x never hashed, the repository did. A `Password` that already says `hashed()` or `hashed(false)`, or in a file without 1.x code, is left as is |
+| | `Password` | `Password->hashed(false)`, with a TODO: 1.x never hashed, the repository did. A `Password` that already says `hashed()` or `hashed(false)`, or in a file of 5.x code, is left as is; one in a file without 1.x code (a trait) whose chain isn't 1.x gets a TODO asking for `hashed()` or `hashed(false)` |
 | | `PageSlugLocalized` of `laravel-folklore` 1.1 | `PageSlug->localized()`, the default of `laravel-folklore` 2, said so that a later run doesn't take it for a 1.x `PageSlug` |
 | | `PageSlug` of `laravel-folklore` 1.1, not localized | `PageSlug->localized(false)`: the `PageSlug` of `laravel-folklore` 2 is localized. Only in a file that still has 1.x code (a class of `Panneau\Support` other than the `Facade`, a 1.x field class, or a class that extends a 1.x resource or type), since the name is the same in 2.x |
-| | `Block` of `laravel-folklore` 1.1 | `Relation`, with a TODO: `laravel-folklore` 2 has no `Block`; a relation to the blocks resource, or a block type of its `Blocks` field |
+| | `Block` of `laravel-folklore` 1.1 | `Relation->resource('blocks')`, with a TODO: `laravel-folklore` 2 has no `Block`; a relation to the blocks resource (check its id; a `withResource()` is kept), or a block type of its `Blocks` field |
 | | `make('name', 'Label')`, `new Text('name')` | `Text::make('name')->label('Label')` |
 | | `withTransLabel()`, `withLabel()`, `withTransHelpText()`, `withHelpText()` | `label(__())`, `label()`, `help(__())`, `help()` |
 | | `isRequired()`, `isDisabled()`, `withFields()`, `withDefaultValue()`, `withOptions()`, `withRules()`, `withSettings()`, `withResource()` | `required()`, `readOnly()`, `fields()`, `default()`, `options()`, `rules()`, `settings()`, `resource()`. `isRequired()` on a field of a group or a block gets a TODO: 1.x only validated the fields at the top of a resource, so existing items may have no value there. A closure given to `withRules()` gets a TODO: 1.x called it with the request, 5.x with a `Panneau\Forms\ValidationContext`, whose `item` is the item being updated (`->ignore($context->item?->id)`) |
 | | `onlyForTypes()`, `exceptForTypes()` | Kept: 5.x fields have them, with the same type ids |
 | | `onlyTypes()`, `exceptTypes()` | Removed, with a TODO: `onlyForTypes()`, `exceptForTypes()` |
 | | `hideInForm()` | `notInForm()`: in lists and details, left out of forms. In a group or a block, with a TODO: `notInForm()` only applies to the fields at the top of a resource |
-| | `isRequired(['fr'])`, with locales | `requiredLocales(['fr'])`: required in those locales only |
+| | `isRequired(['fr'])`, with locales | `requiredLocales(['fr'])`: required in those locales only. Another argument, which 1.x ignored (`isRequired(true)`), is dropped: `required()`, with a TODO when it isn't a literal (`isRequired($locales)`) |
 | | `withAttributes()`, `withComponents()`, `withSiblingFields()`, `withQuery()`, `withTypes()`, `withoutType()` | Removed, with a TODO |
 | | `withButton()`, `withoutReset()`, `uploadOnly()`, `withEndpoint()`, `isNullable()`, `isEnabled()`, `isText()`, `showInForm()` | Removed: they only changed the 1.x UI, or were defaults |
 | `ResourceTypesRector` | `extends Panneau\Support\ResourceType` (not a block type) | `extends Panneau\Resources\ResourceType` |
@@ -109,7 +109,7 @@ Run them on the directories that hold the resources and fields (`app/Panneau` us
 | | `$jsonResource` | `toItem()` of the type, which resolves the `JsonResource`, with the same TODO |
 | | `$jsonCollection` | Removed: lists serialize each item like a single item |
 | | `$repository`, a constructor or `$this->resource` | A TODO: the resource saves every type, and types don't get their resource |
-| `ClassesToMoveByHandRector` | Block types (subclasses of `ResourceType` whose short name ends in `Block`, `BlockType` or `BlockResourceType`, or of `BlockWithBlocks`), subclasses of 1.x fields, and of `ResourceController` | A TODO on the class: they keep their 1.x parent until they're moved by hand |
+| `ClassesToMoveByHandRector` | Block types (subclasses of `ResourceType` whose short name starts with the word `Block` or ends in `Block`, `BlockType` or `BlockResourceType`, or of `BlockWithBlocks`), subclasses of 1.x fields, and of `ResourceController` | A TODO on the class: they keep their 1.x parent until they're moved by hand |
 
 The field rules apply to chains that make a 1.x field, or a field of the project that extends one; a method that the project's field class declares itself is kept. On a 1.x field class that becomes a 5.x class, a method the 5.x class doesn't have (`withFieldAttributes()`, `asItem()`, `isMultiple()`…) is removed with a TODO, since it would throw. Where a rule can't convert, it leaves a `// TODO(panneau-5): …` comment, and `--check` lists them under "Left by the Rector rules".
 
@@ -160,3 +160,48 @@ The field rules apply to chains that make a 1.x field, or a field of the project
 2. **Check the public ids.** The repository's `id()` decides them. Folklore repositories keep their current ids.
 3. **Delete the backups** (`*.1x.bak`) once the project works.
 4. **Run the project's tests,** and check every resource page in the browser.
+
+## Extensions of the upgrade (for packages)
+
+A package that had its own Panneau 1.x classes (fields, base classes of block types, static setters) converts them itself, through an extension of the upgrade ([#348](https://github.com/folkloreinc/laravel-panneau/issues/348)). `--check` and the Rector rules then treat its classes as they treat those of 1.x, and this package doesn't name them.
+
+**Experimental in 5.0.** The shape of extensions may change in a 5.x minor release, until a package has used one for a real upgrade.
+
+1. Extend `Panneau\Upgrade\Extension`. `name()` is required. The other methods return nothing by default:
+
+    | Method | What it gives | Read by |
+    |---|---|---|
+    | `fields()` | The package's 1.x field classes, as `FieldConversion`s (below) | `--check` (field classes and their uses), `FieldCallsRector`, `ClassesToMoveByHandRector` |
+    | `namespaces()` | The namespaces of its classes (`Acme\Widgets`): the rule doesn't treat them as the project's own classes, and `--check` reports their static setters | both |
+    | `blockTypeBases()`, `blockTypeTarget()` | Its 1.x base classes of block types, and what a block type that extends one of them becomes (a block type that only its name tells apart keeps the default: a `BlockType` of the `Repeater` of the blocks) | `--check`, `ResourceTypesRector`, `ClassesToMoveByHandRector` |
+    | `staticSetters()` | Its static setters that configure 1.x classes at boot (`Class::method`), and what replaces each | `--check` |
+    | `requires()` | Packages the project must require, with their constraint (`'acme/laravel-widgets' => '^2.0'`): `--check` lists one that `composer.json` requires at another major version | `--check` |
+
+    A `FieldConversion` names its arguments:
+
+    ```php
+    new FieldConversion(
+        class: 'Acme\Widgets\Fields\Gallery',          // the 1.x class
+        component: 'gallery',                          // its 1.x component
+        target: 'the Images field of acme/laravel-widgets 2', // what --check says; "manual: …" to move by hand
+        convertTo: 'Acme\Widgets\Fields\Images',       // the 5.x class Rector writes; null keeps the name
+        calls: ['multiple' => [], 'accept' => [['image/*']], 'localized' => [false]],
+        todo: 'a gallery: check its slides',           // a TODO after the name of the field
+        keeps: ['withSettings'],                       // 5.x methods named like a 1.x builder method
+    );
+    ```
+
+    - **`calls`** are the calls Rector adds, by method name, with their arguments: `'multiple' => []` writes `->multiple()`, `'localized' => [false]` writes `->localized(false)`, `'accept' => [['image/*']]` writes `->accept(['image/*'])`. Arguments are literals only: `null`, booleans, numbers, strings, and arrays of them. A call the chain already has is not added again.
+    - **A class that keeps its name** (no `convertTo`, or the same class) gets its `calls` and its `todo` in 1.x code only: a file that names a class of `Panneau\Support`, or a 1.x field class that 5.x renames, or that has a class extending a 1.x resource, a 1.x type or a base of block types of an extension through the project's classes; or a chain that is 1.x on its own (`make()` with a label, `new`, a 1.x builder method). 5.x code that already uses the class is written for 5.x, so a second run, or a file written for 5.x, is left as it is.
+
+2. Declare it in the package's `composer.json`:
+
+    ```json
+    "extra": { "panneau": { "upgrade": ["Acme\\Widgets\\Upgrade\\PanneauExtension"] } }
+    ```
+
+    Composer copies it to the project's `vendor/composer/installed.json`, where the upgrade reads it: the Rector rules run outside the app, so extensions don't go through the container. A project can declare its own in its `composer.json` too. Extensions are read in the order of the packages in `installed.json`, then the project's: when two of them give the same field class, the first one's conversion is used, and `--check` lists the class under Packages. The class is built with `new`, without arguments, and must load with the project's autoloader (not `autoload-dev` of the package).
+
+3. **What is checked.** Each extension is read once and checked: a class that doesn't load or isn't an `Extension`, a constructor or a method that throws, a list of the wrong shape, a field class without a namespace or in `Panneau\` (the rules would take 5.x code that names it for 1.x), a call that isn't a method name, or an argument that isn't a literal. Such an extension is left out. `--check` lists it under Packages, with the reason, and goes on; the Rector rules stop with the same list, since the classes of its package would otherwise stay unconverted without a word.
+
+Until `folklore/laravel-folklore` declares an extension that can be used, the upgrade converts the Panneau classes of laravel-folklore 1.1 itself (`Panneau\Upgrade\Legacy\LaravelFolklore`), as the `FieldCallsRector` rows above say. A block type that only its name tells apart (`TextBlock extends ResourceType`) becomes a block type of laravel-folklore 2 (`BlockTypes::register()`) in a project that requires `folklore/laravel-folklore`, and the default elsewhere; an extension of laravel-folklore can't say so yet, since `blockTypeTarget()` only applies to the block types that extend its `blockTypeBases()`.

@@ -170,7 +170,8 @@ class UpgradeCommandTest extends TestCase
         $this->assertNull($pages->detail('id pages'));
         $this->assertTrue((bool) $jobs->detail("\$settings['hideInNavbar'] = true")?->isManual());
 
-        $this->assertStringStartsWith('manual: a BlockType', $this->finding('types', 'TextBlock (text) of Blocks')->target);
+        // The project requires laravel-folklore: its block types become those of laravel-folklore 2 (#364)
+        $this->assertSame('manual: a BlockType of the Repeater of the blocks (BlockTypes::register() of laravel-folklore 2)', $this->finding('types', 'TextBlock (text) of Blocks')->target);
         $this->assertSame(
             'a subclass of Panneau\\Resources\\ResourceType: the Rector rules convert it',
             $this->finding('types', 'Page (page) of Pages')->target,
@@ -709,6 +710,7 @@ class UpgradeCommandTest extends TestCase
             namespace App\Http\Controllers;
 
             use Illuminate\Http\Request;
+            use Illuminate\Support\Facades\Route;
             use Illuminate\Support\Facades\URL;
             use Panneau\Fields\Relation;
 
@@ -721,6 +723,11 @@ class UpgradeCommandTest extends TestCase
                         URL::resourceRoute('pages', 'show', ['id' => 1]),
                         $request->resource(),
                         $request->route()?->resource(),
+                        request()->resource(),
+                        Route::current()->resource(),
+                        // resource() of other objects, without arguments: not the macro
+                        $this->exports->resource(),
+                        $form->resource(),
                         Relation::make('page')->resource('pages'),
                     ];
                 }
@@ -734,7 +741,7 @@ class UpgradeCommandTest extends TestCase
         ));
         usort($macros, fn (Finding $a, Finding $b): int => strnatcmp((string) $a->location, (string) $b->location));
         $this->assertSame(
-            ['resourceRoute() :14', 'resourceRoute() :15', 'resource() :16', 'resource() :17'],
+            ['resourceRoute() :15', 'resourceRoute() :16', 'resource() :17', 'resource() :18', 'resource() :19', 'resource() :20'],
             array_map(fn (Finding $finding): string => $finding->subject.' '.str_replace('app/Http/Controllers/ExportController.php', '', (string) $finding->location), $macros),
         );
         foreach ($macros as $finding) {

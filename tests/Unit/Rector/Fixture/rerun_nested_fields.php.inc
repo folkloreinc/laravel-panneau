@@ -14,6 +14,9 @@ class Contacts extends Resource
         return [
             Text::make('title')->localized()->required()->notInForm(),
             Text::make('summary')->localized()->requiredLocales(['fr']),
+            Text::make('email')->required(),
+            // TODO(panneau-5): 'intro' was required with isRequired($this->locales()): requiredLocales($this->locales()) if it is a list of locales, to require only those
+            Text::make('intro')->localized()->required(),
             Group::make('contact')->fields([
                 // TODO(panneau-5): 'internal' was hidden from the form (hideInForm()): notInForm() only applies to the fields at the top of a resource, not in a group or a block
                 Text::make('internal')->notInForm(),
@@ -29,6 +32,11 @@ class Contacts extends Resource
                 Text::make('label')->required(),
             ]), ['fr', 'en']),
         ];
+    }
+
+    private function locales(): array
+    {
+        return ['fr'];
     }
 }
 
@@ -73,6 +81,9 @@ class Contacts extends Resource
         return [
             Text::make('title')->localized()->required()->notInForm(),
             Text::make('summary')->localized()->requiredLocales(['fr']),
+            Text::make('email')->required(),
+            // TODO(panneau-5): 'intro' was required with isRequired($this->locales()): requiredLocales($this->locales()) if it is a list of locales, to require only those
+            Text::make('intro')->localized()->required(),
             Group::make('contact')->fields([
                 // TODO(panneau-5): 'internal' was hidden from the form (hideInForm()): notInForm() only applies to the fields at the top of a resource, not in a group or a block
                 Text::make('internal')->notInForm(),
@@ -88,6 +99,11 @@ class Contacts extends Resource
                 Text::make('label')->required(),
             ]), ['fr', 'en']),
         ];
+    }
+
+    private function locales(): array
+    {
+        return ['fr'];
     }
 }
 

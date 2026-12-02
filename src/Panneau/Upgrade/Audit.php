@@ -147,8 +147,22 @@ final class Audit
      */
     private array $listedFiles = [];
 
-    public function __construct(private readonly Codebase $code)
+    /**
+     * The upgrade's extensions (#348): what other packages add to 1.x.
+     */
+    private readonly Extensions $extensions;
+
+    /**
+     * The field classes of 1.x and of the extensions.
+     *
+     * @var array<string, array{string, string, string}>
+     */
+    private readonly array $fields;
+
+    public function __construct(private readonly Codebase $code, ?Extensions $extensions = null)
     {
+        $this->extensions = $extensions ?? Extensions::of($code->basePath);
+        $this->fields = $this->extensions->fields();
         foreach ([
             'packages' => 'Packages',
             'config' => 'Config ('.self::CONFIG.')',
@@ -315,9 +329,18 @@ final class Audit
         if (is_string($panneau) && ! $this->isMajor($panneau, 5)) {
             $section->add('folklore/laravel-panneau '.$panneau, 'folklore/laravel-panneau ^5.0@alpha', 'composer.json');
         }
-        $folklore = $require['folklore/laravel-folklore'] ?? null;
-        if (is_string($folklore) && ! $this->isMajor($folklore, 2)) {
-            $section->add('folklore/laravel-folklore '.$folklore, 'folklore/laravel-folklore ^2.0@alpha: its Panneau adapter maps resources to Folklore repositories', 'composer.json');
+        foreach ($this->extensions->requires() as $name => [$major, $constraint]) {
+            $version = $require[$name] ?? null;
+            if (is_string($version) && ! $this->isMajor($version, $major)) {
+                $section->add($name.' '.$version, $name.' '.$constraint, 'composer.json');
+            }
+        }
+        // The Rector rules stop on them
+        foreach ($this->extensions->errors as [$class, $package, $reason]) {
+            $section->add('extra.panneau.upgrade of '.$package, 'manual: the upgrade extension '.$class.' can\'t be used ('.$reason.'): --check goes on without it, the Rector rules stop until it is fixed or removed', 'composer.json');
+        }
+        foreach ($this->extensions->duplicates() as [$class, $used, $ignored]) {
+            $section->add($class.' in two upgrade extensions', 'manual: the conversion of '.$used.' is used, not that of '.$ignored.' (packages in the order of vendor/composer/installed.json, then the project): remove it from one of them', 'composer.json');
         }
 
         $package = json_decode($this->code->read('package.json') ?? '', true);
@@ -869,7 +892,7 @@ final class Audit
                 }
             }
         }
-        $types = $this->code->subclassesOf([V1::RESOURCE_TYPE, V1::RESOURCE_TYPE_CONTRACT, 'Folklore\\Panneau\\Resources\\BlockWithBlocks']);
+        $types = $this->code->subclassesOf([V1::RESOURCE_TYPE, V1::RESOURCE_TYPE_CONTRACT, ...$this->extensions->blockTypeBases()]);
         $bases = array_filter(array_map(fn (PhpClass $type): ?string => $type->parent, $types));
         foreach ($types as $class) {
             // A concrete base of other types (shared fields, a placements resolver): it extends
@@ -897,7 +920,7 @@ final class Audit
             $isBlock = $this->isBlockType($class->name);
             $finding = $section->add(
                 $class->shortName().(is_string($id) ? " ({$id})" : '').($resources !== [] ? ' of '.implode(', ', $resources) : ''),
-                $isBlock ? 'manual: a BlockType of the Repeater of the blocks (BlockTypes::register() of laravel-folklore 2)' : 'a subclass of Panneau\\Resources\\ResourceType: the Rector rules convert it',
+                $isBlock ? 'manual: '.$this->extensions->blockTypeTarget(fn (string $base): bool => $this->code->isA($class->name, [$base])) : 'a subclass of Panneau\\Resources\\ResourceType: the Rector rules convert it',
                 $class->location(),
             );
             $fields = $class->returned('fields');
@@ -926,7 +949,7 @@ final class Audit
     private function isBlockType(string $class): bool
     {
         return preg_match(V1::BLOCK_TYPE_PATTERN, class_basename($class)) === 1
-            || $this->code->isA($class, ['Folklore\\Panneau\\Resources\\BlockWithBlocks']);
+            || $this->code->isA($class, $this->extensions->blockTypeBases());
     }
 
     // Fields
@@ -934,14 +957,14 @@ final class Audit
     private function auditFields(): void
     {
         $section = $this->sections['fields'];
-        $known = array_keys(V1::FIELDS);
+        $known = array_keys($this->fields);
         $groups = [];
         foreach ($this->code->subclassesOf($known) as $class) {
             $base = $this->fieldBase($class->name);
             if ($base === null) {
                 continue;
             }
-            [$component, $target, $group] = V1::FIELDS[$base];
+            [$component, $target, $group] = $this->fields[$base];
             $ownComponent = $this->fieldComponent($class->name);
             $builtIn = match ($base) {
                 'Panneau\\Fields\\Fields', 'Panneau\\Fields\\Item' => $this->groupTarget($class),
@@ -963,8 +986,7 @@ final class Audit
             $groups[$group][] = [$class, $base, $ownComponent ?? $component, $target];
         }
 
-        $order = [V1::GROUP_ITEMS, V1::GROUP_FIELDS, V1::GROUP_RELATION, V1::GROUP_LOCALIZED, V1::GROUP_FIELD, V1::GROUP_BUILT_IN, V1::GROUP_FOLKLORE];
-        foreach ($order as $group) {
+        foreach ($this->extensions->fieldGroups() as $group) {
             foreach ($groups[$group] ?? [] as [$class, $base, $component, $target]) {
                 $parent = (string) $class->parent;
                 $extends = class_basename($parent) === $class->shortName() ? $parent : class_basename($parent);
@@ -986,7 +1008,7 @@ final class Audit
                 $class = $node->class instanceof Node\Name ? $node->class->toString() : null;
                 // Classes that 5.x has under the same name (Text, Select…) are left out: once
                 // converted, they would still be counted
-                if ($class !== null && isset(V1::FIELDS[$class]) && ! in_array($class, [V1::FIELD, V1::LOCALIZED_FIELD], true)
+                if ($class !== null && isset($this->fields[$class]) && ! in_array($class, [V1::FIELD, V1::LOCALIZED_FIELD], true)
                     && ! (str_starts_with($class, 'Panneau\\Fields\\') && class_exists($class))
                     && ($node instanceof Expr\New_ || ($node->name instanceof Node\Identifier && $node->name->toString() === 'make'))) {
                     $counts[$class] = ($counts[$class] ?? 0) + 1;
@@ -995,7 +1017,7 @@ final class Audit
         }
         ksort($counts);
         foreach ($counts as $class => $count) {
-            $uses->add(class_basename($class).' ×'.$count.' ('.V1::FIELDS[$class][0].')', V1::FIELDS[$class][1]);
+            $uses->add(class_basename($class).' ×'.$count.' ('.$this->fields[$class][0].')', $this->fields[$class][1]);
         }
         $this->auditFieldMethods($uses);
         $this->auditPasswords($uses);
@@ -1180,6 +1202,29 @@ final class Audit
     }
 
     /**
+     * Whether an expression is likely a request or a route, on which 1.x registered `resource()`:
+     * a variable or a property named so (`$request`, `$this->route`), `request()`, a call to
+     * `route()` or `getRoute()`, or `Route::current()`.
+     */
+    private function isRequestOrRoute(Expr $expr): bool
+    {
+        if ($expr instanceof Expr\FuncCall) {
+            return $this->callName($expr) === 'request';
+        }
+        if ($expr instanceof Expr\MethodCall || $expr instanceof Expr\NullsafeMethodCall) {
+            return in_array($this->callName($expr), ['route', 'getRoute'], true);
+        }
+        if ($expr instanceof Expr\StaticCall) {
+            return $expr->class instanceof Node\Name && class_basename($expr->class->toString()) === 'Route'
+                && in_array($this->callName($expr), ['current', 'getCurrentRoute'], true);
+        }
+        $name = $expr instanceof Expr\Variable || $expr instanceof Expr\PropertyFetch || $expr instanceof Expr\NullsafePropertyFetch ? $expr->name : null;
+        $name = $name instanceof Node\Identifier ? $name->toString() : $name;
+
+        return is_string($name) && preg_match('/(request|route)$/i', $name) === 1;
+    }
+
+    /**
      * The `Password` fields (`Password::make()`, `new Password()`) without `hashed()`: 5.x hashes
      * the password in the field, and 1.x left it to the repository, which would hash it twice.
      * Saying `hashed()` or `hashed(false)` settles it, so a converted project isn't listed.
@@ -1308,12 +1353,12 @@ final class Audit
     }
 
     /**
-     * The nearest 1.x or laravel-folklore 1.1 field class a class extends.
+     * The nearest field class of 1.x or of an extension that a class extends.
      */
     private function fieldBase(string $class): ?string
     {
         foreach ($this->code->ancestors($class) as $ancestor) {
-            if (isset(V1::FIELDS[$ancestor])) {
+            if (isset($this->fields[$ancestor])) {
                 return $ancestor;
             }
         }
@@ -1351,13 +1396,13 @@ final class Audit
             if ($inner === null) {
                 break;
             }
-            $base = isset(V1::FIELDS[$inner]) ? $inner : $this->fieldBase($inner);
+            $base = isset($this->fields[$inner]) ? $inner : $this->fieldBase($inner);
             if ($base === null || $base === V1::FIELD) {
                 return 'manual: the field of field() ('.class_basename($inner).'), ->localized()';
             }
-            $target = (string) preg_replace('/ \\(.*\\)$/', '', V1::FIELDS[$base][1]).'->localized()';
+            $target = (string) preg_replace('/ \\(.*\\)$/', '', $this->fields[$base][1]).'->localized()';
             $component = $this->fieldComponent($inner);
-            if ($component !== null && $component !== V1::FIELDS[$base][0]) {
+            if ($component !== null && $component !== $this->fields[$base][0]) {
                 return "manual: {$target}; the component {$component} of ".class_basename($inner).' needs a JS plugin';
             }
 
@@ -1673,6 +1718,7 @@ final class Audit
     private function auditProviders(): void
     {
         $section = $this->sections['providers'];
+        $resolvers = $this->extensions->staticSetters();
         foreach ($this->code->subclassesOf(self::SERVICE_PROVIDERS) as $class) {
             $findings = [];
             foreach ($class->find(Expr\StaticCall::class) as $call) {
@@ -1685,15 +1731,15 @@ final class Audit
                 $location = $class->file.':'.$call->getStartLine();
                 if ($key === V1::LOCALIZED_FIELD.'::setLocalesResolver') {
                     $findings[] = [class_basename($name).'::'.$method.'()', $this->auditLocalesResolver($call, $location), $location];
-                } elseif (isset(V1::RESOLVERS[$key])) {
-                    $findings[] = [class_basename($name).'::'.$method.'()', V1::RESOLVERS[$key], $location];
+                } elseif (isset($resolvers[$key])) {
+                    $findings[] = [class_basename($name).'::'.$method.'()', $resolvers[$key], $location];
                 } elseif (in_array($name, self::PANNEAU_FACADES, true) && in_array($method, ['serving', 'router', 'resource'], true)) {
                     // resources() and routes() are 5.x's too: a 5.x provider calls them
                     $findings[] = ["Panneau::{$method}()", $method === 'serving' ? "nothing: 5.x has no serving event; Panneau's routes are named panneau.*" : 'manual: Panneau::resources() and Panneau::routes()', $location];
                 } elseif ($method === 'policy' && in_array($name, ['Gate', 'Illuminate\\Support\\Facades\\Gate'], true)
                     && Php::className(Php::args($call)[0]->value ?? null) === 'Panneau\\Panneau') {
                     $findings[] = ['Gate::policy(Panneau::class, …)', "the viewPanneau gate (Gate::define('viewPanneau', …))", $location];
-                } elseif ((str_starts_with($name, 'Panneau\\Support\\') || str_starts_with($name, 'Panneau\\Fields\\') || str_starts_with($name, 'Folklore\\Panneau\\'))
+                } elseif ((str_starts_with($name, 'Panneau\\Support\\') || str_starts_with($name, 'Panneau\\Fields\\') || $this->extensions->owns($name))
                     && str_starts_with($method, 'set')) {
                     $findings[] = [class_basename($name).'::'.$method.'()', 'manual: 5.x has no static configuration', $location];
                 }
@@ -1863,11 +1909,13 @@ final class Audit
                     $section->add("{$name}()", 'manual: '.V1::REQUEST_MACROS[$name].' (5.x has no such macro)', $file.':'.$call->getStartLine());
                 }
             }
-            // url()->resourceRoute() (or URL::), and $request->resource() or $route->resource(),
-            // without arguments: a relation's resource() takes one (#365)
+            // url()->resourceRoute() (or URL::), and resource() without arguments on a request or a
+            // route ($request->resource(), $request->route()->resource()): a relation's resource()
+            // takes one, and other objects have their own (#365)
             foreach ([...$this->code->find($file, Expr\MethodCall::class), ...$this->code->find($file, Expr\NullsafeMethodCall::class), ...$this->code->find($file, Expr\StaticCall::class)] as $call) {
                 $name = $this->callName($call);
-                if (($name === 'resourceRoute' || ($name === 'resource' && ! $call instanceof Expr\StaticCall && ! $call->isFirstClassCallable() && $call->getArgs() === []))) {
+                if ($name === 'resourceRoute' || ($name === 'resource' && ! $call instanceof Expr\StaticCall && ! $call->isFirstClassCallable()
+                    && $call->getArgs() === [] && $this->isRequestOrRoute($call->var))) {
                     $section->add("{$name}()", 'manual: '.V1::ROUTE_MACROS[$name].' (5.x has no such macro)', $file.':'.$call->getStartLine());
                 }
             }
@@ -1895,7 +1943,7 @@ final class Audit
     private function auditContracts(): void
     {
         $section = $this->sections['contracts'];
-        $entity = 'Folklore\\Contracts\\Entities\\Entity';
+        $contracts = $this->extensions->contracts();
         foreach (array_diff($this->sourceFiles(), $this->listedFiles, $this->generatedFiles) as $file) {
             $declared = [];
             // The other uses of a file whose class extends or implements one go under it (#126)
@@ -1911,14 +1959,12 @@ final class Audit
                 foreach ([...$extends, ...$implements] as $name) {
                     $contract = $name->toString();
                     $declared[spl_object_id($name)] = true;
-                    if (! isset(V1::CONTRACTS[$contract])) {
+                    if (! isset($contracts[$contract])) {
                         continue;
                     }
                     $finding = ($main === null ? $section : $main)->add(
                         sprintf('%s %s %s', $class->name?->toString() ?? 'class', in_array($name, $extends, true) ? 'extends' : 'implements', class_basename($contract)),
-                        $contract === 'Panneau\\Contracts\\ResourceItem' && in_array($entity, $names, true)
-                            ? 'manual: remove it: Entity, which it extends too, declares id()'
-                            : 'manual: '.V1::CONTRACTS[$contract],
+                        'manual: '.($this->extensions->contractWith($contract, $names) ?? $contracts[$contract]),
                         $file.':'.$name->getStartLine(),
                     );
                     $main ??= $finding;
@@ -1928,12 +1974,12 @@ final class Audit
             $uses = [];
             foreach ($this->code->find($file, Node\Name\FullyQualified::class) as $name) {
                 $contract = $name->toString();
-                if (isset(V1::CONTRACTS[$contract]) && ! isset($declared[spl_object_id($name)])) {
+                if (isset($contracts[$contract]) && ! isset($declared[spl_object_id($name)])) {
                     $uses[$contract][] = $name->getStartLine();
                 }
             }
             foreach ($uses as $contract => $lines) {
-                ($main === null ? $section : $main)->add($contract.(count($lines) > 1 ? ' ×'.count($lines) : ''), 'manual: '.V1::CONTRACTS[$contract], $file.':'.min($lines));
+                ($main === null ? $section : $main)->add($contract.(count($lines) > 1 ? ' ×'.count($lines) : ''), 'manual: '.$contracts[$contract], $file.':'.min($lines));
             }
         }
     }

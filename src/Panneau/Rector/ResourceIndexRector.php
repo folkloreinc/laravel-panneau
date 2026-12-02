@@ -104,7 +104,7 @@ final class ResourceIndexRector extends AbstractRector
                         $left[] = "the label of the column {$id} (".Php::describe($items['label'], 40).'), which 5.x takes from the field';
                     }
                     $component = Php::value($items['component'] ?? null);
-                    if (isset($items['component']) && ! (is_string($component) && in_array($component, self::fieldComponents(), true))) {
+                    if (isset($items['component']) && ! (is_string($component) && in_array($component, $this->fieldComponents(), true))) {
                         $left[] = "the component of the column {$id} (".(is_string($component) ? $component : Php::describe($items['component'], 40)).'): a JS plugin';
                     }
                     if (Php::value($items['sortable'] ?? null) === true) {
@@ -199,23 +199,23 @@ final class ResourceIndexRector extends AbstractRector
     }
 
     /**
-     * The names of the fields that `fields()` makes.
+     * The components of the 1.x fields and of those of the extensions (`text`,
+     * `text-localized`…): a column that names one shows its field as 5.x does.
      *
      * @return list<string>
      */
-    /**
-     * The components of the 1.x fields (`text`, `text-localized`…): a column that names one
-     * shows its field as 5.x does.
-     *
-     * @return list<string>
-     */
-    private static function fieldComponents(): array
+    private function fieldComponents(): array
     {
-        $components = array_values(array_filter(array_map(fn (array $field): string => $field[0], V1::FIELDS)));
+        $components = array_values(array_filter(array_map(fn (array $field): string => $field[0], $this->classes->fields())));
 
         return [...$components, ...array_map(fn (string $component): string => $component.'-localized', $components)];
     }
 
+    /**
+     * The names of the fields that `fields()` makes.
+     *
+     * @return list<string>
+     */
     private function fieldNames(Stmt\Class_ $class): array
     {
         $fields = $class->getMethod('fields');
