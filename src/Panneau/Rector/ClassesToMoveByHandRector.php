@@ -2,6 +2,7 @@
 
 namespace Panneau\Rector;
 
+use Panneau\Upgrade\Legacy\LaravelFolklore;
 use Panneau\Upgrade\V1;
 use PhpParser\Node;
 use PhpParser\Node\Stmt;
@@ -34,8 +35,8 @@ final class ClassesToMoveByHandRector extends AbstractRector
         }
         $todo = match (true) {
             // Other resource types are converted by ResourceTypesRector
-            $this->classes->isA($parent, [V1::RESOURCE_TYPE, ...$this->classes->extensions()->blockTypeBases()]) => ResourceTypesRector::isBlockType((string) $this->getName($node), $parent, $this->classes)
-                ? 'a 1.x resource type: '.$this->classes->extensions()->blockTypeTarget(fn (string $base): bool => $this->classes->isA($parent, [$base])).', then delete it'
+            $this->classes->isA($parent, [V1::RESOURCE_TYPE, ...LaravelFolklore::BLOCK_TYPE_BASES]) => ResourceTypesRector::isBlockType((string) $this->getName($node), $parent, $this->classes)
+                ? 'a 1.x resource type: '.LaravelFolklore::blockTypeTarget($this->classes->isA($parent, LaravelFolklore::BLOCK_TYPE_BASES)).', then delete it'
                 : null,
             $this->classes->isA($parent, [V1::RESOURCE_CONTROLLER]) => 'a 1.x resource controller: move its methods to hooks (creating(), updating(), saved()…) and actions of the resource, then delete it',
             default => $this->fieldTodo($parent),
@@ -50,7 +51,7 @@ final class ClassesToMoveByHandRector extends AbstractRector
 
     private function fieldTodo(string $parent): ?string
     {
-        $fields = $this->classes->fields();
+        $fields = LaravelFolklore::withV1Fields();
         $base = $this->classes->nearest($parent, array_keys($fields));
         if ($base === null) {
             return null;

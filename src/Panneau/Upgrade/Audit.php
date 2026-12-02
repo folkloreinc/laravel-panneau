@@ -7,6 +7,7 @@ use Panneau\Console\JsInstaller;
 use Panneau\Mediatheque\MediathequeResource;
 use Panneau\Resources\MediaResource;
 use Panneau\Resources\Resource;
+use Panneau\Upgrade\Legacy\LaravelFolklore;
 use PhpParser\Node;
 use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
@@ -148,21 +149,15 @@ final class Audit
     private array $listedFiles = [];
 
     /**
-     * The upgrade's extensions (#348): what other packages add to 1.x.
-     */
-    private readonly Extensions $extensions;
-
-    /**
-     * The field classes of 1.x and of the extensions.
+     * The field classes of 1.x and of laravel-folklore 1.1.
      *
      * @var array<string, array{string, string, string}>
      */
     private readonly array $fields;
 
-    public function __construct(private readonly Codebase $code, ?Extensions $extensions = null)
+    public function __construct(private readonly Codebase $code)
     {
-        $this->extensions = $extensions ?? Extensions::of($code->basePath);
-        $this->fields = $this->extensions->fields();
+        $this->fields = LaravelFolklore::withV1Fields();
         foreach ([
             'packages' => 'Packages',
             'config' => 'Config ('.self::CONFIG.')',
@@ -329,18 +324,10 @@ final class Audit
         if (is_string($panneau) && ! $this->isMajor($panneau, 5)) {
             $section->add('folklore/laravel-panneau '.$panneau, 'folklore/laravel-panneau ^5.0@alpha', 'composer.json');
         }
-        foreach ($this->extensions->requires() as $name => [$major, $constraint]) {
-            $version = $require[$name] ?? null;
-            if (is_string($version) && ! $this->isMajor($version, $major)) {
-                $section->add($name.' '.$version, $name.' '.$constraint, 'composer.json');
-            }
-        }
-        // The Rector rules stop on them
-        foreach ($this->extensions->errors as [$class, $package, $reason]) {
-            $section->add('extra.panneau.upgrade of '.$package, 'manual: the upgrade extension '.$class.' can\'t be used ('.$reason.'): --check goes on without it, the Rector rules stop until it is fixed or removed', 'composer.json');
-        }
-        foreach ($this->extensions->duplicates() as [$class, $used, $ignored]) {
-            $section->add($class.' in two upgrade extensions', 'manual: the conversion of '.$used.' is used, not that of '.$ignored.' (packages in the order of vendor/composer/installed.json, then the project): remove it from one of them', 'composer.json');
+        [$major, $constraint] = LaravelFolklore::REQUIRES;
+        $folklore = $require[LaravelFolklore::PACKAGE] ?? null;
+        if (is_string($folklore) && ! $this->isMajor($folklore, $major)) {
+            $section->add(LaravelFolklore::PACKAGE.' '.$folklore, LaravelFolklore::PACKAGE.' '.$constraint, 'composer.json');
         }
 
         $package = json_decode($this->code->read('package.json') ?? '', true);
@@ -892,7 +879,7 @@ final class Audit
                 }
             }
         }
-        $types = $this->code->subclassesOf([V1::RESOURCE_TYPE, V1::RESOURCE_TYPE_CONTRACT, ...$this->extensions->blockTypeBases()]);
+        $types = $this->code->subclassesOf([V1::RESOURCE_TYPE, V1::RESOURCE_TYPE_CONTRACT, ...LaravelFolklore::BLOCK_TYPE_BASES]);
         $bases = array_filter(array_map(fn (PhpClass $type): ?string => $type->parent, $types));
         foreach ($types as $class) {
             // A concrete base of other types (shared fields, a placements resolver): it extends
@@ -920,7 +907,7 @@ final class Audit
             $isBlock = $this->isBlockType($class->name);
             $finding = $section->add(
                 $class->shortName().(is_string($id) ? " ({$id})" : '').($resources !== [] ? ' of '.implode(', ', $resources) : ''),
-                $isBlock ? 'manual: '.$this->extensions->blockTypeTarget(fn (string $base): bool => $this->code->isA($class->name, [$base])) : 'a subclass of Panneau\\Resources\\ResourceType: the Rector rules convert it',
+                $isBlock ? 'manual: '.LaravelFolklore::blockTypeTarget($this->code->isA($class->name, LaravelFolklore::BLOCK_TYPE_BASES)) : 'a subclass of Panneau\\Resources\\ResourceType: the Rector rules convert it',
                 $class->location(),
             );
             $fields = $class->returned('fields');
@@ -949,7 +936,7 @@ final class Audit
     private function isBlockType(string $class): bool
     {
         return preg_match(V1::BLOCK_TYPE_PATTERN, class_basename($class)) === 1
-            || $this->code->isA($class, $this->extensions->blockTypeBases());
+            || $this->code->isA($class, LaravelFolklore::BLOCK_TYPE_BASES);
     }
 
     // Fields
@@ -986,7 +973,7 @@ final class Audit
             $groups[$group][] = [$class, $base, $ownComponent ?? $component, $target];
         }
 
-        foreach ($this->extensions->fieldGroups() as $group) {
+        foreach ([...V1::FIELD_GROUPS, LaravelFolklore::GROUP] as $group) {
             foreach ($groups[$group] ?? [] as [$class, $base, $component, $target]) {
                 $parent = (string) $class->parent;
                 $extends = class_basename($parent) === $class->shortName() ? $parent : class_basename($parent);
@@ -1312,14 +1299,14 @@ final class Audit
     }
 
     /**
-     * The uses of a field class of an extension that keeps its name and gets calls in 1.x code
-     * (the `PageSlug` of laravel-folklore, `->localized(false)`), without those calls: the Rector
+     * The uses of a field class of laravel-folklore that keeps its name and gets calls in 1.x
+     * code (`PageSlug`, `->localized(false)`), without those calls: the Rector
      * rules add them in a file of 1.x code only, and leave a TODO in a file that is neither 1.x
      * nor 5.x. Calling the methods, with any arguments, settles it (#364).
      */
     private function auditKeptFields(Section $uses): void
     {
-        $kept = $this->extensions->callsOfKeptFields();
+        $kept = LaravelFolklore::callsOfKeptFields();
         if ($kept === []) {
             return;
         }
@@ -1348,7 +1335,7 @@ final class Audit
                 $name = Php::describe(Php::args($call)[0]->value ?? null, 30);
                 $uses->add(
                     sprintf('%s without %s', $make ? class_basename($class)."::make({$name})" : 'new '.class_basename($class)."({$name})", implode(', ', array_map(fn (string $method): string => $method.'()', $missing))),
-                    'manual: '.($this->extensions->fields()[$class][1] ?? $class),
+                    'manual: '.(LaravelFolklore::conversion($class)->target ?? $class),
                     $file.':'.$call->getStartLine(),
                 );
             }
@@ -1484,7 +1471,7 @@ final class Audit
     }
 
     /**
-     * The nearest field class of 1.x or of an extension that a class extends.
+     * The nearest field class of 1.x or of laravel-folklore 1.1 that a class extends.
      */
     private function fieldBase(string $class): ?string
     {
@@ -1849,7 +1836,7 @@ final class Audit
     private function auditProviders(): void
     {
         $section = $this->sections['providers'];
-        $resolvers = $this->extensions->staticSetters();
+        $resolvers = [...LaravelFolklore::STATIC_SETTERS, ...V1::RESOLVERS];
         foreach ($this->code->subclassesOf(self::SERVICE_PROVIDERS) as $class) {
             $findings = [];
             foreach ($class->find(Expr\StaticCall::class) as $call) {
@@ -1870,7 +1857,7 @@ final class Audit
                 } elseif ($method === 'policy' && in_array($name, ['Gate', 'Illuminate\\Support\\Facades\\Gate'], true)
                     && Php::className(Php::args($call)[0]->value ?? null) === 'Panneau\\Panneau') {
                     $findings[] = ['Gate::policy(Panneau::class, …)', "the viewPanneau gate (Gate::define('viewPanneau', …))", $location];
-                } elseif ((str_starts_with($name, 'Panneau\\Support\\') || str_starts_with($name, 'Panneau\\Fields\\') || $this->extensions->owns($name))
+                } elseif ((str_starts_with($name, 'Panneau\\Support\\') || str_starts_with($name, 'Panneau\\Fields\\') || LaravelFolklore::owns($name))
                     && str_starts_with($method, 'set')) {
                     $findings[] = [class_basename($name).'::'.$method.'()', 'manual: 5.x has no static configuration', $location];
                 }
@@ -2080,7 +2067,7 @@ final class Audit
     private function auditContracts(): void
     {
         $section = $this->sections['contracts'];
-        $contracts = $this->extensions->contracts();
+        $contracts = [...V1::CONTRACTS, ...LaravelFolklore::CONTRACTS];
         foreach (array_diff($this->sourceFiles(), $this->listedFiles, $this->generatedFiles) as $file) {
             $declared = [];
             // The other uses of a file whose class extends or implements one go under it (#126)
@@ -2101,7 +2088,7 @@ final class Audit
                     }
                     $finding = ($main === null ? $section : $main)->add(
                         sprintf('%s %s %s', $class->name?->toString() ?? 'class', in_array($name, $extends, true) ? 'extends' : 'implements', class_basename($contract)),
-                        'manual: '.($this->extensions->contractWith($contract, $names) ?? $contracts[$contract]),
+                        'manual: '.(LaravelFolklore::contractWith($contract, $names) ?? $contracts[$contract]),
                         $file.':'.$name->getStartLine(),
                     );
                     $main ??= $finding;

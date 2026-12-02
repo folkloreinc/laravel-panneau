@@ -6,10 +6,14 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
+### Removed
+
+- The extensions of the upgrade from 1.x, experimental in 5.0.0-alpha.35, are removed for now: `Panneau\Upgrade\Extension`, `Panneau\Upgrade\FieldConversion` as a public class (it is internal), and the discovery under `extra.panneau.upgrade`, with what `--check` listed of them under Packages. They had no user yet; the upgrade still converts and reports the Panneau classes of laravel-folklore 1.1 itself, as before (#348). **To upgrade:** nothing, unless a package declared an extension: remove it and its `extra.panneau.upgrade`.
+
 ### Fixed
 
 - `panneau:install --upgrade --check` lists, as manual, the other macros of 1.x: `resourceRoute()` on the URL generator (`url()`, `URL::`, `app('url')`), and `resource()` without arguments on the framework's request or route (`$request`, `request()`, `Request::`, `$request->route()`, `Route::current()`), and the chains of a field class that 5.x has under the same name that still call 1.x methods (`Text::make('x')->withTransLabel('…')`), in every PSR-4 file, which the Rector rules may not have reached: they passed the check and threw once called. `ResourceIndexRector` leaves the `label` of a column, and a `component` that isn't the one of a field of 1.x or of an extension, in the TODO of `index()` instead of dropping them (#365).
-- `FieldCallsRector` converts the `PageSlug` of `laravel-folklore` 1.1, which wasn't localized, to `PageSlug->localized(false)`, in files that still have 1.x code: the `PageSlug` of `laravel-folklore` 2 is localized, and would read and write a column holding a string as an object of locales. In a file that is neither 1.x nor 5.x code (a trait), it leaves a TODO until the chain calls `localized()`, and `--check` lists where (the same for any field class of an extension that keeps its name). `PageSlugLocalized` becomes `PageSlug->localized()`. The 1.1 `Block`, which `laravel-folklore` 2 doesn't have, becomes `Relation->resource('blocks')` with a TODO. A block type that only its name tells apart becomes a block type of `laravel-folklore` 2 (`BlockTypes::register()`) in a project that requires `folklore/laravel-folklore` only, in `--check` too (#364).
+- `FieldCallsRector` converts the `PageSlug` of `laravel-folklore` 1.1, which wasn't localized, to `PageSlug->localized(false)`, in files that still have 1.x code: the `PageSlug` of `laravel-folklore` 2 is localized, and would read and write a column holding a string as an object of locales. In a file that is neither 1.x nor 5.x code (a trait), it leaves a TODO until the chain calls `localized()`, and `--check` lists where. `PageSlugLocalized` becomes `PageSlug->localized()`. The 1.1 `Block`, which `laravel-folklore` 2 doesn't have, becomes `Relation->resource('blocks')` with a TODO. (#364).
 
 ## [5.0.0-alpha.35] - 2026-12-02
 
