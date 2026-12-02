@@ -6,10 +6,25 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
+### Removed
+
+- The extensions of the upgrade from 1.x, experimental in 5.0.0-alpha.35, are removed for now: `Panneau\Upgrade\Extension`, `Panneau\Upgrade\FieldConversion` as a public class (it is internal), and the discovery under `extra.panneau.upgrade`, with what `--check` listed of them under Packages. They had no user yet; the upgrade still converts and reports the Panneau classes of laravel-folklore 1.1 itself, as before (#348). **To upgrade:** nothing, unless a package declared an extension: remove it and its `extra.panneau.upgrade`.
+
+## [5.0.0-alpha.35] - 2026-12-02
+
 Goes with `@panneau/*` `5.0.0-alpha.57`, whose protocol adds the text and no data of the built-in widgets (panneau-js decision 0119) and dashboard pages with params with items that open a page (panneau-js decision 0120). Earlier versions draw the descriptions of lists on one line, refuse a text column or a `metric` without a value as data in the wrong shape, open the form of an item whose resource opens a page, and draw a page with params without asking for it, whose widgets this package then answers with a `404`.
+
+Widgets with text and no data, dashboard pages with params and items that open them, the upgrade from 1.x extended to other packages, and the public API of the field classes marked. Saving a related item now requires that the user may view it.
+
+**To upgrade:** update `@panneau/*` to `5.0.0-alpha.57` or later. Then:
+
+- a field type of the project that overrides `toDefinition()` moves what it adds to `typeDefinition()`; one that reads a protected property of a Panneau field uses its getter, `readValue()` or `notUnique()`, and one that calls `Field::filled()` calls `Values::filled()` (#345, breaking);
+- every resource whose items are picked in a `relation`, a `link` to a page or a `media` needs a policy whose `view` allows the users who pick them, or saving refuses the value with a `422` (behaviour change, see Changed);
+- code that read nested `media` values as `{ "id", "resource", "transform" }` reads `MediaReference`s (#117); code that called `MediaReferences::preload()` calls `ItemSerializer::preload()` (#343).
 
 ### Added
 
+- Extensions of the upgrade from 1.x (experimental): a package declares a `Panneau\Upgrade\Extension` under `extra.panneau.upgrade` in its `composer.json`, and `panneau:install --upgrade --check` and the Rector rules convert and report its 1.x classes as its `FieldConversion`s say (docs/migration.md). An extension that can't be used is listed by `--check` and stops the Rector rules. The Panneau classes of laravel-folklore 1.1 move to a fallback, used until laravel-folklore declares an extension of its own (#348).
 - `Field::readValue(object $item)`, the raw value of a field in an item, which a field type overrides to read it elsewhere; `Slug::notUnique()`; `Panneau\Testing\SubmitsFields::submit()`, which validates and prepares values as an operation does, for the tests of field types (#345).
 - `requiredLocales([...])` requires a localized field in some locales only, for content that only has its main locale; the definition sends them in the rule, `{ "rule": "required", "locales": ["fr"] }`, and `isRequiredIn($locale)` tells whether a locale is required (#325).
 - `Repeater::getFields()`, as on `Group` (#326).
@@ -37,8 +52,6 @@ Goes with `@panneau/*` `5.0.0-alpha.57`, whose protocol adds the text and no dat
 
 ### Fixed
 
-- A list emptied in a form with a file is stored as `[]`, as in a JSON body: `@panneau/data` 5.0.0-alpha.57 sends an empty array in `multipart/form-data` as `''`, which Laravel turns into `null`, so a repeater or a multiple field (`select`, `country`, `tags`, `relation`, `file`, `media`), at the top or in a group or a block, was stored as `null`. A field that holds a list says so with `holdsList()`; a field that doesn't keeps `null`. An emptied localized object differs by encoding (kept in JSON, erased in multipart) and is left as it is: it is a question of the protocol (#387).
-- The upgrade from 1.x names `BlockTypes::register()` of laravel-folklore 2 only for the block types that extend its `BlockWithBlocks`: one that only its name tells apart becomes a `BlockType` of the Repeater of the blocks (#348).
 - The Rector rules leave 5.x code alone: `FieldCallsRector` no longer adds its TODO to a `Password` that already says `hashed()` or `hashed(false)`, such as one written for 5.x or one whose TODO was deleted once handled, nor `hashed(false)` to a `Password` of 5.x code (5.x hashes in the field: its `hashed(false)` may have been removed on purpose). A `Password` is converted in a file of 1.x code, or when its chain is (`new`, a label as the second argument of `make()`, a 1.x method); elsewhere, such as in a trait, it gets a TODO asking for `hashed()` or `hashed(false)`. A resource type is a block type only when its short name starts with the word `Block` (`BlockImage`) or ends in `Block`, `BlockType` or `BlockResourceType` (or it extends `BlockWithBlocks`), so `BlockedUserType` or a type in an `App\Blocks` namespace stays a resource type, in `--check` too. The usage comment of `rector.php` names `app/Panneau`, as the guide does (#363).
 - `ResourcePropertiesRector` writes an `id()` returning the 1.x id of a resource whose 5.x id differs (`pageCategories` for `PageCategories`, instead of `page-categories`), as `ResourceTypesRector` does for types: its admin URLs, and the fields and references that name it, no longer change silently (#361).
 - `ResourcePropertiesRector` and `ResourceTypesRector` leave a TODO on the `toItem()` they write for a 1.x `$jsonResource`: it shaped items for the 1.x admin, lists read every value through it, and a nested `JsonResource` (a relation, a media) can't be serialized (#360).
@@ -58,6 +71,11 @@ Goes with `@panneau/*` `5.0.0-alpha.57`, whose protocol adds the text and no dat
 - Validating `relation` values finds their ids at once, through the references of the request: the ids of every `relation` value of the input, in groups, blocks and locales, are queued before the rules run, so saving makes one query per related resource instead of one per id, and an id is found once per request. `ValidationContext` gets an optional `queueRelation` closure for it (#346).
 - `describe` gives the `example` of fields at every level: in groups, in the fields of a repeater and in the fields of its block types, those of the definition's `blockTypeSets` included. The example of a localized field is keyed by locale, in the locales it requires or the first one, `{ "fr": "1" }`, as saving expects (#347).
 - A localized field checks the value of each locale with every rule of its type, the rules of the parts of a value included: the ids of a multiple `relation`, the URL of an `embed`, the values of a multiple `select` or of `tags`, and the rules a site's own field adds in `collectNestedRules()`. Only `group`, `repeater`, `media`, `link` and `address` did. The `Panneau\Fields\Concerns\ValidatesEachLocale` trait, which they used for it, is removed: `Field::collectRules()` does it for every field.
+- A list emptied in a form with a file is stored as `[]`, as in a JSON body: `@panneau/data` 5.0.0-alpha.57 sends an empty array in `multipart/form-data` as `''`, which Laravel turns into `null`, so a repeater or a multiple field (`select`, `country`, `tags`, `relation`, `file`, `media`), at the top or in a group or a block, was stored as `null`. A field that holds a list says so with `holdsList()`; a field that doesn't keeps `null`. An emptied localized object differs by encoding (kept in JSON, erased in multipart) and is left as it is: it is a question of the protocol (#387).
+
+### Known differences
+
+- A localized field emptied as an object (`{}`) differs by encoding: a JSON body keeps the locales the item has, while `multipart/form-data` (the update of a form with a file) can't tell `{}` from `null` and erases them. Which one is right is a question of the protocol; `MultipartEmptiedValuesTest` records what each encoding does today.
 
 ## [5.0.0-alpha.34] - 2026-11-30
 
