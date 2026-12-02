@@ -3,8 +3,8 @@
 namespace Panneau\Upgrade;
 
 /**
- * What the upgrade knows of laravel-panneau 1.3 and 1.4, and of the Panneau fields of
- * laravel-folklore 1.1: their classes, and what each becomes in 5.x.
+ * What the upgrade knows of laravel-panneau 1.3 and 1.4: their classes, and what each becomes in
+ * 5.x. Those of laravel-folklore 1.1 are in `Legacy\LaravelFolklore`.
  *
  * @internal
  */
@@ -60,7 +60,10 @@ final class V1
 
     public const GROUP_FIELD = 'Field';
 
-    public const GROUP_FOLKLORE = 'laravel-folklore';
+    /**
+     * The groups of 1.x fields, in the order `--check` lists them.
+     */
+    public const FIELD_GROUPS = [self::GROUP_ITEMS, self::GROUP_FIELDS, self::GROUP_RELATION, self::GROUP_LOCALIZED, self::GROUP_FIELD, self::GROUP_BUILT_IN];
 
     /**
      * Field classes: their component, what they become, and their group.
@@ -115,11 +118,6 @@ final class V1
         'Panneau\\Fields\\DocumentLocalized' => ['localized', 'Media->localized(), on a library of documents', self::GROUP_LOCALIZED],
         self::LOCALIZED_FIELD => ['localized', 'the 5.x field of field(), ->localized()', self::GROUP_LOCALIZED],
         self::FIELD => ['', 'manual: a built-in type, or a field type with a JS plugin', self::GROUP_FIELD],
-        'Folklore\\Panneau\\Fields\\Page' => ['item', 'the Page field of laravel-folklore 2 (a relation to the pages)', self::GROUP_FOLKLORE],
-        'Folklore\\Panneau\\Fields\\Block' => ['resource-item', 'manual: a block type of the Blocks field of laravel-folklore 2', self::GROUP_FOLKLORE],
-        'Folklore\\Panneau\\Fields\\Blocks' => ['items', 'the Blocks field of laravel-folklore 2 (a repeater of block types)', self::GROUP_FOLKLORE],
-        'Folklore\\Panneau\\Fields\\PageSlug' => ['page-slug', 'the PageSlug field of laravel-folklore 2 (a slug with unique() and url())', self::GROUP_FOLKLORE],
-        'Folklore\\Panneau\\Fields\\PageSlugLocalized' => ['page-slug-localized', 'the PageSlug field of laravel-folklore 2, localized by default', self::GROUP_FOLKLORE],
     ];
 
     /**
@@ -202,7 +200,74 @@ final class V1
         'Panneau\\Fields\\Upload::setEndpoint' => "nothing: uploads are 'uploads' in config/panneau.php",
         'Panneau\\Fields\\Upload::setEndpointResolver' => "nothing: uploads are 'uploads' in config/panneau.php",
         'Panneau\\Fields\\Item::setRequestUrlResolver' => 'nothing: relations read their resource',
-        'Folklore\\Panneau\\Fields\\PageSlug::setRoutesResolver' => "'site.pages.routes' of laravel-folklore 2, or url() on the PageSlug field",
+    ];
+
+    /**
+     * A name of 5.x code: a class of `Panneau\\Resources`, `Lists`, `Forms` or `Layout`, which 1.x
+     * doesn't have, imported or fully qualified, but not `Folklore\\Panneau\\…`. See isFiveXCode().
+     */
+    public const FIVE_X_NAME_PATTERN = '/(?<![\\w\\\\])\\\\?Panneau\\\\(Resources|Lists|Forms|Layout)\\\\/';
+
+    /**
+     * Builder methods of 1.x fields: the 5.x method (null: removed), and what's left to do, with
+     * the field's name for `%s`. `FieldCallsRector` converts them, and `--check` lists those it
+     * didn't, called on a 5.x field class.
+     *
+     * @var array<string, array{0: string|null, 1?: string}>
+     */
+    public const FIELD_METHODS = [
+        'withTransLabel' => ['label'],
+        'withLabel' => ['label'],
+        'withTransHelpText' => ['help'],
+        'withHelpText' => ['help'],
+        'isRequired' => ['required'],
+        'isNotRequired' => [null],
+        'isDisabled' => ['readOnly'],
+        'isEnabled' => [null],
+        'isText' => [null],
+        'isNullable' => [null],
+        'isNotNullable' => [null],
+        'showInForm' => [null],
+        // A TODO in a group or a block, where notInForm() doesn't apply (#357)
+        'hideInForm' => ['notInForm'],
+        'withFields' => ['fields'],
+        // onlyForTypes() and exceptForTypes() are 5.x methods, with the same ids
+        'onlyTypes' => [null, '%s was only for some types (onlyTypes()): onlyForTypes()'],
+        'exceptTypes' => [null, '%s was not for some types (exceptTypes()): exceptForTypes()'],
+        'withDefaultValue' => ['default'],
+        'withOptions' => ['options'],
+        'withRules' => ['rules'],
+        'withSettings' => ['settings'],
+        'withResource' => ['resource'],
+        'withButton' => [null],
+        'withoutReset' => [null],
+        'uploadOnly' => [null],
+        'withEndpoint' => [null],
+        'withAttributes' => [null, '%s had attributes for the JS (withAttributes()): settings(), or a JS plugin'],
+        'withComponents' => [null, '%s had its own components (withComponents()): a JS plugin'],
+        'withComponent' => [null, '%s had its own component (withComponent()): a JS plugin'],
+        'withSiblingFields' => [null, '%s had sibling fields (withSiblingFields()): the layout()'],
+        'withQuery' => [null, '%s had a query (withQuery()): the scope() of the related resource'],
+        'withTypes' => [null, '%s had types (withTypes()): a resource whose scope() has the types'],
+        'withoutType' => [null, "%s left out a type (withoutType()): exceptTypes('id'), by id"],
+    ];
+
+    /**
+     * Public methods of 1.x fields that 5.x fields have under the same name: getters in 1.x
+     * (`label(): string`, `required(): bool`), setters in 5.x. A chain that calls them may be
+     * either.
+     */
+    public const FIELD_GETTERS = ['label', 'required', 'fields', 'options', 'resource', 'rules', 'settings'];
+
+    /**
+     * The macros of the URL generator, of routes and of requests that 1.x registers besides
+     * `REQUEST_MACROS` (`resource()` takes no arguments), and what replaces them.
+     *
+     * @var array<string, string>
+     */
+    public const ROUTE_MACROS = [
+        'resourceRoute' => "route('panneau.api.resources.…', ['resource' => …]): the routes are panneau.app and panneau.api.*",
+        'resource' => "\$request->route('resource'), the id of the resource, and ResourceRegistry::find() for the resource",
     ];
 
     /**
@@ -236,8 +301,8 @@ final class V1
      * @var array<string, string>
      */
     public const CONTRACTS = [
-        'Panneau\\Contracts\\ResourceItem' => 'Folklore\\Contracts\\Entities\\Entity in Folklore projects, or nothing: 5.x items are any object',
-        'Panneau\\Contracts\\Repository' => 'Folklore\\Contracts\\Repositories\\Entities in Folklore projects; a resource reads a Panneau\\Contracts\\ResourceRepository',
+        'Panneau\\Contracts\\ResourceItem' => 'nothing: 5.x items are any object',
+        'Panneau\\Contracts\\Repository' => 'a resource reads a Panneau\\Contracts\\ResourceRepository',
         'Panneau\\Contracts\\Resource' => 'Panneau\\Resources\\Resource',
         self::RESOURCE_TYPE_CONTRACT => 'Panneau\\Resources\\ResourceType',
         'Panneau\\Contracts\\Field' => 'Panneau\\Fields\\Field',
@@ -248,6 +313,14 @@ final class V1
         'Panneau\\Contracts\\PanneauIntl' => 'nothing: labels are set with __()',
         'Panneau\\Contracts\\Router' => 'Panneau::routes()',
     ];
+
+    /**
+     * The short name of a 1.x block type (`TextBlock`, `QuoteBlockType`, `BlockImage`): a type
+     * named so becomes a `BlockType` of a repeater rather than a resource type. `Block` has to be
+     * a word at the start or the end of the name, so `BlockedUserType` or a type of an
+     * `App\\Blocks` namespace stays a resource type (#363).
+     */
+    public const BLOCK_TYPE_PATTERN = '/^Block(?=[A-Z])|Block(ResourceType|Type)?$/';
 
     /**
      * Files that projects generated, now provided by the package, by class name.
@@ -272,12 +345,19 @@ final class V1
     public const CONFIG_KEYS = ['routes', 'intl', 'only_declared_fields'];
 
     /**
-     * The group and target of a field class of 1.x or laravel-folklore 1.1.
-     *
-     * @return array{string, string, string}|null
+     * Whether a file is 5.x code: its code, not its comments, names a class of 5.x
+     * (`FIVE_X_NAME_PATTERN`). `FieldCallsRector` and `--check` leave its fields alone.
      */
-    public static function field(string $class): ?array
+    public static function isFiveXCode(string $content): bool
     {
-        return self::FIELDS[ltrim($class, '\\')] ?? null;
+        $code = '';
+        foreach (token_get_all($content) as $token) {
+            if (is_array($token) && in_array($token[0], [T_COMMENT, T_DOC_COMMENT], true)) {
+                continue;
+            }
+            $code .= is_array($token) ? $token[1] : $token;
+        }
+
+        return preg_match(self::FIVE_X_NAME_PATTERN, $code) === 1;
     }
 }

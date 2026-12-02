@@ -3,6 +3,7 @@
 namespace Panneau\Rector;
 
 use Illuminate\Support\Str;
+use Panneau\Upgrade\Legacy\LaravelFolklore;
 use Panneau\Upgrade\Php;
 use Panneau\Upgrade\V1;
 use PhpParser\BuilderFactory;
@@ -98,7 +99,7 @@ final class ResourceTypesRector extends AbstractRector
                 ? $this->getName($value->class) : null;
             if ($property === 'jsonResource' && $class !== null && $node->getMethod('toItem') === null) {
                 $factory = new BuilderFactory;
-                $stmts[] = $factory->method('toItem')->makePublic()
+                $stmts[] = ResourcePropertiesRector::withTodo($factory->method('toItem')->makePublic()
                     ->addParam($factory->param('item')->setType('object'))
                     ->addParam($factory->param('values')->setType('array'))
                     ->setReturnType('array')
@@ -106,7 +107,7 @@ final class ResourceTypesRector extends AbstractRector
                         new Expr\StaticCall(new FullyQualified($class), 'make', [new Node\Arg(new Expr\Variable('item'))]),
                         'resolve',
                     )))
-                    ->getNode();
+                    ->getNode(), ResourcePropertiesRector::JSON_RESOURCE_TODO);
                 $changed = true;
 
                 continue;
@@ -139,11 +140,12 @@ final class ResourceTypesRector extends AbstractRector
 
     /**
      * Whether a 1.x type is a block type, which becomes a `BlockType` of a repeater rather than a
-     * resource type: its name says so, or it extends the `BlockWithBlocks` of laravel-folklore.
+     * resource type: its short name says so, or it extends the `BlockWithBlocks` of laravel-folklore.
      */
     public static function isBlockType(string $class, ?string $parent, ProjectClasses $classes): bool
     {
-        return str_contains($class, 'Block') || $classes->isA($parent ?? $class, ['Folklore\\Panneau\\Resources\\BlockWithBlocks']);
+        return preg_match(V1::BLOCK_TYPE_PATTERN, class_basename($class)) === 1
+            || $classes->isA($parent ?? $class, LaravelFolklore::BLOCK_TYPE_BASES);
     }
 
     /**

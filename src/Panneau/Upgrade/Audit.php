@@ -7,6 +7,7 @@ use Panneau\Console\JsInstaller;
 use Panneau\Mediatheque\MediathequeResource;
 use Panneau\Resources\MediaResource;
 use Panneau\Resources\Resource;
+use Panneau\Upgrade\Legacy\LaravelFolklore;
 use PhpParser\Node;
 use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
@@ -147,8 +148,16 @@ final class Audit
      */
     private array $listedFiles = [];
 
+    /**
+     * The field classes of 1.x and of laravel-folklore 1.1.
+     *
+     * @var array<string, array{string, string, string}>
+     */
+    private readonly array $fields;
+
     public function __construct(private readonly Codebase $code)
     {
+        $this->fields = LaravelFolklore::withV1Fields();
         foreach ([
             'packages' => 'Packages',
             'config' => 'Config ('.self::CONFIG.')',
@@ -315,9 +324,10 @@ final class Audit
         if (is_string($panneau) && ! $this->isMajor($panneau, 5)) {
             $section->add('folklore/laravel-panneau '.$panneau, 'folklore/laravel-panneau ^5.0@alpha', 'composer.json');
         }
-        $folklore = $require['folklore/laravel-folklore'] ?? null;
-        if (is_string($folklore) && ! $this->isMajor($folklore, 2)) {
-            $section->add('folklore/laravel-folklore '.$folklore, 'folklore/laravel-folklore ^2.0@alpha: its Panneau adapter maps resources to Folklore repositories', 'composer.json');
+        [$major, $constraint] = LaravelFolklore::REQUIRES;
+        $folklore = $require[LaravelFolklore::PACKAGE] ?? null;
+        if (is_string($folklore) && ! $this->isMajor($folklore, $major)) {
+            $section->add(LaravelFolklore::PACKAGE.' '.$folklore, LaravelFolklore::PACKAGE.' '.$constraint, 'composer.json');
         }
 
         $package = json_decode($this->code->read('package.json') ?? '', true);
@@ -869,7 +879,7 @@ final class Audit
                 }
             }
         }
-        $types = $this->code->subclassesOf([V1::RESOURCE_TYPE, V1::RESOURCE_TYPE_CONTRACT, 'Folklore\\Panneau\\Resources\\BlockWithBlocks']);
+        $types = $this->code->subclassesOf([V1::RESOURCE_TYPE, V1::RESOURCE_TYPE_CONTRACT, ...LaravelFolklore::BLOCK_TYPE_BASES]);
         $bases = array_filter(array_map(fn (PhpClass $type): ?string => $type->parent, $types));
         foreach ($types as $class) {
             // A concrete base of other types (shared fields, a placements resolver): it extends
@@ -897,7 +907,7 @@ final class Audit
             $isBlock = $this->isBlockType($class->name);
             $finding = $section->add(
                 $class->shortName().(is_string($id) ? " ({$id})" : '').($resources !== [] ? ' of '.implode(', ', $resources) : ''),
-                $isBlock ? 'manual: a BlockType of the Repeater of the blocks (BlockTypes::register() of laravel-folklore 2)' : 'a subclass of Panneau\\Resources\\ResourceType: the Rector rules convert it',
+                $isBlock ? 'manual: '.LaravelFolklore::blockTypeTarget($this->code->isA($class->name, LaravelFolklore::BLOCK_TYPE_BASES), LaravelFolklore::isRequiredBy($this->code->basePath)) : 'a subclass of Panneau\\Resources\\ResourceType: the Rector rules convert it',
                 $class->location(),
             );
             $fields = $class->returned('fields');
@@ -925,7 +935,8 @@ final class Audit
      */
     private function isBlockType(string $class): bool
     {
-        return str_contains($class, 'Block') || $this->code->isA($class, ['Folklore\\Panneau\\Resources\\BlockWithBlocks']);
+        return preg_match(V1::BLOCK_TYPE_PATTERN, class_basename($class)) === 1
+            || $this->code->isA($class, LaravelFolklore::BLOCK_TYPE_BASES);
     }
 
     // Fields
@@ -933,14 +944,14 @@ final class Audit
     private function auditFields(): void
     {
         $section = $this->sections['fields'];
-        $known = array_keys(V1::FIELDS);
+        $known = array_keys($this->fields);
         $groups = [];
         foreach ($this->code->subclassesOf($known) as $class) {
             $base = $this->fieldBase($class->name);
             if ($base === null) {
                 continue;
             }
-            [$component, $target, $group] = V1::FIELDS[$base];
+            [$component, $target, $group] = $this->fields[$base];
             $ownComponent = $this->fieldComponent($class->name);
             $builtIn = match ($base) {
                 'Panneau\\Fields\\Fields', 'Panneau\\Fields\\Item' => $this->groupTarget($class),
@@ -962,8 +973,7 @@ final class Audit
             $groups[$group][] = [$class, $base, $ownComponent ?? $component, $target];
         }
 
-        $order = [V1::GROUP_ITEMS, V1::GROUP_FIELDS, V1::GROUP_RELATION, V1::GROUP_LOCALIZED, V1::GROUP_FIELD, V1::GROUP_BUILT_IN, V1::GROUP_FOLKLORE];
-        foreach ($order as $group) {
+        foreach ([...V1::FIELD_GROUPS, LaravelFolklore::GROUP] as $group) {
             foreach ($groups[$group] ?? [] as [$class, $base, $component, $target]) {
                 $parent = (string) $class->parent;
                 $extends = class_basename($parent) === $class->shortName() ? $parent : class_basename($parent);
@@ -985,7 +995,7 @@ final class Audit
                 $class = $node->class instanceof Node\Name ? $node->class->toString() : null;
                 // Classes that 5.x has under the same name (Text, Select…) are left out: once
                 // converted, they would still be counted
-                if ($class !== null && isset(V1::FIELDS[$class]) && ! in_array($class, [V1::FIELD, V1::LOCALIZED_FIELD], true)
+                if ($class !== null && isset($this->fields[$class]) && ! in_array($class, [V1::FIELD, V1::LOCALIZED_FIELD], true)
                     && ! (str_starts_with($class, 'Panneau\\Fields\\') && class_exists($class))
                     && ($node instanceof Expr\New_ || ($node->name instanceof Node\Identifier && $node->name->toString() === 'make'))) {
                     $counts[$class] = ($counts[$class] ?? 0) + 1;
@@ -994,10 +1004,58 @@ final class Audit
         }
         ksort($counts);
         foreach ($counts as $class => $count) {
-            $uses->add(class_basename($class).' ×'.$count.' ('.V1::FIELDS[$class][0].')', V1::FIELDS[$class][1]);
+            $uses->add(class_basename($class).' ×'.$count.' ('.$this->fields[$class][0].')', $this->fields[$class][1]);
         }
+        $this->auditFieldMethods($uses);
         $this->auditPasswords($uses);
+        $this->auditKeptFields($uses);
+        $this->auditPhones($uses);
         $this->auditRangesAndAmounts($uses);
+    }
+
+    /**
+     * The `Tel` fields whose column `panneau.phones.columns` doesn't name: 5.x keeps numbers in
+     * E.164, and the forms refuse those that 1.x kept as typed until `panneau:convert-phones`
+     * converts them. A `Telephone` that Rector converted is no longer counted with the 1.x
+     * fields, so this is the reminder that stays until the deployment (#356). A column is named
+     * by its name (`contacts.phone`) or the last key of its path in JSON (`orders.data:contact.phone`).
+     */
+    private function auditPhones(Section $uses): void
+    {
+        $columns = Php::get($this->config, 'phones.columns');
+        if ($columns !== null && ! $columns instanceof Expr\Array_) {
+            // Not a literal: its columns can't be read
+            return;
+        }
+        $named = [];
+        foreach (Php::items($columns) as $key => $value) {
+            $column = is_string($key) ? $key : Php::value($value);
+            if (is_string($column)) {
+                $path = explode(':', $column, 2);
+                $named[] = Str::afterLast($path[0], '.');
+                if (isset($path[1])) {
+                    $named[] = Str::afterLast($path[1], '.');
+                }
+            }
+        }
+        foreach ($this->sourceFiles() as $file) {
+            foreach ([...$this->code->find($file, Expr\StaticCall::class), ...$this->code->find($file, Expr\New_::class)] as $call) {
+                $make = $call instanceof Expr\StaticCall;
+                if (! $call->class instanceof Node\Name || $call->class->toString() !== 'Panneau\\Fields\\Tel'
+                    || ($make && ! ($call->name instanceof Node\Identifier && $call->name->toString() === 'make'))) {
+                    continue;
+                }
+                $name = Php::value(Php::args($call)[0]->value ?? null);
+                if (is_string($name) && in_array($name, $named, true)) {
+                    continue;
+                }
+                $uses->add(
+                    sprintf('%s(%s) without its column in panneau.phones.columns', $make ? 'Tel::make' : 'new Tel', Php::describe(Php::args($call)[0]->value ?? null, 30)),
+                    'manual: Tel values are in E.164 (+15145550199): list its column in panneau.phones.columns, then run panneau:convert-phones (--dry-run -v first), or its forms refuse the numbers kept as typed',
+                    $file.':'.$call->getStartLine(),
+                );
+            }
+        }
     }
 
     /**
@@ -1092,6 +1150,253 @@ final class Audit
         }
 
         return false;
+    }
+
+    /**
+     * The 1.x builder methods called on a field class that 5.x has under the same name
+     * (`Text::make('x')->withTransLabel('…')`), which the count of 1.x fields leaves out: they
+     * throw an undefined method once called (#365). Every PSR-4 file is read: before the Rector
+     * rules, those of `app/Panneau` are listed too; after, those the rules didn't reach. One
+     * finding by chain. The 5.x getter `isRequired()` is told apart from the 1.x method: given a
+     * `FormMode`, or in a chain that already calls a method 1.x fields don't have
+     * (`readOnly()->isRequired()`).
+     */
+    private function auditFieldMethods(Section $uses): void
+    {
+        foreach ($this->sourceFiles() as $file) {
+            foreach ($this->code->find($file, Expr\MethodCall::class) as $call) {
+                if ($this->isInnerCall($file, $call)) {
+                    continue;
+                }
+                $methods = [];
+                $isFiveX = false;
+                $root = $call;
+                while ($root instanceof Expr\MethodCall) {
+                    $name = $this->callName($root);
+                    if ($name === 'isRequired' && array_filter(Php::args($root), fn (Arg $arg): bool => $arg->value instanceof Expr\ClassConstFetch
+                        && $arg->value->class instanceof Node\Name && class_basename($arg->value->class->toString()) === 'FormMode') !== []) {
+                        $isFiveX = true;
+                    } elseif ($name !== null && isset(V1::FIELD_METHODS[$name])) {
+                        array_unshift($methods, $name);
+                    }
+                    $isFiveX = $isFiveX || ($name !== null && in_array($name, self::fiveXFieldMethods(), true));
+                    $root = $root->var;
+                }
+                if ($isFiveX) {
+                    // isRequired() is then the 5.x getter
+                    $methods = array_values(array_diff($methods, ['isRequired']));
+                }
+                $class = ($root instanceof Expr\StaticCall || $root instanceof Expr\New_) && $root->class instanceof Node\Name ? $root->class->toString() : null;
+                if ($methods === [] || $class === null || ! str_starts_with($class, 'Panneau\\Fields\\') || ! class_exists($class)
+                    || ($root instanceof Expr\StaticCall && $this->callName($root) !== 'make')) {
+                    continue;
+                }
+                $targets = array_map(fn (string $method): string => V1::FIELD_METHODS[$method][0] !== null ? V1::FIELD_METHODS[$method][0].'()' : 'removed', array_unique($methods));
+                $uses->add(
+                    sprintf('%s(%s) calls %s', $root instanceof Expr\New_ ? 'new '.class_basename($class) : class_basename($class).'::make', Php::describe(Php::args($root)[0]->value ?? null, 30), implode(', ', array_map(fn (string $method): string => $method.'()', array_unique($methods)))),
+                    'manual: 1.x builder methods, which 5.x fields don\'t have or use otherwise ('.implode(', ', $targets).'): run the Rector rules on this file, or convert them by hand',
+                    $file.':'.$root->getStartLine(),
+                );
+            }
+        }
+    }
+
+    /**
+     * The 5.x methods that replace 1.x builder methods and that 1.x fields don't have (`help`,
+     * `readOnly`…): they make a chain 5.x code. 1.x fields have `label()`, `required()` and others
+     * as getters, so those tell nothing.
+     *
+     * @return list<string>
+     */
+    private static function fiveXFieldMethods(): array
+    {
+        return array_values(array_diff(array_unique(array_filter(array_column(V1::FIELD_METHODS, 0))), V1::FIELD_GETTERS));
+    }
+
+    /**
+     * Whether an expression is the URL generator of the framework, on which 1.x registered
+     * `resourceRoute()`: `url()`, `URL::`, `app('url')`, a `$url` variable, or a parameter typed so.
+     */
+    private function isUrlGenerator(string $file, Node $expr): bool
+    {
+        return $this->isFacade($expr, 'URL')
+            || ($expr instanceof Expr\FuncCall && $this->callName($expr) === 'url' && $this->hasNoArguments($expr))
+            || $this->isAppBinding($expr, 'url')
+            || ($expr instanceof Expr\Variable && $expr->name === 'url')
+            || $this->isTyped($file, $expr, ['Illuminate\\Routing\\UrlGenerator', 'Illuminate\\Contracts\\Routing\\UrlGenerator']);
+    }
+
+    /**
+     * Whether an expression is the request of the framework, on which 1.x registered `resource()`:
+     * `request()`, `Request::`, `app('request')`, a parameter typed with its `Request` (or a form
+     * request), or a `$request` typed with no other class.
+     */
+    private function isRequest(string $file, Node $expr): bool
+    {
+        return $this->isFacade($expr, 'Request')
+            || ($expr instanceof Expr\FuncCall && $this->callName($expr) === 'request' && $this->hasNoArguments($expr))
+            || $this->isAppBinding($expr, 'request')
+            || $this->isTyped($file, $expr, ['Illuminate\\Http\\Request', 'Illuminate\\Foundation\\Http\\FormRequest'], 'request');
+    }
+
+    /**
+     * Whether an expression is a route of the framework, on which 1.x registered `resource()`:
+     * the `route()` of its request, `Route::current()`, a parameter typed with its `Route`, or a
+     * `$route` typed with no other class.
+     */
+    private function isRoute(string $file, Node $expr): bool
+    {
+        if (($expr instanceof Expr\MethodCall || $expr instanceof Expr\NullsafeMethodCall) && $this->callName($expr) === 'route' && $this->hasNoArguments($expr)) {
+            return $this->isRequest($file, $expr->var);
+        }
+        if ($expr instanceof Expr\StaticCall) {
+            return $this->isFacade($expr->class, 'Route') && in_array($this->callName($expr), ['current', 'getCurrentRoute'], true);
+        }
+
+        return $this->isTyped($file, $expr, ['Illuminate\\Routing\\Route'], 'route');
+    }
+
+    /**
+     * Whether a class name is a facade of the framework, imported or by its global alias.
+     */
+    private function isFacade(Node $class, string $facade): bool
+    {
+        return $class instanceof Node\Name && in_array($class->toString(), ['Illuminate\\Support\\Facades\\'.$facade, $facade], true);
+    }
+
+    /**
+     * Whether an expression resolves a binding of the container: `app('request')`, `resolve('request')`.
+     */
+    private function isAppBinding(Node $expr, string $id): bool
+    {
+        return $expr instanceof Expr\FuncCall && in_array($this->callName($expr), ['app', 'resolve'], true)
+            && Php::value(Php::args($expr)[0]->value ?? null) === $id;
+    }
+
+    /**
+     * Whether a variable holds one of these classes: a parameter of the innermost function around
+     * it typed with one of them, or a class of the project that extends one. A variable of the
+     * conventional name (`$request`, `$route`) counts too, unless it is typed with another class:
+     * the API resources of Laravel 9 and earlier take an untyped `toArray($request)`.
+     *
+     * @param  list<string>  $classes
+     */
+    private function isTyped(string $file, Node $expr, array $classes, ?string $conventional = null): bool
+    {
+        if (! $expr instanceof Expr\Variable || ! is_string($expr->name)) {
+            return false;
+        }
+        // No parameter of that name: a local variable, which only its name tells
+        $types = [];
+        $span = PHP_INT_MAX;
+        foreach ($this->code->find($file, Node\FunctionLike::class) as $function) {
+            if ($function->getStartLine() > $expr->getStartLine() || $function->getEndLine() < $expr->getEndLine()
+                || $function->getEndLine() - $function->getStartLine() >= $span) {
+                continue;
+            }
+            foreach ($function->getParams() as $param) {
+                if ($param->var instanceof Expr\Variable && $param->var->name === $expr->name) {
+                    $types = $this->typeNames($param->type);
+                    $span = $function->getEndLine() - $function->getStartLine();
+                }
+            }
+        }
+        // A type without a class (string): not the framework's
+        if ($types === null) {
+            return false;
+        }
+        // No type at all: only its name tells
+        if ($types === []) {
+            return $expr->name === $conventional;
+        }
+
+        foreach ($types as $type) {
+            if (in_array($type, $classes, true) || $this->code->isA($type, $classes)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The class names of a parameter's type, unwrapping `?Request` and `Request|Foo`: an empty
+     * list for a parameter without a type, null for a type without a class (`string`).
+     *
+     * @return list<string>|null
+     */
+    private function typeNames(?Node $type): ?array
+    {
+        if ($type === null) {
+            return [];
+        }
+        if ($type instanceof Node\NullableType) {
+            return $this->typeNames($type->type);
+        }
+        if ($type instanceof Node\UnionType || $type instanceof Node\IntersectionType) {
+            $names = array_merge(...array_map(fn (Node $part): array => $this->typeNames($part) ?? [], $type->types));
+
+            return $names === [] ? null : $names;
+        }
+
+        return $type instanceof Node\Name ? [$type->toString()] : null;
+    }
+
+    /**
+     * Whether a call is made without arguments: not a first-class callable (`url(...)`), whose
+     * getArgs() fails (#184).
+     */
+    private function hasNoArguments(Expr\CallLike $call): bool
+    {
+        return ! $call->isFirstClassCallable() && Php::args($call) === [];
+    }
+
+    /**
+     * The uses of a field class of laravel-folklore that keeps its name and gets calls in 1.x
+     * code (`PageSlug`, `->localized(false)`), without those calls: the Rector
+     * rules add them in a file of 1.x code only, and leave a TODO in a file that is neither 1.x
+     * nor 5.x; a file of 5.x code is left out. Calling the methods, with any arguments, settles it (#364).
+     */
+    private function auditKeptFields(Section $uses): void
+    {
+        $kept = LaravelFolklore::callsOfKeptFields();
+        if ($kept === []) {
+            return;
+        }
+        foreach ($this->sourceFiles() as $file) {
+            // 5.x code says what it wants: the Rector rules leave it alone too
+            if (V1::isFiveXCode((string) $this->code->read($file))) {
+                continue;
+            }
+            foreach ([...$this->code->find($file, Expr\StaticCall::class), ...$this->code->find($file, Expr\New_::class)] as $call) {
+                $class = $call->class instanceof Node\Name ? $call->class->toString() : null;
+                $make = $call instanceof Expr\StaticCall;
+                if ($class === null || ! isset($kept[$class]) || ($make && $this->callName($call) !== 'make')) {
+                    continue;
+                }
+                // The methods called on it: each call of its chain
+                $methods = [];
+                foreach ($this->code->find($file, Expr\MethodCall::class) as $method) {
+                    $root = $method->var;
+                    while ($root instanceof Expr\MethodCall) {
+                        $root = $root->var;
+                    }
+                    if ($root === $call) {
+                        $methods[] = $this->callName($method);
+                    }
+                }
+                $missing = array_values(array_diff($kept[$class], $methods));
+                if ($missing === []) {
+                    continue;
+                }
+                $name = Php::describe(Php::args($call)[0]->value ?? null, 30);
+                $uses->add(
+                    sprintf('%s without %s', $make ? class_basename($class)."::make({$name})" : 'new '.class_basename($class)."({$name})", implode(', ', array_map(fn (string $method): string => $method.'()', $missing))),
+                    'manual: '.(LaravelFolklore::conversion($class)->target ?? $class),
+                    $file.':'.$call->getStartLine(),
+                );
+            }
+        }
     }
 
     /**
@@ -1223,12 +1528,12 @@ final class Audit
     }
 
     /**
-     * The nearest 1.x or laravel-folklore 1.1 field class a class extends.
+     * The nearest field class of 1.x or of laravel-folklore 1.1 that a class extends.
      */
     private function fieldBase(string $class): ?string
     {
         foreach ($this->code->ancestors($class) as $ancestor) {
-            if (isset(V1::FIELDS[$ancestor])) {
+            if (isset($this->fields[$ancestor])) {
                 return $ancestor;
             }
         }
@@ -1266,13 +1571,13 @@ final class Audit
             if ($inner === null) {
                 break;
             }
-            $base = isset(V1::FIELDS[$inner]) ? $inner : $this->fieldBase($inner);
+            $base = isset($this->fields[$inner]) ? $inner : $this->fieldBase($inner);
             if ($base === null || $base === V1::FIELD) {
                 return 'manual: the field of field() ('.class_basename($inner).'), ->localized()';
             }
-            $target = (string) preg_replace('/ \\(.*\\)$/', '', V1::FIELDS[$base][1]).'->localized()';
+            $target = (string) preg_replace('/ \\(.*\\)$/', '', $this->fields[$base][1]).'->localized()';
             $component = $this->fieldComponent($inner);
-            if ($component !== null && $component !== V1::FIELDS[$base][0]) {
+            if ($component !== null && $component !== $this->fields[$base][0]) {
                 return "manual: {$target}; the component {$component} of ".class_basename($inner).' needs a JS plugin';
             }
 
@@ -1588,6 +1893,7 @@ final class Audit
     private function auditProviders(): void
     {
         $section = $this->sections['providers'];
+        $resolvers = [...LaravelFolklore::STATIC_SETTERS, ...V1::RESOLVERS];
         foreach ($this->code->subclassesOf(self::SERVICE_PROVIDERS) as $class) {
             $findings = [];
             foreach ($class->find(Expr\StaticCall::class) as $call) {
@@ -1600,15 +1906,15 @@ final class Audit
                 $location = $class->file.':'.$call->getStartLine();
                 if ($key === V1::LOCALIZED_FIELD.'::setLocalesResolver') {
                     $findings[] = [class_basename($name).'::'.$method.'()', $this->auditLocalesResolver($call, $location), $location];
-                } elseif (isset(V1::RESOLVERS[$key])) {
-                    $findings[] = [class_basename($name).'::'.$method.'()', V1::RESOLVERS[$key], $location];
+                } elseif (isset($resolvers[$key])) {
+                    $findings[] = [class_basename($name).'::'.$method.'()', $resolvers[$key], $location];
                 } elseif (in_array($name, self::PANNEAU_FACADES, true) && in_array($method, ['serving', 'router', 'resource'], true)) {
                     // resources() and routes() are 5.x's too: a 5.x provider calls them
                     $findings[] = ["Panneau::{$method}()", $method === 'serving' ? "nothing: 5.x has no serving event; Panneau's routes are named panneau.*" : 'manual: Panneau::resources() and Panneau::routes()', $location];
                 } elseif ($method === 'policy' && in_array($name, ['Gate', 'Illuminate\\Support\\Facades\\Gate'], true)
                     && Php::className(Php::args($call)[0]->value ?? null) === 'Panneau\\Panneau') {
                     $findings[] = ['Gate::policy(Panneau::class, …)', "the viewPanneau gate (Gate::define('viewPanneau', …))", $location];
-                } elseif ((str_starts_with($name, 'Panneau\\Support\\') || str_starts_with($name, 'Panneau\\Fields\\') || str_starts_with($name, 'Folklore\\Panneau\\'))
+                } elseif ((str_starts_with($name, 'Panneau\\Support\\') || str_starts_with($name, 'Panneau\\Fields\\') || LaravelFolklore::owns($name))
                     && str_starts_with($method, 'set')) {
                     $findings[] = [class_basename($name).'::'.$method.'()', 'manual: 5.x has no static configuration', $location];
                 }
@@ -1701,12 +2007,17 @@ final class Audit
     private function auditGeneratedFiles(): void
     {
         $section = $this->sections['generated'];
+        $bases = [];
         foreach ($this->code->classes() as $class) {
             $inPanneau = preg_match('#(^|/)panneau/#i', $class->file) === 1;
             $short = $class->shortName();
+            if ($short === 'Controller' && $inPanneau) {
+                $bases[] = $class;
+
+                continue;
+            }
             $target = match (true) {
                 isset(V1::GENERATED_CLASSES[$short]) && ($inPanneau || str_contains($short, 'Panneau')) => V1::GENERATED_CLASSES[$short],
-                $short === 'Controller' && $inPanneau => 'nothing: the base of the generated controllers',
                 $this->code->isA($class->name, [V1::DEFINITION, V1::DEFINITION_CONTRACT]) => V1::GENERATED_CLASSES['PanneauDefinition'],
                 $this->code->isA($class->name, V1::COMPOSERS) => V1::GENERATED_CLASSES['AppComposer'],
                 default => null,
@@ -1714,6 +2025,24 @@ final class Audit
             if ($target !== null) {
                 $this->generatedFiles[] = $class->file;
                 $section->add($class->file, $target, $class->location());
+            }
+        }
+        // The base of the generated controllers, unless controllers of the project that stay
+        // extend it: deleting it would break them (#359)
+        foreach ($bases as $base) {
+            $subclasses = array_values(array_filter(
+                $this->code->classes(),
+                fn (PhpClass $class): bool => $class->name !== $base->name && ! in_array($class->file, $this->generatedFiles, true)
+                    && $this->code->isA($class->name, [$base->name]),
+            ));
+            if ($subclasses === []) {
+                $this->generatedFiles[] = $base->file;
+                $section->add($base->file, 'nothing: the base of the generated controllers', $base->location());
+            } else {
+                $section->add($base->file, sprintf(
+                    'manual: extended by %s: keep it, or make them extend App\\Http\\Controllers\\Controller',
+                    implode(', ', array_map(fn (PhpClass $class): string => $class->shortName(), $subclasses)),
+                ), $base->location());
             }
         }
         foreach ($this->providers as $provider) {
@@ -1755,6 +2084,22 @@ final class Audit
                     $section->add("{$name}()", 'manual: '.V1::REQUEST_MACROS[$name].' (5.x has no such macro)', $file.':'.$call->getStartLine());
                 }
             }
+            // url()->resourceRoute(), and resource() without arguments on the framework's request or
+            // route: other objects can have methods of these names, such as another package's
+            // request class (#365)
+            foreach ([...$this->code->find($file, Expr\MethodCall::class), ...$this->code->find($file, Expr\NullsafeMethodCall::class), ...$this->code->find($file, Expr\StaticCall::class)] as $call) {
+                $name = $this->callName($call);
+                if ($name === null || ! isset(V1::ROUTE_MACROS[$name]) || $call->isFirstClassCallable()) {
+                    continue;
+                }
+                $receiver = $call instanceof Expr\StaticCall ? $call->class : $call->var;
+                $isMacro = $name === 'resourceRoute'
+                    ? Php::args($call) !== [] && $this->isUrlGenerator($file, $receiver)
+                    : Php::args($call) === [] && ($this->isRequest($file, $receiver) || $this->isRoute($file, $receiver));
+                if ($isMacro) {
+                    $section->add("{$name}()", 'manual: '.V1::ROUTE_MACROS[$name].' (5.x has no such macro)', $file.':'.$call->getStartLine());
+                }
+            }
             foreach ($this->code->find($file, Expr\FuncCall::class) as $call) {
                 $name = $this->callName($call);
                 if ($name !== null && isset(V1::HELPERS[$name])) {
@@ -1779,7 +2124,7 @@ final class Audit
     private function auditContracts(): void
     {
         $section = $this->sections['contracts'];
-        $entity = 'Folklore\\Contracts\\Entities\\Entity';
+        $contracts = [...V1::CONTRACTS, ...LaravelFolklore::CONTRACTS];
         foreach (array_diff($this->sourceFiles(), $this->listedFiles, $this->generatedFiles) as $file) {
             $declared = [];
             // The other uses of a file whose class extends or implements one go under it (#126)
@@ -1795,14 +2140,12 @@ final class Audit
                 foreach ([...$extends, ...$implements] as $name) {
                     $contract = $name->toString();
                     $declared[spl_object_id($name)] = true;
-                    if (! isset(V1::CONTRACTS[$contract])) {
+                    if (! isset($contracts[$contract])) {
                         continue;
                     }
                     $finding = ($main === null ? $section : $main)->add(
                         sprintf('%s %s %s', $class->name?->toString() ?? 'class', in_array($name, $extends, true) ? 'extends' : 'implements', class_basename($contract)),
-                        $contract === 'Panneau\\Contracts\\ResourceItem' && in_array($entity, $names, true)
-                            ? 'manual: remove it: Entity, which it extends too, declares id()'
-                            : 'manual: '.V1::CONTRACTS[$contract],
+                        'manual: '.(LaravelFolklore::contractWith($contract, $names) ?? $contracts[$contract]),
                         $file.':'.$name->getStartLine(),
                     );
                     $main ??= $finding;
@@ -1812,12 +2155,12 @@ final class Audit
             $uses = [];
             foreach ($this->code->find($file, Node\Name\FullyQualified::class) as $name) {
                 $contract = $name->toString();
-                if (isset(V1::CONTRACTS[$contract]) && ! isset($declared[spl_object_id($name)])) {
+                if (isset($contracts[$contract]) && ! isset($declared[spl_object_id($name)])) {
                     $uses[$contract][] = $name->getStartLine();
                 }
             }
             foreach ($uses as $contract => $lines) {
-                ($main === null ? $section : $main)->add($contract.(count($lines) > 1 ? ' ×'.count($lines) : ''), 'manual: '.V1::CONTRACTS[$contract], $file.':'.min($lines));
+                ($main === null ? $section : $main)->add($contract.(count($lines) > 1 ? ' ×'.count($lines) : ''), 'manual: '.$contracts[$contract], $file.':'.min($lines));
             }
         }
     }

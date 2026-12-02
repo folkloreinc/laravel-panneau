@@ -52,6 +52,8 @@ class Link extends Field
      * The resources of `page` links, by class or id.
      *
      * @var list<string>
+     *
+     * @internal
      */
     protected array $pages = [];
 
@@ -59,6 +61,8 @@ class Link extends Field
      * Resolves the URL of the item of a `page` link.
      *
      * @var (Closure(object, string): ?string)|null
+     *
+     * @internal
      */
     protected ?Closure $pageUrlResolver = null;
 

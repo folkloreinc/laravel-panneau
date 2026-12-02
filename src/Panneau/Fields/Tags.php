@@ -17,9 +17,12 @@ class Tags extends Field
 {
     /**
      * @var list<array<string, mixed>>
+     *
+     * @internal
      */
     protected array $options = [];
 
+    /** @internal */
     protected bool $allowCustom = true;
 
     public function type(): string
@@ -93,5 +96,10 @@ class Tags extends Field
         }
 
         return $tags;
+    }
+
+    protected function holdsList(): bool
+    {
+        return true;
     }
 }

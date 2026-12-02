@@ -15,8 +15,10 @@ use Panneau\Forms\ValidationContext;
  */
 class Relation extends Field
 {
+    /** @internal */
     protected ?string $resource = null;
 
+    /** @internal */
     protected bool $multiple = false;
 
     public function type(): string
@@ -167,5 +169,10 @@ class Relation extends Field
         }
 
         return null;
+    }
+
+    protected function holdsList(): bool
+    {
+        return $this->multiple;
     }
 }

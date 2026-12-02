@@ -104,9 +104,9 @@ final class Navigation
     /**
      * Whether a user can view a page: they have its ability (`Page::can()`), or it has none.
      */
-    public function canView(?Authenticatable $user, Page $page): bool
+    public function canView(?Authenticatable $user, Page $page, ?PageParams $params = null): bool
     {
-        return $this->allows($user, $page->ability());
+        return $this->allows($user, $page->ability(), $params);
     }
 
     /**
@@ -184,16 +184,17 @@ final class Navigation
      *
      * @param  string|(Closure(?Authenticatable): bool)|null  $ability
      */
-    private function allows(?Authenticatable $user, string|Closure|null $ability): bool
+    private function allows(?Authenticatable $user, string|Closure|null $ability, ?PageParams $params = null): bool
     {
         if ($ability === null) {
             return true;
         }
         if ($ability instanceof Closure) {
-            return $this->container->call($ability, ['user' => $user]) === true;
+            // Always given, null too: the container would otherwise try to build a `PageParams`
+            return $this->container->call($ability, ['user' => $user, 'params' => $params]) === true;
         }
 
-        return $this->container->make(Gate::class)->forUser($user)->allows($ability);
+        return $this->container->make(Gate::class)->forUser($user)->allows($ability, $params !== null ? [$params] : []);
     }
 
     /**

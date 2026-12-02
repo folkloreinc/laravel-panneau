@@ -15,9 +15,12 @@ class Select extends Field
 {
     /**
      * @var list<array<string, mixed>>
+     *
+     * @internal
      */
     protected array $options = [];
 
+    /** @internal */
     protected bool $multiple = false;
 
     public function type(): string
@@ -64,6 +67,8 @@ class Select extends Field
     /**
      * @param  class-string<BackedEnum>|array<array-key, mixed>  $options
      * @return list<array<string, mixed>>
+     *
+     * @internal
      */
     public static function normalizeOptions(string|array $options): array
     {
@@ -119,5 +124,10 @@ class Select extends Field
     protected function sortsByValue(): bool
     {
         return ! $this->multiple;
+    }
+
+    protected function holdsList(): bool
+    {
+        return $this->multiple;
     }
 }

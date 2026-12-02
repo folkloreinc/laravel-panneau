@@ -25,6 +25,7 @@ use Panneau\Fields\Repeater;
 use Panneau\Layout\Node;
 use Panneau\Navigation\Navigation;
 use Panneau\Panels\Panels;
+use Panneau\Resources\Open;
 use Panneau\Resources\Resource;
 use Panneau\Resources\ResourceRegistry;
 use Panneau\Resources\ResourceType;
@@ -92,6 +93,8 @@ final class DefinitionBuilder
         $pages = $this->navigation->pages($user, $declared);
         // The widgets of the dashboard pages (panneau-js decision 0084)
         $dashboards = $this->navigation->dashboardPages($user, $declared);
+        // How each dashboard page with params resolves them: ambiguous or missing throws
+        $this->dashboard->checkPageResolutions($dashboards);
         foreach ($this->dashboard->pagesDefinition($user, $dashboards) as $id => $pageWidgets) {
             $pages[$id]['widgets'] = $pageWidgets;
         }
@@ -131,6 +134,7 @@ final class DefinitionBuilder
         if ($context !== null) {
             $definition['context'] = $context;
         }
+        $definition['resources'] = $this->checkedOpenPages($definition['resources'], $pages);
         $theme = $this->theme();
         if ($theme !== null) {
             $definition['theme'] = $theme;
@@ -661,10 +665,48 @@ final class DefinitionBuilder
     }
 
     /**
+     * The pages that `open()` returns (panneau-js decision 0120), checked as the protocol's
+     * `lintDefinition()` checks them: a page of `pages` with one param, for the item's id. For a
+     * user who doesn't have the page (pages can be declared per user) or can't view it, the
+     * resource opens its items with the `otherwise()` of its `Open`.
+     *
+     * @param  list<array<string, mixed>>  $resources
+     * @param  array<string, array<string, mixed>>  $pages
+     * @return list<array<string, mixed>>
+     */
+    private function checkedOpenPages(array $resources, array $pages): array
+    {
+        foreach ($resources as $index => $definition) {
+            $open = $definition['open'] ?? null;
+            if (! is_string($open) || ! str_starts_with($open, Open::PREFIX)) {
+                continue;
+            }
+            $resource = $this->resources->find((string) $definition['id']);
+            $target = $resource?->open();
+            $otherwise = $target instanceof Open ? $target->getOtherwise() : 'edit';
+            $page = $pages[substr($open, strlen(Open::PREFIX))] ?? null;
+            if ($page === null || ($page['abilities']['view'] ?? true) === false) {
+                $resources[$index]['open'] = $otherwise;
+
+                continue;
+            }
+            $count = count($page['params'] ?? []);
+            if ($count !== 1) {
+                throw new LogicException(sprintf('The resource "%s" opens its items on the page "%s", which needs one param for the id of the item, not %d.', $definition['id'], substr($open, strlen(Open::PREFIX)), $count));
+            }
+        }
+
+        return $resources;
+    }
+
+    /**
      * What `open()` returns, checked: a typo would leave the app on its default.
      */
     private static function checkedOpen(Resource $resource, mixed $open): string
     {
+        if ($open instanceof Open) {
+            return $open->toDefinition();
+        }
         if (! is_string($open) || ! in_array($open, Resource::OPENS, true)) {
             throw new LogicException(sprintf('The resource "%s" opens its items with %s: open() returns "%s".', $resource->id(), json_encode($open), implode('" or "', Resource::OPENS)));
         }

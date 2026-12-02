@@ -14,6 +14,7 @@ use Panneau\Forms\ValidationContext;
  */
 class Country extends Field
 {
+    /** @internal */
     protected bool $multiple = false;
 
     /**
@@ -164,5 +165,10 @@ class Country extends Field
     protected function sortsByValue(): bool
     {
         return ! $this->multiple;
+    }
+
+    protected function holdsList(): bool
+    {
+        return $this->multiple;
     }
 }

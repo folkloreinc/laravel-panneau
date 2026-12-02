@@ -170,7 +170,8 @@ class UpgradeCommandTest extends TestCase
         $this->assertNull($pages->detail('id pages'));
         $this->assertTrue((bool) $jobs->detail("\$settings['hideInNavbar'] = true")?->isManual());
 
-        $this->assertStringStartsWith('manual: a BlockType', $this->finding('types', 'TextBlock (text) of Blocks')->target);
+        // The project requires laravel-folklore: its block types become those of laravel-folklore 2 (#364)
+        $this->assertSame('manual: a BlockType of the Repeater of the blocks (BlockTypes::register() of laravel-folklore 2)', $this->finding('types', 'TextBlock (text) of Blocks')->target);
         $this->assertSame(
             'a subclass of Panneau\\Resources\\ResourceType: the Rector rules convert it',
             $this->finding('types', 'Page (page) of Pages')->target,
@@ -242,6 +243,37 @@ class UpgradeCommandTest extends TestCase
         $this->assertSame("manual: \$request->routeIs('panneau.api.resources.index') (5.x has no such macro)", $this->finding('macros', 'isPanneauIndex()')->target);
         $this->assertSame('app/Http/Resources/PageResource.php:14', $this->finding('macros', 'isPanneauIndex()')->location);
         $this->assertTrue($this->finding('macros', 'panneau_route()')->isManual());
+    }
+
+    public function test_the_upgrade_keeps_the_base_controller_that_controllers_of_the_project_extend(): void
+    {
+        $this->project('v1.4');
+        file_put_contents($this->project.'/app/Panneau/Http/Controllers/ExportController.php', <<<'PHP'
+            <?php
+
+            namespace App\Panneau\Http\Controllers;
+
+            class ExportController extends Controller
+            {
+                public function export(): string
+                {
+                    return 'csv';
+                }
+            }
+            PHP);
+
+        // The generated controllers that extend it go with it; the site's own don't (#359)
+        $this->assertNotContains('app/Panneau/Http/Controllers/Controller.php', $this->audit()->generatedFiles());
+        $this->assertContains('app/Panneau/Http/Controllers/HomeController.php', $this->audit()->generatedFiles());
+        $base = $this->finding('generated', 'app/Panneau/Http/Controllers/Controller.php');
+        $this->assertTrue($base->isManual());
+        $this->assertSame('manual: extended by ExportController: keep it, or make them extend App\Http\Controllers\Controller', $base->target);
+
+        $output = $this->panneau(['--upgrade' => true]);
+
+        $this->assertStringContainsString('app/Panneau/Http/Controllers/HomeController.php', $output);
+        $this->assertStringContainsString('extended by ExportController', $output);
+        $this->assertStringNotContainsString('⇂ app/Panneau/Http/Controllers/Controller.php', $output);
     }
 
     public function test_the_check_reads_the_build_and_the_deployment(): void
@@ -625,6 +657,293 @@ class UpgradeCommandTest extends TestCase
         $this->assertSame('app/Http/Fields.php:15', $this->finding('field-uses', "new Password('secret') without hashed()")->location);
     }
 
+    public function test_the_check_lists_page_slugs_of_laravel_folklore_that_dont_say_if_they_are_localized(): void
+    {
+        $this->project('v1.4');
+        mkdir($this->project.'/app/Panneau/Concerns');
+        file_put_contents($this->project.'/app/Panneau/Concerns/HasPageFields.php', <<<'PHP'
+            <?php
+
+            namespace App\Panneau\Concerns;
+
+            use Folklore\Panneau\Fields\PageSlug;
+
+            trait HasPageFields
+            {
+                public function pageFields(): array
+                {
+                    return [
+                        PageSlug::make('slug'),
+                        PageSlug::make('slug2')->label('Slug'),
+                        PageSlug::make('path')->localized(),
+                        PageSlug::make('handle')->localized(false),
+                    ];
+                }
+            }
+            PHP);
+
+        // #364: localized in laravel-folklore 2, not in 1.1; saying it settles it, either way
+        $slug = $this->finding('field-uses', "PageSlug::make('slug') without localized()");
+        $this->assertSame('app/Panneau/Concerns/HasPageFields.php:12', $slug->location);
+        $this->assertTrue($slug->isManual());
+        $this->assertStringContainsString('->localized(false) keeps a column that holds a string', $slug->target);
+        $this->assertSame('app/Panneau/Concerns/HasPageFields.php:13', $this->finding('field-uses', "PageSlug::make('slug2') without localized()")->location);
+        $this->assertNull($this->audit()->section('field-uses')->find("PageSlug::make('path') without localized()"));
+        $this->assertNull($this->audit()->section('field-uses')->find("PageSlug::make('handle') without localized()"));
+    }
+
+    public function test_the_check_leaves_the_page_slugs_of_5x_code_alone(): void
+    {
+        $this->project('v1.4');
+        file_put_contents($this->project.'/app/Panneau/Resources/Landings.php', <<<'PHP'
+            <?php
+
+            namespace App\Panneau\Resources;
+
+            use Folklore\Panneau\Fields\PageSlug;
+            use Panneau\Resources\Resource;
+
+            class Landings extends Resource
+            {
+                public function fields(): array
+                {
+                    return [PageSlug::make('slug')];
+                }
+            }
+            PHP);
+
+        // Fully qualified, without a use
+        file_put_contents($this->project.'/app/Panneau/Resources/Landings2.php', <<<'PHP'
+            <?php
+
+            namespace App\Panneau\Resources;
+
+            use Folklore\Panneau\Fields\PageSlug;
+
+            class Landings2 extends \Panneau\Resources\Resource
+            {
+                public function fields(): array
+                {
+                    return [PageSlug::make('fq')];
+                }
+            }
+            PHP);
+        // A comment that names a 5.x class doesn't make a file 5.x code
+        mkdir($this->project.'/app/Panneau/Concerns');
+        file_put_contents($this->project.'/app/Panneau/Concerns/HasSlug.php', <<<'PHP'
+            <?php
+
+            namespace App\Panneau\Concerns;
+
+            use Folklore\Panneau\Fields\PageSlug;
+
+            /**
+             * The slug of a page (see Panneau\Resources\Resource).
+             */
+            trait HasSlug
+            {
+                public function slugField(): PageSlug
+                {
+                    return PageSlug::make('commented');
+                }
+            }
+            PHP);
+
+        // A migrated project that keeps the localized default of laravel-folklore 2, as the
+        // Rector rules do
+        $findings = array_values(array_filter(
+            $this->audit()->section('field-uses')->findings,
+            fn (Finding $finding): bool => str_starts_with((string) $finding->location, 'app/Panneau/Resources/Landings'),
+        ));
+        $this->assertSame([], $findings);
+        $this->assertSame('app/Panneau/Concerns/HasSlug.php:14', $this->finding('field-uses', "PageSlug::make('commented') without localized()")->location);
+    }
+
+    public function test_the_check_asks_for_the_columns_of_tel_fields_after_the_rector_rules(): void
+    {
+        $this->project('v1.4');
+        $this->panneau(['--upgrade' => true]);
+        $this->assertStringContainsString("'columns' => []", $this->read('config/panneau.php'));
+        // A Telephone that Rector converted is no longer counted with the 1.x fields (#356)
+        file_put_contents($this->project.'/app/Panneau/Resources/Contacts.php', <<<'PHP'
+            <?php
+
+            namespace App\Panneau\Resources;
+
+            use Panneau\Fields\Tel;
+            use Panneau\Resources\Resource;
+
+            class Contacts extends Resource
+            {
+                public function fields(): array
+                {
+                    return [
+                        Tel::make('phone'),
+                        Tel::make('fax'),
+                    ];
+                }
+            }
+            PHP);
+
+        $phone = $this->finding('field-uses', "Tel::make('phone') without its column in panneau.phones.columns");
+        $this->assertTrue($phone->isManual());
+        $this->assertStringContainsString('panneau:convert-phones', $phone->target);
+        $this->assertSame('app/Panneau/Resources/Contacts.php:13', $phone->location);
+        $this->assertStringContainsString('panneau:convert-phones', $this->panneau(['--upgrade' => true, '--check' => true]));
+
+        // Listing the column settles it, by its name or the last key of its path in JSON
+        // The first columns of the config are those of phones
+        file_put_contents($this->project.'/config/panneau.php', (string) preg_replace(
+            "/'columns' => \\[\\]/",
+            "'columns' => ['contacts.phone' => ['extension' => true], 'contacts.data:numbers.fax']",
+            $this->read('config/panneau.php'),
+            1,
+        ));
+        $this->assertNull($this->audit()->section('field-uses')->find("Tel::make('phone') without its column in panneau.phones.columns"));
+        $this->assertNull($this->audit()->section('field-uses')->find("Tel::make('fax') without its column in panneau.phones.columns"));
+    }
+
+    public function test_the_check_lists_the_url_route_and_request_macros_of_1x(): void
+    {
+        $this->project('v1.4');
+        file_put_contents($this->project.'/app/Http/Controllers/ExportController.php', <<<'PHP'
+            <?php
+
+            namespace App\Http\Controllers;
+
+            use Illuminate\Http\Request;
+            use Illuminate\Support\Facades\Request as RequestFacade;
+            use Illuminate\Support\Facades\Route;
+            use Illuminate\Support\Facades\URL;
+            use Other\Package\Http\Request as OtherRequest;
+            use Panneau\Fields\Relation;
+
+            class ExportController
+            {
+                public function show(Request $request, OtherRequest $other): array
+                {
+                    $url = url();
+
+                    return [
+                        url()->resourceRoute('pages', 'index'),
+                        URL::resourceRoute('pages', 'show', ['id' => 1]),
+                        app('url')->resourceRoute('pages', 'index'),
+                        $url->resourceRoute('pages', 'index'),
+                        $request->resource(),
+                        $request->route()?->resource(),
+                        request()->resource(),
+                        Route::current()->resource(),
+                        RequestFacade::resource(),
+                        app('request')->resource(),
+                        // Not the macros: other receivers, or other arguments
+                        $this->resourceRoute('pages'),
+                        Exports::resourceRoute('pages'),
+                        url()->resourceRoute(),
+                        $other->resource(),
+                        $this->apiRoute->resource(),
+                        $this->exports->resource(),
+                        $form->resource(),
+                        $request->resource('pages'),
+                        Relation::make('page')->resource('pages'),
+                    ];
+                }
+            }
+            PHP);
+
+        // #365
+        $macros = array_values(array_filter(
+            $this->audit()->section('macros')->findings,
+            fn (Finding $finding): bool => str_starts_with((string) $finding->location, 'app/Http/Controllers/ExportController.php'),
+        ));
+        usort($macros, fn (Finding $a, Finding $b): int => strnatcmp((string) $a->location, (string) $b->location));
+        $this->assertSame(
+            ['resourceRoute() :19', 'resourceRoute() :20', 'resourceRoute() :21', 'resourceRoute() :22', 'resource() :23', 'resource() :24', 'resource() :25', 'resource() :26', 'resource() :27', 'resource() :28'],
+            array_map(fn (Finding $finding): string => $finding->subject.' '.str_replace('app/Http/Controllers/ExportController.php', '', (string) $finding->location), $macros),
+        );
+        foreach ($macros as $finding) {
+            $this->assertTrue($finding->isManual());
+        }
+        $this->assertStringContainsString("route('panneau.api.resources.…'", $macros[0]->target);
+        $this->assertStringContainsString("\$request->route('resource')", $macros[4]->target);
+
+        // Untyped, as in the API resources of Laravel 9 and earlier
+        file_put_contents($this->project.'/app/Http/Probe.php', <<<'PHP'
+            <?php
+
+            namespace App\Http;
+
+            use Closure;
+            use Illuminate\Http\Request;
+            use Illuminate\Http\Resources\Json\JsonResource;
+            use Other\Package\Http\Request as OtherRequest;
+
+            class Probe extends JsonResource
+            {
+                public function handle($request, Closure $next) { return $request->resource(); }
+                public function toArray($request) { return [$request->resource()]; }
+                public function show($route) { return $route->resource(); }
+                // Nullable and union types: the framework's, under any name
+                public function c(?Request $req) { return $req->resource(); }
+                public function d(Request|OtherRequest $req) { return $req->resource(); }
+                // Typed with another class, or with no class: not the macro
+                public function b(?OtherRequest $request) { return $request->resource(); }
+                public function e(string $request) { return $request->resource(); }
+                // First-class callables, which getArgs() can't read (#184): not the macros
+                public function f() { return [url(...)->resourceRoute('a'), request(...)->resource(), request()->route(...)->resource()]; }
+            }
+            PHP);
+        $probe = array_values(array_filter(
+            $this->audit()->section('macros')->findings,
+            fn (Finding $finding): bool => str_starts_with((string) $finding->location, 'app/Http/Probe.php'),
+        ));
+        $locations = array_map(fn (Finding $finding): ?string => $finding->location, $probe);
+        sort($locations, SORT_NATURAL);
+        $this->assertSame(['app/Http/Probe.php:12', 'app/Http/Probe.php:13', 'app/Http/Probe.php:14', 'app/Http/Probe.php:16', 'app/Http/Probe.php:17'], $locations);
+    }
+
+    public function test_the_check_lists_1x_methods_on_fields_that_keep_their_name(): void
+    {
+        $this->project('v1.4');
+        file_put_contents($this->project.'/app/Http/Fields.php', <<<'PHP'
+            <?php
+
+            namespace App\Http;
+
+            use Panneau\Fields\Text;
+            use Panneau\Forms\FormMode;
+
+            class Fields
+            {
+                public function all(): array
+                {
+                    return [
+                        Text::make('x')->withTransLabel('fields.x')->isRequired(),
+                        Text::make('y')->label(__('fields.y'))->required(),
+                        // The 5.x getter isRequired()
+                        Text::make('z')->readOnly()->isRequired(),
+                        Text::make('w')->isRequired(FormMode::Create),
+                        // label() is a getter of 1.x fields: it doesn't make the chain 5.x
+                        Text::make('b')->label('B')->isRequired(),
+                        Text::make('c')->required()->isRequired(),
+                    ];
+                }
+            }
+            PHP);
+
+        // Outside the Rector rules' folder: an undefined method once called (#365)
+        $finding = $this->finding('field-uses', "Text::make('x') calls withTransLabel(), isRequired()");
+        $this->assertSame('app/Http/Fields.php:13', $finding->location);
+        $this->assertTrue($finding->isManual());
+        $this->assertStringContainsString('(label(), required())', $finding->target);
+        $this->assertNull($this->audit()->section('field-uses')->find("Text::make('y') calls label(), required()"));
+        $this->assertSame('app/Http/Fields.php:19', $this->finding('field-uses', "Text::make('b') calls isRequired()")->location);
+        $this->assertSame('app/Http/Fields.php:20', $this->finding('field-uses', "Text::make('c') calls isRequired()")->location);
+        $this->assertSame([], array_values(array_filter(
+            $this->audit()->section('field-uses')->findings,
+            fn (Finding $finding): bool => in_array($finding->location, ['app/Http/Fields.php:14', 'app/Http/Fields.php:16', 'app/Http/Fields.php:17'], true),
+        )));
+    }
+
     public function test_the_check_reads_first_class_callables(): void
     {
         // A first-class callable (`foo(...)`, PHP 8.1) has no arguments to read: getArgs() failed
@@ -764,7 +1083,7 @@ class UpgradeCommandTest extends TestCase
         $output = $this->panneau(['--upgrade' => true, '--check' => true]);
 
         $this->assertStringContainsString('Left by the Rector rules', $output);
-        $this->assertStringContainsString("'published' was hidden from the form", $output);
+        $this->assertStringContainsString("Boolean::make('published')->label(__('panneau.fields.published'))->notInForm()", $this->read('app/Panneau/Resources/Pages.php'));
         // What the rules leave on 1.x parents, and the rest of the project, is still listed
         $this->assertStringContainsString('Credits extends Items (items)', $output);
         $this->assertStringContainsString('isPanneauIndex()', $output);

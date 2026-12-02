@@ -99,17 +99,18 @@ class Venues extends Resource
             Relation::make('events')->multiple(),
             Group::make('address')->fields([
                 Text::make('street')->label(__('fields.street')),
-                // TODO(panneau-5): 'city' was required in some locales (isRequired([...])): 5.x requires every locale
-                Text::make('city')->localized()->required(),
+                // TODO(panneau-5): 'city' was required in the form only (isRequired()): 1.x never validated the fields of a group or a block, 5.x does. Check that existing items have a value, or remove requiredLocales()
+                Text::make('city')->localized()->requiredLocales(['fr']),
             ]),
             Select::make('status')->options(['open' => 'Open', 'closed' => 'Closed'])->default('open'),
             Select::make('size')->options(['s', 'm', 'l']),
+            // TODO(panneau-5): 'phone' is a Tel: its values are in E.164 (+15145550199). List its column in panneau.phones.columns and run panneau:convert-phones (--dry-run -v first), or its forms refuse the numbers kept as typed
             Tel::make('phone')->onlyForTypes(['venue']),
             // TODO(panneau-5): 'code' is a Password: write-only and required to create only in 5.x. hashed(false) leaves the hashing to the repository, as in 1.x: remove it if neither the repository nor the model hashes. Not a password? Use Text
             Password::make('code')->hashed(false),
             // TODO(panneau-5): 'notes' had attributes for the JS (withAttributes()): settings(), or a JS plugin
             Text::make('notes'),
-            PageSlug::make('slug')->readOnly(),
+            PageSlug::make('slug')->localized()->readOnly(),
             // TODO(panneau-5): 'blocks' left out a type (withoutType()): exceptTypes('id'), by id
             Blocks::make('blocks')->onlyTypes(['text']),
             Image::make('logo'),

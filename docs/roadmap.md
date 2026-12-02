@@ -69,7 +69,7 @@ In the order the contests platform moves its admin ([its tranches](https://githu
 - [ ] The `laravel-folklore` plugin, built in `laravel-folklore` 2 ([its decision 0018](https://github.com/folkloreinc/laravel-folklore/blob/v2.x/docs/decisions/0018-panneau-plugin-php-only.md)): a repository adapter on its typed query, and the `Page`, `Pages`, `Blocks` and `PageSlug` fields in PHP on the built-in types (`relation`, `repeater`, `slug`). Here: what the adapter needs, and `ChecksSlugs` (done)
 - [x] `panneau:install --upgrade`, with a `--check` audit of 1.3 and 1.4 projects ([decisions/0013](decisions/0013-upgrade-from-1x.md), [#114](https://github.com/folkloreinc/laravel-panneau/issues/114)) — 5.0.0-alpha.6; the fixes found on a second project, vini-vins.com: references to 1.x contracts anywhere in the project, the JS entry in the project's JS directory ([#122](https://github.com/folkloreinc/laravel-panneau/issues/122), [#123](https://github.com/folkloreinc/laravel-panneau/issues/123), [#124](https://github.com/folkloreinc/laravel-panneau/issues/124)) — 5.0.0-alpha.7
 - [x] Rector rules for 1.x resources and fields ([#115](https://github.com/folkloreinc/laravel-panneau/issues/115)) — 5.0.0-alpha.6
-- [ ] Migration guide, `panneau:install --upgrade` and Rector rules, validated on the contests platform
+- [ ] Migration guide, `panneau:install --upgrade` and Rector rules, validated on the contests platform. The upgrade is capped: it changes only for patterns seen in a project being migrated, and is removed once the 1.x projects are migrated ([decisions/0035](decisions/0035-capped-upgrade-and-small-public-api.md))
 
 ## 5.0.0
 
@@ -87,7 +87,9 @@ In the order the contests platform moves its admin ([its tranches](https://githu
 - [x] Shared block types: the lists of block types that repeat in a definition are sent once, in `blockTypeSets` (panneau-js decision 0094, [#237](https://github.com/folkloreinc/laravel-panneau/pull/237)) — unreleased — 5.0.0-alpha.26
 - [x] A search that finds every word, in any search field, whatever its case and its accents ([decisions/0031](decisions/0031-search-words.md), [#292](https://github.com/folkloreinc/laravel-panneau/issues/292)) — unreleased — 5.0.0-alpha.28
 - [x] The optional keys of the definition of `@panneau/*` 5.0.0-alpha.51: the status of items, the language switch of the form, primary filters, and the description and title of block types (panneau-js decisions 0103, 0108 and 0109, [#295](https://github.com/folkloreinc/laravel-panneau/issues/295)) — unreleased — 5.0.0-alpha.29
+- [x] Dashboard pages with params (`Page::resolve()`, `title()`, `WidgetRequest::$params`) and items that open a page (`Open::page()`) (panneau-js decision 0120, [#369](https://github.com/folkloreinc/laravel-panneau/issues/369)) — unreleased — 5.0.0-alpha.35
 - [x] A sixth tool for agents, `upload_file`: a signed URL of Panneau that adds a file to a media library ([decisions/0032](decisions/0032-upload-file-tool.md), [#303](https://github.com/folkloreinc/laravel-panneau/issues/303)) — unreleased — 5.0.0-alpha.30
+- [x] Text and no data in widgets: `wrap()` on a list, columns of text in a table, a metric without a value (panneau-js decision 0119, [#367](https://github.com/folkloreinc/laravel-panneau/issues/367)) — unreleased — 5.0.0-alpha.35
 - [ ] Several panels per app: each with its domain or path, its resources, pages, menus and dashboard, and its authentication ([decisions/0033](decisions/0033-several-panels.md), [#316](https://github.com/folkloreinc/laravel-panneau/issues/316))
     - the decision, the current panel and the config of each panel — unreleased;
     - per-panel registries: resources, pages, menus, dashboard, context — unreleased;

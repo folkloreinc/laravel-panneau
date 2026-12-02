@@ -2,6 +2,7 @@
 
 namespace Panneau\Dashboard;
 
+use Panneau\Navigation\PageParams;
 use Panneau\Query\ResourceQuery;
 
 /**
@@ -30,6 +31,9 @@ final readonly class WidgetRequest
      * @param  WidgetPeriod|null  $period  The period chosen in the overview of the widget, when it
      *                                     declares one: null without one, or for a widget with
      *                                     `period(false)`.
+     * @param  PageParams|null  $params  On a dashboard page with params (panneau-js decision
+     *                                   0120): their values, and what the page's `resolve()`
+     *                                   found for them. Null on another page or in a summary.
      */
     public function __construct(
         public string $widget,
@@ -37,7 +41,24 @@ final readonly class WidgetRequest
         public ?string $resource = null,
         public ?ResourceQuery $query = null,
         public ?WidgetPeriod $period = null,
+        public ?PageParams $params = null,
     ) {}
+
+    /**
+     * The value of a param of the dashboard page, from its path, or null on a page without it.
+     */
+    public function param(string $name): ?string
+    {
+        return $this->params?->all()[$name] ?? null;
+    }
+
+    /**
+     * What the dashboard page's `resolve()` found for its params, such as its item, or null.
+     */
+    public function resolved(): mixed
+    {
+        return $this->params?->resolved();
+    }
 
     /**
      * The value of a filter of the list, as the list reads it, or null: in a summary only.

@@ -355,6 +355,21 @@ class FormTest extends TestCase
         $this->assertSame(['seo'], array_keys($this->errors($fields, ['seo' => 'text'])));
     }
 
+    public function test_required_fields_of_groups_and_blocks_are_checked_on_update(): void
+    {
+        // 1.x only checked the required fields at the top of a resource: Rector leaves a TODO
+        // on those it converts in a group or a block (#358)
+        $fields = [
+            Group::make('contact')->fields([Text::make('email')->required()]),
+            Repeater::make('links')->fields([Url::make('url')->required()]),
+        ];
+
+        $this->assertSame(
+            ['contact.email', 'links.0.url'],
+            array_keys($this->errors($fields, ['contact' => ['email' => null], 'links' => [['url' => '']]], new ValidationContext(FormMode::Update, ['fr'], partial: true))),
+        );
+    }
+
     public function test_repeaters(): void
     {
         $fields = [Repeater::make('links')->fields([Url::make('url')->required(), Text::make('label')])->max(2)];

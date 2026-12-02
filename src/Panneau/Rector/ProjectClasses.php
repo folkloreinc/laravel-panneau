@@ -4,6 +4,7 @@ namespace Panneau\Rector;
 
 use Illuminate\Filesystem\Filesystem;
 use Panneau\Upgrade\Codebase;
+use Panneau\Upgrade\Legacy\LaravelFolklore;
 
 /**
  * The parents of the project's classes, read from its files: Rector can't load classes that
@@ -17,6 +18,11 @@ final class ProjectClasses
      * @var array<string, Codebase>
      */
     private array $code = [];
+
+    /**
+     * @var array<string, bool>
+     */
+    private array $requiresLaravelFolklore = [];
 
     public function __construct(private readonly ?string $basePath = null) {}
 
@@ -59,6 +65,16 @@ final class ProjectClasses
         }
 
         return false;
+    }
+
+    /**
+     * Whether the project requires laravel-folklore (#364).
+     */
+    public function requiresLaravelFolklore(): bool
+    {
+        $path = $this->basePath ?? (string) getcwd();
+
+        return $this->requiresLaravelFolklore[$path] ??= LaravelFolklore::isRequiredBy($path);
     }
 
     private function code(): Codebase

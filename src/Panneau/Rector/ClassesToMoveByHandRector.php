@@ -2,6 +2,7 @@
 
 namespace Panneau\Rector;
 
+use Panneau\Upgrade\Legacy\LaravelFolklore;
 use Panneau\Upgrade\V1;
 use PhpParser\Node;
 use PhpParser\Node\Stmt;
@@ -34,8 +35,8 @@ final class ClassesToMoveByHandRector extends AbstractRector
         }
         $todo = match (true) {
             // Other resource types are converted by ResourceTypesRector
-            $this->classes->isA($parent, [V1::RESOURCE_TYPE, 'Folklore\\Panneau\\Resources\\BlockWithBlocks']) => ResourceTypesRector::isBlockType((string) $this->getName($node), $parent, $this->classes)
-                ? 'a 1.x resource type: a BlockType of the Repeater of the blocks (BlockTypes::register() of laravel-folklore 2), then delete it'
+            $this->classes->isA($parent, [V1::RESOURCE_TYPE, ...LaravelFolklore::BLOCK_TYPE_BASES]) => ResourceTypesRector::isBlockType((string) $this->getName($node), $parent, $this->classes)
+                ? 'a 1.x resource type: '.LaravelFolklore::blockTypeTarget($this->classes->isA($parent, LaravelFolklore::BLOCK_TYPE_BASES), $this->classes->requiresLaravelFolklore()).', then delete it'
                 : null,
             $this->classes->isA($parent, [V1::RESOURCE_CONTROLLER]) => 'a 1.x resource controller: move its methods to hooks (creating(), updating(), saved()…) and actions of the resource, then delete it',
             default => $this->fieldTodo($parent),
@@ -50,11 +51,12 @@ final class ClassesToMoveByHandRector extends AbstractRector
 
     private function fieldTodo(string $parent): ?string
     {
-        $base = $this->classes->nearest($parent, array_keys(V1::FIELDS));
+        $fields = LaravelFolklore::withV1Fields();
+        $base = $this->classes->nearest($parent, array_keys($fields));
         if ($base === null) {
             return null;
         }
-        [, $target] = V1::FIELDS[$base];
+        [, $target] = $fields[$base];
 
         return sprintf(
             'a 1.x field that extends %s: %s. 5.x fields are configured with methods: move field(), fields(), attributes() and component() there, or make it a field type with a JS plugin',

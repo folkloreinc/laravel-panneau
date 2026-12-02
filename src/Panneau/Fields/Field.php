@@ -12,7 +12,6 @@ use Panneau\Forms\FormMode;
 use Panneau\Forms\RuleSet;
 use Panneau\Forms\SaveContext;
 use Panneau\Forms\ValidationContext;
-use Panneau\Forms\Values;
 use Panneau\Rules\PostalCode;
 
 /**
@@ -27,26 +26,37 @@ use Panneau\Rules\PostalCode;
  */
 abstract class Field
 {
+    /** @internal */
     protected ?string $label = null;
 
+    /** @internal */
     protected ?string $help = null;
 
+    /** @internal */
     protected ?string $placeholder = null;
 
+    /** @internal */
     protected bool $hasDefault = false;
 
+    /** @internal */
     protected mixed $default = null;
 
+    /** @internal */
     protected bool $localized = false;
 
+    /** @internal */
     protected bool $readOnly = false;
 
+    /** @internal */
     protected bool $createOnly = false;
 
+    /** @internal */
     protected bool $updateOnly = false;
 
+    /** @internal */
     protected bool $notInForm = false;
 
+    /** @internal */
     protected ?Condition $visibleWhen = null;
 
     /**
@@ -54,6 +64,8 @@ abstract class Field
      * classes. Null: every type.
      *
      * @var list<string>|null
+     *
+     * @internal
      */
     protected ?array $onlyForTypes = null;
 
@@ -61,6 +73,8 @@ abstract class Field
      * The types whose items don't have the field, as `$onlyForTypes`.
      *
      * @var list<string>|null
+     *
+     * @internal
      */
     protected ?array $exceptForTypes = null;
 
@@ -69,6 +83,8 @@ abstract class Field
      * the user. Null: everyone who sees the resource.
      *
      * @var string|(Closure(?Authenticatable): bool)|null
+     *
+     * @internal
      */
     protected string|Closure|null $seeAbility = null;
 
@@ -76,15 +92,20 @@ abstract class Field
      * The ability the user needs to edit the field, as `$seeAbility`.
      *
      * @var string|(Closure(?Authenticatable): bool)|null
+     *
+     * @internal
      */
     protected string|Closure|null $updateAbility = null;
 
+    /** @internal */
     protected ?string $display = null;
 
     /**
      * Portable rules, in their protocol form.
      *
      * @var list<array<string, mixed>>
+     *
+     * @internal
      */
     protected array $portableRules = [];
 
@@ -92,16 +113,22 @@ abstract class Field
      * Server-only Laravel rules, or a closure that returns them.
      *
      * @var list<mixed>|(Closure(ValidationContext): list<mixed>)
+     *
+     * @internal
      */
     protected array|Closure $serverRules = [];
 
     /**
      * @var array<string, mixed>
+     *
+     * @internal
      */
     protected array $settings = [];
 
     /**
      * @var (Closure(object, Field): mixed)|null
+     *
+     * @internal
      */
     protected ?Closure $resolveUsing = null;
 
@@ -584,7 +611,7 @@ abstract class Field
      *
      * @param  array<string, mixed>  $rule
      */
-    protected static function appliesIn(array $rule, FormMode $mode): bool
+    private static function appliesIn(array $rule, FormMode $mode): bool
     {
         return ! isset($rule['mode']) || $rule['mode'] === $mode->value;
     }
@@ -623,11 +650,19 @@ abstract class Field
      */
     public function resolve(object $item): mixed
     {
-        $value = $this->resolveUsing !== null
+        return $this->serialize($this->readValue($item));
+    }
+
+    /**
+     * The raw value of the field in an item, before `serialize()`: what the closure of
+     * `resolveUsing()` returns, or the property of the field's name. A field that keeps its value
+     * elsewhere in the item overrides it; `resolve()` and the checks of stored references read it.
+     */
+    protected function readValue(object $item): mixed
+    {
+        return $this->resolveUsing !== null
             ? ($this->resolveUsing)($item, $this)
             : data_get($item, $this->name);
-
-        return $this->serialize($value);
     }
 
     /**
@@ -671,11 +706,12 @@ abstract class Field
     }
 
     /**
-     * The field in the protocol's definition.
+     * The field in the protocol's definition. A type adds its own properties in
+     * `typeDefinition()`.
      *
      * @return array<string, mixed>
      */
-    public function toDefinition(): array
+    final public function toDefinition(): array
     {
         $definition = ['name' => $this->name, 'type' => $this->type()];
         foreach (['label', 'help', 'placeholder', 'display'] as $property) {
@@ -701,8 +737,11 @@ abstract class Field
         if ($this->hasCheck()) {
             $definition['check'] = true;
         }
-        if (count($this->settings) > 0) {
-            $definition['settings'] = $this->settings;
+        // The settings of the type, under those set with `settings()`
+        $settings = [...$definition['settings'] ?? [], ...$this->settings];
+        unset($definition['settings']);
+        if (count($settings) > 0) {
+            $definition['settings'] = $settings;
         }
 
         return $definition;
@@ -710,6 +749,8 @@ abstract class Field
 
     /**
      * Properties of the definition specific to the type: `options`, `multiple`, `resource`…
+     * They replace the common ones of the same name, except `settings`, which are merged under
+     * those set with `settings()`.
      *
      * @return array<string, mixed>
      */
@@ -807,8 +848,8 @@ abstract class Field
             return false;
         }
         $segments = array_map(fn (string $segment): string => ctype_digit($segment) ? '*' : $segment, explode('.', $path));
-        if ($segments[0] === $this->name && $this->resolveUsing !== null) {
-            $value = ($this->resolveUsing)($context->item, $this);
+        if ($segments[0] === $this->name) {
+            $value = $this->readValue($context->item);
             $stored = count($segments) > 1 ? data_get($value, implode('.', array_slice($segments, 1))) : $value;
         } else {
             $stored = data_get($context->item, implode('.', $segments));
@@ -862,7 +903,7 @@ abstract class Field
      *
      * @return list<mixed>
      */
-    protected function portableLaravelRules(RuleSet $rules, string $path, string $prefix, ?FormMode $mode = null): array
+    private function portableLaravelRules(RuleSet $rules, string $path, string $prefix, ?FormMode $mode = null): array
     {
         $laravel = [];
         foreach ($this->portableRules as $rule) {
@@ -924,6 +965,8 @@ abstract class Field
 
     /**
      * Converts a JavaScript regular expression to a PCRE pattern with delimiters.
+     *
+     * @internal
      */
     protected static function regex(string $pattern, string $flags = ''): string
     {
@@ -996,13 +1039,32 @@ abstract class Field
     {
         if ($this->localized && is_array($value)) {
             foreach ($value as $locale => $localized) {
-                $value[$locale] = $this->prepareValue($localized, $path.'.'.$locale, $context);
+                $value[$locale] = $this->prepareValue($this->emptiedList($localized), $path.'.'.$locale, $context);
             }
 
             return $value;
         }
 
-        return $this->prepareValue($value, $path, $context);
+        return $this->prepareValue($this->emptiedList($value), $path, $context);
+    }
+
+    /**
+     * Whether the value of the field is a list (blocks, multiple values): `null` is then stored
+     * as `[]`. A multipart request can't send an empty list: `@panneau/data` sends `''`, which
+     * Laravel turns into `null`, so a list emptied in a form with a file is stored as a JSON body
+     * stores it.
+     */
+    protected function holdsList(): bool
+    {
+        return false;
+    }
+
+    /**
+     * `null` as an empty list, for a field that holds a list.
+     */
+    private function emptiedList(mixed $value): mixed
+    {
+        return $value === null && $this->holdsList() ? [] : $value;
     }
 
     /**
@@ -1019,12 +1081,4 @@ abstract class Field
      * index of the block (`blocks.*.file`).
      */
     public function prepareAbsent(string $path, SaveContext $context): void {}
-
-    /**
-     * Whether a value is filled, as the protocol counts it.
-     */
-    protected static function filled(mixed $value): bool
-    {
-        return Values::filled($value);
-    }
 }

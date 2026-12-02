@@ -68,10 +68,12 @@ final class WidgetShape
      * @param  array<array-key, mixed>  $data
      * @return list<string>
      */
-    private static function stat(array $data): array
+    private static function stat(array $data, bool $nullable = false): array
     {
         $wrong = [];
-        if (! self::isNumber($data['value'] ?? null)) {
+        // The number of a `metric` may be null, for no data (panneau-js decision 0119)
+        $noValue = $nullable && array_key_exists('value', $data) && $data['value'] === null;
+        if (! $noValue && ! self::isNumber($data['value'] ?? null)) {
             $wrong[] = 'value';
         }
         foreach (['help' => self::isString(...), 'tone' => self::isTone(...), 'url' => self::isString(...), 'target' => self::isPositive(...)] as $key => $check) {
@@ -89,7 +91,7 @@ final class WidgetShape
      */
     private static function metric(array $data): array
     {
-        $wrong = self::stat($data);
+        $wrong = self::stat($data, true);
         if (! self::optional($data, 'previous', self::isNumber(...))) {
             $wrong[] = 'previous';
         }
@@ -140,9 +142,19 @@ final class WidgetShape
                 if (! self::optional($column, 'align', fn (mixed $value): bool => in_array($value, Widget::TABLE_ALIGNS, true))) {
                     $wrong[] = "{$path}.align";
                 }
+                if (! self::optional($column, 'type', fn (mixed $value): bool => in_array($value, Widget::TABLE_COLUMN_TYPES, true))) {
+                    $wrong[] = "{$path}.type";
+                }
                 foreach (self::format($column) as $key) {
                     $wrong[] = "{$path}.{$key}";
                 }
+            }
+        }
+        // The keys of the columns of text, whose cells are strings
+        $textKeys = [];
+        foreach (is_array($columns) ? $columns : [] as $column) {
+            if (is_array($column) && ($column['type'] ?? null) === 'text' && is_string($column['key'] ?? null)) {
+                $textKeys[] = $column['key'];
             }
         }
         $rows = $data['rows'] ?? null;
@@ -167,7 +179,8 @@ final class WidgetShape
                     $wrong[] = "{$path}.cells";
                 } else {
                     foreach ($cells as $key => $cell) {
-                        if (! self::isCell($cell)) {
+                        $isText = in_array((string) $key, $textKeys, true);
+                        if (! ($isText ? $cell === null || is_string($cell) : self::isCell($cell))) {
                             $wrong[] = "{$path}.cells.{$key}";
                         }
                     }
@@ -190,8 +203,8 @@ final class WidgetShape
     }
 
     /**
-     * A cell of a `table`: a number, null, or a number (or null) with a tone, a word and a
-     * format.
+     * A cell of a column of numbers of a `table`: a number, null, or a number (or null) with a
+     * tone, a word and a format. A cell of a column of text is a string or null.
      */
     private static function isCell(mixed $cell): bool
     {

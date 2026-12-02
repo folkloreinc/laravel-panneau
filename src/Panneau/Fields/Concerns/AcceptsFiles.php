@@ -8,10 +8,13 @@ namespace Panneau\Fields\Concerns;
  */
 trait AcceptsFiles
 {
+    /** @internal */
     protected bool $multiple = false;
 
     /**
      * @var list<string>|null
+     *
+     * @internal
      */
     protected ?array $accept = null;
 
@@ -23,6 +26,11 @@ trait AcceptsFiles
     }
 
     public function isMultiple(): bool
+    {
+        return $this->multiple;
+    }
+
+    protected function holdsList(): bool
     {
         return $this->multiple;
     }
@@ -78,6 +86,8 @@ trait AcceptsFiles
      * Whether a MIME type matches one of the accepted types (`image/*` matches `image/png`).
      *
      * @param  list<string>  $types
+     *
+     * @internal
      */
     protected static function matchesMime(string $mime, array $types): bool
     {

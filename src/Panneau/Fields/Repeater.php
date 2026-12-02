@@ -23,6 +23,8 @@ class Repeater extends Field
 {
     /**
      * @var list<Field>
+     *
+     * @internal
      */
     protected array $fields = [];
 
@@ -213,5 +215,10 @@ class Repeater extends Field
         }
 
         return [];
+    }
+
+    protected function holdsList(): bool
+    {
+        return true;
     }
 }

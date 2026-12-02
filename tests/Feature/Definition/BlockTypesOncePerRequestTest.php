@@ -79,11 +79,11 @@ class CountedTextarea extends Textarea
 {
     public static int $definitions = 0;
 
-    public function toDefinition(): array
+    protected function typeDefinition(): array
     {
         self::$definitions++;
 
-        return parent::toDefinition();
+        return parent::typeDefinition();
     }
 }
 
