@@ -53,6 +53,7 @@ class Pages extends Resource
 
     public static $jsonResource = PageResource::class;
 
+    // TODO(panneau-5): this toItem() resolves the 1.x JsonResource, which shaped items for the 1.x admin. 5.x reads the value of each field without it; with a toItem() of its own, lists read every value, relations included, and relations and media are referenced from what it returns, which should be the stored values (ids, not nested JsonResources). Keep it for computed values only, or delete it
     // TODO(panneau-5): makeJsonResource() still uses the 1.x $jsonResource: move it to toItem(), then delete the property
     public function toItem(object $item): array
     {
