@@ -6,7 +6,17 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
+## [5.0.0-alpha.35] - 2026-12-02
+
 Goes with `@panneau/*` `5.0.0-alpha.57`, whose protocol adds the text and no data of the built-in widgets (panneau-js decision 0119) and dashboard pages with params with items that open a page (panneau-js decision 0120). Earlier versions draw the descriptions of lists on one line, refuse a text column or a `metric` without a value as data in the wrong shape, open the form of an item whose resource opens a page, and draw a page with params without asking for it, whose widgets this package then answers with a `404`.
+
+Widgets with text and no data, dashboard pages with params and items that open them, the upgrade from 1.x extended to other packages, and the public API of the field classes marked. Saving a related item now requires that the user may view it.
+
+**To upgrade:** update `@panneau/*` to `5.0.0-alpha.57` or later. Then:
+
+- a field type of the project that overrides `toDefinition()` moves what it adds to `typeDefinition()`; one that reads a protected property of a Panneau field uses its getter, `readValue()` or `notUnique()`, and one that calls `Field::filled()` calls `Values::filled()` (#345, breaking);
+- every resource whose items are picked in a `relation`, a `link` to a page or a `media` needs a policy whose `view` allows the users who pick them, or saving refuses the value with a `422` (behaviour change, see Changed);
+- code that read nested `media` values as `{ "id", "resource", "transform" }` reads `MediaReference`s (#117); code that called `MediaReferences::preload()` calls `ItemSerializer::preload()` (#343).
 
 ### Added
 
@@ -57,6 +67,11 @@ Goes with `@panneau/*` `5.0.0-alpha.57`, whose protocol adds the text and no dat
 - Validating `relation` values finds their ids at once, through the references of the request: the ids of every `relation` value of the input, in groups, blocks and locales, are queued before the rules run, so saving makes one query per related resource instead of one per id, and an id is found once per request. `ValidationContext` gets an optional `queueRelation` closure for it (#346).
 - `describe` gives the `example` of fields at every level: in groups, in the fields of a repeater and in the fields of its block types, those of the definition's `blockTypeSets` included. The example of a localized field is keyed by locale, in the locales it requires or the first one, `{ "fr": "1" }`, as saving expects (#347).
 - A localized field checks the value of each locale with every rule of its type, the rules of the parts of a value included: the ids of a multiple `relation`, the URL of an `embed`, the values of a multiple `select` or of `tags`, and the rules a site's own field adds in `collectNestedRules()`. Only `group`, `repeater`, `media`, `link` and `address` did. The `Panneau\Fields\Concerns\ValidatesEachLocale` trait, which they used for it, is removed: `Field::collectRules()` does it for every field.
+- A list emptied in a form with a file is stored as `[]`, as in a JSON body: `@panneau/data` 5.0.0-alpha.57 sends an empty array in `multipart/form-data` as `''`, which Laravel turns into `null`, so a repeater or a multiple field (`select`, `country`, `tags`, `relation`, `file`, `media`), at the top or in a group or a block, was stored as `null`. A field that holds a list says so with `holdsList()`; a field that doesn't keeps `null`. An emptied localized object differs by encoding (kept in JSON, erased in multipart) and is left as it is: it is a question of the protocol (#387).
+
+### Known differences
+
+- A localized field emptied as an object (`{}`) differs by encoding: a JSON body keeps the locales the item has, while `multipart/form-data` (the update of a form with a file) can't tell `{}` from `null` and erases them. Which one is right is a question of the protocol; `MultipartEmptiedValuesTest` records what each encoding does today.
 
 ## [5.0.0-alpha.34] - 2026-11-30
 
