@@ -646,6 +646,11 @@ class Widget
      * the container with the user as `$user`. For the others, the widget isn't in the
      * definition, and its data is a `404`.
      *
+     * On a dashboard page with params (panneau-js decision 0120), the ability also gets the
+     * `PageParams` once the page resolved them (`$params` for a closure, typed
+     * `?PageParams $params`, the argument of a Gate ability), so a widget can be refused for one
+     * item: its data is then a `404`. While the definition is built, `$params` is null.
+     *
      * @param  string|(Closure(?Authenticatable): bool)  $ability
      */
     public function can(string|Closure $ability): static

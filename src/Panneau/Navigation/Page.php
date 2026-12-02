@@ -68,8 +68,12 @@ final class Page
      */
     private ?string $itemResource = null;
 
+    private ?string $itemParam = null;
+
+    private bool $unresolved = false;
+
     /**
-     * @var string|(Closure(?Authenticatable): bool)|null
+     * @var string|(Closure(?Authenticatable, ?PageParams): bool)|null
      */
     private string|Closure|null $ability = null;
 
@@ -191,6 +195,9 @@ final class Page
      */
     public function params(array $params): self
     {
+        if ($this->id === 'home' && $params !== []) {
+            throw new InvalidArgumentException('The home page has no params: it is about the whole panel.');
+        }
         $names = [];
         $formats = [];
         foreach ($params as $key => $value) {
@@ -203,6 +210,9 @@ final class Page
                     throw new InvalidArgumentException(sprintf('The param "%s" of the page "%s" has the format %s: give "%s".', $param, $this->id, json_encode($value), implode('", "', array_keys(self::PARAM_FORMATS))));
                 }
                 $formats[$param] = $value;
+            }
+            if (in_array($param, $names, true)) {
+                throw new InvalidArgumentException(sprintf('The page "%s" has the param "%s" twice.', $this->id, $param));
             }
             $names[] = $param;
         }
@@ -230,7 +240,11 @@ final class Page
      *         ? $user?->can('viewAny', Content::class) === true
      *         : $user?->can('stats', $params->resolved()) === true)
      *
-     * @param  string|(Closure(?Authenticatable): bool)  $ability
+     * @param  string|(Closure(?Authenticatable, ?PageParams): bool)  $ability  A Gate ability, or
+     *                                                                          a closure that takes
+     *                                                                          `$user` and, on a page
+     *                                                                          with params,
+     *                                                                          `?PageParams $params`.
      */
     public function can(string|Closure $ability): self
     {
@@ -278,19 +292,38 @@ final class Page
     }
 
     /**
-     * The page is about an item of a resource, whose id is its one param (panneau-js decision
-     * 0120): the recommended way to resolve it. The item is found as `GET /resources/{id}/{item}`
+     * The page is about an item of a resource, whose id is its param, or the param `$param` of a
+     * page with several (panneau-js decision 0120): the recommended way to resolve it. The item is found as `GET /resources/{id}/{item}`
      * finds it: through the repository of the resource, within its `scope()` (with the current
      * context), and the user must be allowed `viewAny` on the resource (else a `404`) and `view`
      * on the item (else a `403`). It is `$params->resolved()` for the title, `can()` and the
      * widgets. A page that a resource opens (`Open::page()`) without `resolve()` or
      * `resolveItem()` resolves the item of that resource this way.
      *
+     * Building the definition throws a `LogicException` when the page has several params and
+     * `$param` doesn't name one of them, or when it also has `resolve()`.
+     *
      * @param  class-string<\Panneau\Resources\Resource>|string  $resource  A class or an id.
+     * @param  string|null  $param  The param that is the id of the item: the only one by default.
      */
-    public function resolveItem(string $resource): self
+    public function resolveItem(string $resource, ?string $param = null): self
     {
         $this->itemResource = $resource;
+        $this->itemParam = $param;
+
+        return $this;
+    }
+
+    /**
+     * The params of the page name nothing to look up (panneau-js decision 0120): their values, of
+     * their formats, reach `title()`, `can()` and the widgets as they are, and
+     * `$params->resolved()` is null. A dashboard page with params needs `resolveItem()`,
+     * `resolve()`, a resource that opens it (`Open::page()`), or this: building the definition
+     * throws a `LogicException` otherwise, so that no page takes raw values by mistake.
+     */
+    public function unresolved(): self
+    {
+        $this->unresolved = true;
 
         return $this;
     }
@@ -362,6 +395,22 @@ final class Page
     /**
      * @internal Read by `Dashboard`.
      */
+    public function getItemParam(): ?string
+    {
+        return $this->itemParam;
+    }
+
+    /**
+     * @internal Read by `Dashboard`.
+     */
+    public function isUnresolved(): bool
+    {
+        return $this->unresolved;
+    }
+
+    /**
+     * @internal Read by `Dashboard`.
+     */
     public function getResolver(): ?Closure
     {
         return $this->resolve;
@@ -386,7 +435,7 @@ final class Page
     /**
      * @internal Read by `Navigation`.
      *
-     * @return string|(Closure(?Authenticatable): bool)|null
+     * @return string|(Closure(?Authenticatable, ?PageParams): bool)|null
      */
     public function ability(): string|Closure|null
     {

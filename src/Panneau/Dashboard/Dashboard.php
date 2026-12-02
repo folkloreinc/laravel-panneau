@@ -24,9 +24,9 @@ use Panneau\Navigation\Page;
 use Panneau\Navigation\PageParams;
 use Panneau\Panels\Panels;
 use Panneau\Resources\Open;
+use Panneau\Resources\RequestCache;
 use Panneau\Resources\Resource;
 use Panneau\Resources\ResourceRegistry;
-use WeakMap;
 
 /**
  * The widgets of the dashboards and the summaries, and their data (panneau-js decisions 0064 and
@@ -55,37 +55,19 @@ final class Dashboard
         private readonly Navigation $navigation,
         private readonly ResourceAggregates $aggregates,
         private readonly Authorizer $authorizer,
-    ) {
-        $this->pagesMemo = new WeakMap;
-    }
+        private readonly RequestCache $requestCache,
+    ) {}
 
     /**
-     * The dashboard pages of each user, per request: the closures of `Panneau::pages()` run once
-     * for a request, however many times its widgets and its page ask for them.
-     *
-     * @var WeakMap<object, array<string, array<string, Page>>>
-     */
-    private WeakMap $pagesMemo;
-
-    /**
-     * The dashboard pages of a user, once per request.
+     * The dashboard pages of a user, once per request: the closures of `Panneau::pages()` run
+     * once however many times the page and its widgets ask for them. In the `RequestCache`,
+     * flushed when a request is handled, a user is authenticated or the context is resolved.
      *
      * @return array<string, Page>
      */
     private function pagesOf(?Authenticatable $user): array
     {
-        $request = $this->container->bound('request') ? $this->container->make('request') : null;
-        if (! is_object($request)) {
-            return $this->navigation->dashboardPages($user);
-        }
-        $key = (string) json_encode($user?->getAuthIdentifier());
-        $memo = $this->pagesMemo[$request] ?? [];
-        if (! array_key_exists($key, $memo)) {
-            $memo[$key] = $this->navigation->dashboardPages($user);
-            $this->pagesMemo[$request] = $memo;
-        }
-
-        return $memo[$key];
+        return $this->requestCache->remember($this, 'dashboard.pages:'.json_encode($user?->getAuthIdentifier()), fn (): array => $this->navigation->dashboardPages($user));
     }
 
     /**
@@ -125,7 +107,7 @@ final class Dashboard
             $declared = $this->widgets ?? [];
         }
 
-        return $this->filter($user, $declared, $this->placeName($page));
+        return $this->filter($user, $declared, $this->placeName($page), $params);
     }
 
     /**
@@ -490,19 +472,16 @@ final class Dashboard
             return null;
         }
         $params = new PageParams(array_combine($names, array_map(fn (string $name): string => $values[$name], $names)));
-        $resolver = $dashboard->getResolver();
-        $itemResource = $dashboard->getItemResource() ?? ($resolver === null && count($names) === 1 ? $this->resourceOpening($page) : null);
-        if ($resolver !== null) {
-            $resolved = $this->container->call($resolver, ['params' => $params, 'user' => $user]);
-        } elseif ($itemResource !== null) {
-            $resolved = $this->resolveItem($user, $itemResource, $params->get($names[0]));
-        } else {
-            $resolved = true;
-        }
+        $resolution = $this->resolutionOf($page, $dashboard);
+        $resolved = match ($resolution['kind']) {
+            'closure' => $this->container->call($resolution['resolver'], ['params' => $params, 'user' => $user]),
+            'item' => $this->resolveItem($user, $resolution['resource'], $params->get($resolution['param'])),
+            'unresolved' => false,
+        };
         if ($resolved === null) {
             return null;
         }
-        $params = $params->withResolved($resolved === true && $resolver === null && $itemResource === null ? null : $resolved);
+        $params = $params->withResolved($resolved === false && $resolution['kind'] === 'unresolved' ? null : $resolved);
         if (! $this->navigation->canView($user, $dashboard, $params)) {
             throw new AuthorizationException;
         }
@@ -536,18 +515,65 @@ final class Dashboard
     }
 
     /**
-     * The resource whose items open a page (`Open::page()`), when there is one.
+     * How a dashboard page with params resolves them (panneau-js decision 0120): its `resolve()`,
+     * the item of its `resolveItem()` or of the one resource that opens it (`Open::page()`), or
+     * nothing with `unresolved()`. Throws for what is ambiguous or missing.
+     *
+     * @return array{kind: 'closure', resolver: Closure}|array{kind: 'item', resource: string, param: string}|array{kind: 'unresolved'}
+     *
+     * @throws LogicException
      */
-    private function resourceOpening(string $page): ?string
+    public function resolutionOf(string $id, Page $page): array
     {
-        foreach ($this->resources->all() as $resource) {
-            $open = $resource->open();
-            if ($open instanceof Open && $open->getPage() === $page) {
-                return $resource->id();
+        $names = $page->getParams();
+        $resolver = $page->getResolver();
+        $item = $page->getItemResource();
+        if ($resolver !== null && $item !== null) {
+            throw new LogicException(sprintf('The page "%s" has resolve() and resolveItem(): give it one.', $id));
+        }
+        if ($resolver !== null) {
+            return ['kind' => 'closure', 'resolver' => $resolver];
+        }
+        if ($item === null && ! $page->isUnresolved()) {
+            $opening = [];
+            foreach ($this->resources->all() as $resource) {
+                $open = $resource->open();
+                if ($open instanceof Open && $open->getPage() === $id) {
+                    $opening[] = $resource->id();
+                }
+            }
+            if (count($opening) > 1) {
+                throw new LogicException(sprintf('The resources "%s" open their items on the page "%s": give the page resolveItem() of one, or resolve().', implode('", "', $opening), $id));
+            }
+            $item = $opening[0] ?? null;
+        }
+        if ($item !== null) {
+            $param = $page->getItemParam() ?? (count($names) === 1 ? $names[0] : null);
+            if ($param === null || ! in_array($param, $names, true)) {
+                throw new LogicException(sprintf('The page "%s" resolves the items of "%s" with its param %s: name one of "%s" in resolveItem().', $id, $item, json_encode($param), implode('", "', $names)));
+            }
+
+            return ['kind' => 'item', 'resource' => $item, 'param' => $param];
+        }
+        if ($page->isUnresolved()) {
+            return ['kind' => 'unresolved'];
+        }
+        throw new LogicException(sprintf('The page "%s" has params and nothing resolves them: give it resolveItem(), resolve() or unresolved().', $id));
+    }
+
+    /**
+     * Checks how each dashboard page with params of a user resolves them, when the definition is
+     * built: an ambiguous or missing resolver throws a `LogicException` naming the page.
+     *
+     * @param  array<string, Page>  $pages
+     */
+    public function checkPageResolutions(array $pages): void
+    {
+        foreach ($pages as $id => $page) {
+            if ($page->getParams() !== []) {
+                $this->resolutionOf($id, $page);
             }
         }
-
-        return null;
     }
 
     /**
@@ -592,7 +618,7 @@ final class Dashboard
      * @param  list<Widget>|Closure  $declaration
      * @return list<Widget>
      */
-    private function filter(?Authenticatable $user, array|Closure $declaration, string $place): array
+    private function filter(?Authenticatable $user, array|Closure $declaration, string $place, ?PageParams $params = null): array
     {
         $widgets = $declaration instanceof Closure
             ? $this->container->call($declaration, ['user' => $user])
@@ -608,7 +634,7 @@ final class Dashboard
             if (isset($result[$widget->id()])) {
                 throw new LogicException(sprintf('%s has two widgets "%s": ids are unique.', $place, $widget->id()));
             }
-            if ($this->allows($user, $widget->ability())) {
+            if ($this->allows($user, $widget->ability(), $params)) {
                 $result[$widget->id()] = $widget;
             }
         }
@@ -806,15 +832,16 @@ final class Dashboard
      *
      * @param  string|(Closure(?Authenticatable): bool)|null  $ability
      */
-    private function allows(?Authenticatable $user, string|Closure|null $ability): bool
+    private function allows(?Authenticatable $user, string|Closure|null $ability, ?PageParams $params = null): bool
     {
         if ($ability === null) {
             return true;
         }
         if ($ability instanceof Closure) {
-            return $this->container->call($ability, ['user' => $user]) === true;
+            // Always given, null too: the container would otherwise try to build a `PageParams`
+            return $this->container->call($ability, ['user' => $user, 'params' => $params]) === true;
         }
 
-        return $this->container->make(Gate::class)->forUser($user)->allows($ability);
+        return $this->container->make(Gate::class)->forUser($user)->allows($ability, $params !== null ? [$params] : []);
     }
 }

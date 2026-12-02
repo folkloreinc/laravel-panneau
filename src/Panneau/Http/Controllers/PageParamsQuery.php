@@ -8,36 +8,47 @@ use Illuminate\Validation\ValidationException;
 /**
  * The values of the params of a dashboard page in a query string, `params[content]=42`
  * (panneau-js decision 0120), as `readPageParams()` of `@panneau/protocol` reads them: each one
- * once, with a value of at most 255 characters.
+ * once, with a value of at most 255 characters (code points). Keys that only start with `params`,
+ * such as `paramsFoo`, are not params.
  *
  * @internal
  */
 final class PageParamsQuery
 {
     /**
-     * @return array<string, string>
-     *
-     * @throws ValidationException For params that aren't names with a value each.
-     */
-    /**
      * The longest value of a param, as `PAGE_PARAM_MAX_LENGTH` of `@panneau/protocol`.
      */
     public const MAX_LENGTH = 255;
 
+    /**
+     * @return array<string, string>
+     *
+     * @throws ValidationException For params that aren't names with a value each, once.
+     */
     public static function read(Request $request): array
     {
         if (! $request->query->has('params')) {
             return [];
         }
-        // A param given twice, which PHP would read as its last value
+        // A param given twice, which PHP would read as its last value: each pair on its own, as
+        // PHP reads names (`+`, spaces, what follows `]`)
         $seen = [];
         foreach (explode('&', (string) $request->server('QUERY_STRING')) as $pair) {
-            $key = urldecode(explode('=', $pair, 2)[0]);
-            if (str_starts_with($key, 'params[')) {
-                if (isset($seen[$key])) {
+            if ($pair === '') {
+                continue;
+            }
+            parse_str($pair, $parsed);
+            if (! array_key_exists('params', $parsed)) {
+                continue;
+            }
+            if (! is_array($parsed['params'])) {
+                self::fail();
+            }
+            foreach (array_keys($parsed['params']) as $name) {
+                if (isset($seen[$name])) {
                     self::fail();
                 }
-                $seen[$key] = true;
+                $seen[$name] = true;
             }
         }
         $params = $request->query('params');

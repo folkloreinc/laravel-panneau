@@ -59,6 +59,28 @@ class NavigationBuildersTest extends TestCase
         Page::make('post-stats', 'post-stats')->params(['post-id']);
     }
 
+    /**
+     * @return iterable<string, array{\Closure(): mixed, string}>
+     */
+    public static function wrongParams(): iterable
+    {
+        yield 'a name twice' => [fn (): Page => Page::dashboard('post-stats')->params(['post', 'post' => 'integer']), 'The page "post-stats" has the param "post" twice.'];
+        yield 'params on the home page' => [fn (): Page => Page::dashboard('home')->params(['id']), 'The home page has no params'];
+        yield 'an unknown format' => [fn (): Page => Page::dashboard('post-stats')->params(['post' => 'number']), 'The param "post" of the page "post-stats" has the format "number"'];
+    }
+
+    /**
+     * @param  \Closure(): mixed  $make
+     */
+    #[DataProvider('wrongParams')]
+    public function test_wrong_params_throw(\Closure $make, string $message): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage($message);
+
+        $make();
+    }
+
     public function test_the_parent_of_a_page(): void
     {
         $this->assertSame(['component' => 'usage', 'parent' => 'activity'], Page::make('usage', 'usage')->parent('activity')->toDefinition());

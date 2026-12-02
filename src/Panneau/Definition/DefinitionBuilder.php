@@ -93,6 +93,8 @@ final class DefinitionBuilder
         $pages = $this->navigation->pages($user, $declared);
         // The widgets of the dashboard pages (panneau-js decision 0084)
         $dashboards = $this->navigation->dashboardPages($user, $declared);
+        // How each dashboard page with params resolves them: ambiguous or missing throws
+        $this->dashboard->checkPageResolutions($dashboards);
         foreach ($this->dashboard->pagesDefinition($user, $dashboards) as $id => $pageWidgets) {
             $pages[$id]['widgets'] = $pageWidgets;
         }
