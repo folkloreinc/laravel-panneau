@@ -89,7 +89,7 @@ Run them on the directories that hold the resources and fields (`app/Panneau` us
 | | `Html`, `Toggle`, `Telephone`, `Radios` | `RichText`, `Boolean`, `Tel`, `Select`. `Tel` values are in E.164 (`+15145550199`): list the columns of the numbers kept as typed in `panneau.phones.columns`, and run `php artisan panneau:convert-phones` (`--dry-run -v` first), or their forms refuse them: Rector leaves a TODO on each `Tel` it converts, and `--check` lists the `Tel` fields whose column `panneau.phones.columns` doesn't name. An extension kept in its own field: `extension()` on the `Tel` field, and `'table.phone' => ['extension' => 'its_column']` to merge it |
 | | `Upload`, `Media`, `Image`, `ImageUpload`, `Video`, `Audio`, `Document` and their plurals | `Media` or `Image`, with `accept(['video/*'])`, `accept(['audio/*'])` or `multiple()`; documents get a TODO to name their library |
 | | `Items`, `Fields`, `Item`, `ResourceItem`, `ResourceItems` | `Repeater`, `Group`, `Relation`, `Relation->multiple()` |
-| | `Password` | `Password->hashed(false)`, with a TODO: 1.x never hashed, the repository did. A `Password` that already says `hashed()` or `hashed(false)`, or in a file without 1.x code, is left as is |
+| | `Password` | `Password->hashed(false)`, with a TODO: 1.x never hashed, the repository did. A `Password` that already says `hashed()` or `hashed(false)`, or in a file of 5.x code, is left as is; one in a file without 1.x code (a trait) whose chain isn't 1.x gets a TODO asking for `hashed()` or `hashed(false)` |
 | | `PageSlugLocalized` of `laravel-folklore` 1.1 | `PageSlug`, localized by default |
 | | `make('name', 'Label')`, `new Text('name')` | `Text::make('name')->label('Label')` |
 | | `withTransLabel()`, `withLabel()`, `withTransHelpText()`, `withHelpText()` | `label(__())`, `label()`, `help(__())`, `help()` |
@@ -107,7 +107,7 @@ Run them on the directories that hold the resources and fields (`app/Panneau` us
 | | `$jsonResource` | `toItem()` of the type, which resolves the `JsonResource`, with the same TODO |
 | | `$jsonCollection` | Removed: lists serialize each item like a single item |
 | | `$repository`, a constructor or `$this->resource` | A TODO: the resource saves every type, and types don't get their resource |
-| `ClassesToMoveByHandRector` | Block types (subclasses of `ResourceType` whose short name ends in `Block`, `BlockType` or `BlockResourceType`, or of `BlockWithBlocks`), subclasses of 1.x fields, and of `ResourceController` | A TODO on the class: they keep their 1.x parent until they're moved by hand |
+| `ClassesToMoveByHandRector` | Block types (subclasses of `ResourceType` whose short name starts with the word `Block` or ends in `Block`, `BlockType` or `BlockResourceType`, or of `BlockWithBlocks`), subclasses of 1.x fields, and of `ResourceController` | A TODO on the class: they keep their 1.x parent until they're moved by hand |
 
 The field rules apply to chains that make a 1.x field, or a field of the project that extends one; a method that the project's field class declares itself is kept. On a 1.x field class that becomes a 5.x class, a method the 5.x class doesn't have (`withFieldAttributes()`, `asItem()`, `isMultiple()`…) is removed with a TODO, since it would throw. Where a rule can't convert, it leaves a `// TODO(panneau-5): …` comment, and `--check` lists them under "Left by the Rector rules".
 
