@@ -96,7 +96,7 @@ Run them on the directories that hold the resources and fields (`app/Panneau` us
 | | `onlyForTypes()`, `exceptForTypes()` | Kept: 5.x fields have them, with the same type ids |
 | | `onlyTypes()`, `exceptTypes()` | Removed, with a TODO: `onlyForTypes()`, `exceptForTypes()` |
 | | `hideInForm()` | `notInForm()`: in lists and details, left out of forms. In a group or a block, with a TODO: `notInForm()` only applies to the fields at the top of a resource |
-| | `isRequired(['fr'])`, with locales | `requiredLocales(['fr'])`: required in those locales only |
+| | `isRequired(['fr'])`, with locales | `requiredLocales(['fr'])`: required in those locales only. Another argument, which 1.x ignored (`isRequired(true)`), is dropped: `required()`, with a TODO when it isn't a literal (`isRequired($locales)`) |
 | | `withAttributes()`, `withComponents()`, `withSiblingFields()`, `withQuery()`, `withTypes()`, `withoutType()` | Removed, with a TODO |
 | | `withButton()`, `withoutReset()`, `uploadOnly()`, `withEndpoint()`, `isNullable()`, `isEnabled()`, `isText()`, `showInForm()` | Removed: they only changed the 1.x UI, or were defaults |
 | `ResourceTypesRector` | `extends Panneau\Support\ResourceType` (not a block type) | `extends Panneau\Resources\ResourceType` |

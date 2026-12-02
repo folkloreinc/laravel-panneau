@@ -3,6 +3,7 @@
 namespace Panneau\Rector;
 
 use Panneau\Upgrade\Php;
+use Panneau\Upgrade\Unknown;
 use Panneau\Upgrade\V1;
 use PhpParser\Node;
 use PhpParser\Node\Arg;
@@ -277,12 +278,17 @@ final class FieldCallsRector extends AbstractRector
                 // 1.x called it with the request (#355)
                 $todos[] = "{$name} gets its rules from a closure (withRules()): 5.x calls it with a Panneau\\Forms\\ValidationContext, not the request. Use \$context->item for the item being updated, such as ->ignore(\$context->item?->id)";
             } elseif ($method === 'isRequired' && $call->args !== []) {
-                // isRequired(null) required every locale (#357)
+                // Only the isRequired(?array $locales) of a localized field takes an argument: a
+                // list of locales becomes requiredLocales(), and the argument of another call
+                // (isRequired(null), or isRequired(true) that 1.x ignored) is dropped (#357)
                 $locales = Php::args($call)[0]->value ?? null;
-                if ($locales instanceof Expr\ConstFetch && $this->isName($locales, 'null')) {
-                    $call->args = [];
-                } else {
+                if ($locales instanceof Expr\Array_) {
                     $call->name = new Node\Identifier('requiredLocales');
+                } else {
+                    if ($locales !== null && Php::value($locales) === Unknown::Value) {
+                        $todos[] = sprintf('%1$s was required with isRequired(%2$s): requiredLocales(%2$s) if it is a list of locales, to require only those', $name, Php::describe($locales, 40));
+                    }
+                    $call->args = [];
                 }
             } elseif ($method === 'hideInForm' && $nested) {
                 $todos[] = "{$name} was hidden from the form (hideInForm()): notInForm() only applies to the fields at the top of a resource, not in a group or a block";
