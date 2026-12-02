@@ -25,6 +25,7 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ### Fixed
 
+- `ResourcePropertiesRector` writes an `id()` returning the 1.x id of a resource whose 5.x id differs (`pageCategories` for `PageCategories`, instead of `page-categories`), as `ResourceTypesRector` does for types: its admin URLs, and the fields and references that name it, no longer change silently (#361).
 - `ResourcePropertiesRector` and `ResourceTypesRector` leave a TODO on the `toItem()` they write for a 1.x `$jsonResource`: it shaped items for the 1.x admin, lists read every value through it, and a nested `JsonResource` (a relation, a media) can't be serialized (#360).
 - `panneau:install --upgrade` no longer offers to delete the base `Controller` of the 1.x generated controllers while controllers of the project that stay extend it: `--check` lists it as manual, with those controllers (#359).
 - `FieldCallsRector` leaves a TODO on `isRequired()` in a group or a block (given to `withFields()`, or in the `fields()` of a 1.x block type): 1.x only validated the required fields at the top of a resource, and 5.x validates them at every level, so saving an item whose nested value is empty would fail (#358).

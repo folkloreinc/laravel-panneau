@@ -2,6 +2,7 @@
 
 namespace Panneau\Rector;
 
+use Illuminate\Support\Str;
 use Panneau\Upgrade\Php;
 use Panneau\Upgrade\V1;
 use PhpParser\BuilderFactory;
@@ -67,6 +68,22 @@ final class ResourcePropertiesRector extends AbstractRector
         if ($parent === V1::RESOURCE) {
             $node->extends = new FullyQualified(self::RESOURCE);
             $changed = true;
+        }
+
+        // The 1.x id of a resource is its class name without `Resource`, in camel case: its URLs,
+        // its permissions and the fields that name it use it, so a resource that doesn't return
+        // it from id() keeps it, when the 5.x id (in kebab case) differs (#361)
+        if (! $node->isAbstract() && $node->name !== null && $node->getMethod('id') === null && ! $this->classes->declares($parent, 'id')) {
+            $basename = (string) preg_replace('/Resource$/', '', $node->name->toString());
+            $id = Str::camel($basename);
+            if ($basename !== '' && $id !== Str::kebab($basename)) {
+                $node->stmts = [
+                    (new BuilderFactory)->method('id')->makePublic()->setReturnType('string')
+                        ->addStmt(new Stmt\Return_(new Node\Scalar\String_($id)))->getNode(),
+                    ...$node->stmts,
+                ];
+                $changed = true;
+            }
         }
 
         // 5.x never calls translationsNamespace(): in 1.x, it named the keys of the resource's
