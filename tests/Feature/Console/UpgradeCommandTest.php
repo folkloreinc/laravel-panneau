@@ -244,6 +244,37 @@ class UpgradeCommandTest extends TestCase
         $this->assertTrue($this->finding('macros', 'panneau_route()')->isManual());
     }
 
+    public function test_the_upgrade_keeps_the_base_controller_that_controllers_of_the_project_extend(): void
+    {
+        $this->project('v1.4');
+        file_put_contents($this->project.'/app/Panneau/Http/Controllers/ExportController.php', <<<'PHP'
+            <?php
+
+            namespace App\Panneau\Http\Controllers;
+
+            class ExportController extends Controller
+            {
+                public function export(): string
+                {
+                    return 'csv';
+                }
+            }
+            PHP);
+
+        // The generated controllers that extend it go with it; the site's own don't (#359)
+        $this->assertNotContains('app/Panneau/Http/Controllers/Controller.php', $this->audit()->generatedFiles());
+        $this->assertContains('app/Panneau/Http/Controllers/HomeController.php', $this->audit()->generatedFiles());
+        $base = $this->finding('generated', 'app/Panneau/Http/Controllers/Controller.php');
+        $this->assertTrue($base->isManual());
+        $this->assertSame('manual: extended by ExportController: keep it, or make them extend App\Http\Controllers\Controller', $base->target);
+
+        $output = $this->panneau(['--upgrade' => true]);
+
+        $this->assertStringContainsString('app/Panneau/Http/Controllers/HomeController.php', $output);
+        $this->assertStringContainsString('extended by ExportController', $output);
+        $this->assertStringNotContainsString('⇂ app/Panneau/Http/Controllers/Controller.php', $output);
+    }
+
     public function test_the_check_reads_the_build_and_the_deployment(): void
     {
         $this->project('v1.4');

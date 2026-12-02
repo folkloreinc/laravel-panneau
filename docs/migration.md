@@ -58,7 +58,7 @@ It writes:
 
 **It never loses a file.** A file it changes (the config, the routes, the provider at the same path, the view, the provider list, `package.json`, the Vite config) is kept next to it as `{file}.1x.bak`. A file it doesn't recognize as 1.x is kept, unless `--force`. When `{file}.1x.bak` is already there with other contents, it keeps the file, or with `--force` backs it up again as `{file}.1x.bak.2`: a backup is never overwritten. Running it again changes nothing.
 
-It then lists what is left to move by hand (the `manual` findings of `--check`), and the 1.x files the package replaces. It asks before deleting them, without a backup; without a terminal (`--no-interaction`), it keeps them.
+It then lists what is left to move by hand (the `manual` findings of `--check`), and the 1.x files the package replaces: the base `Controller` of the generated controllers is one of them only when no other controller of the project extends it. It asks before deleting them, without a backup; without a terminal (`--no-interaction`), it keeps them.
 
 ## 5. Run the Rector rules
 
