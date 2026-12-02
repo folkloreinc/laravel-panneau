@@ -872,6 +872,7 @@ class UpgradeCommandTest extends TestCase
                         Text::make('w')->isRequired(FormMode::Create),
                         // label() is a getter of 1.x fields: it doesn't make the chain 5.x
                         Text::make('b')->label('B')->isRequired(),
+                        Text::make('c')->required()->isRequired(),
                     ];
                 }
             }
@@ -884,6 +885,7 @@ class UpgradeCommandTest extends TestCase
         $this->assertStringContainsString('(label(), required())', $finding->target);
         $this->assertNull($this->audit()->section('field-uses')->find("Text::make('y') calls label(), required()"));
         $this->assertSame('app/Http/Fields.php:19', $this->finding('field-uses', "Text::make('b') calls isRequired()")->location);
+        $this->assertSame('app/Http/Fields.php:20', $this->finding('field-uses', "Text::make('c') calls isRequired()")->location);
         $this->assertSame([], array_values(array_filter(
             $this->audit()->section('field-uses')->findings,
             fn (Finding $finding): bool => in_array($finding->location, ['app/Http/Fields.php:14', 'app/Http/Fields.php:16', 'app/Http/Fields.php:17'], true),
