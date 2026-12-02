@@ -331,11 +331,13 @@ abstract class Resource
      * form, the default, or `panel`, its details in a panel next to the list. With `edit`, the
      * item's show route redirects to its form, and the app leaves out `show`; an item the user
      * can't update still opens in the panel. Return `panel` for items read more than edited
-     * (orders, submissions), or shown with their preview.
+     * (orders, submissions), or shown with their preview. Return an `Open` for a page of the app
+     * about the item: `Open::page('stats')`, a page whose param is the item's id, or
+     * `Open::page('stats')->context('content')`, a page in the context of the item.
      *
-     * @return 'panel'|'edit'
+     * @return 'panel'|'edit'|Open
      */
-    public function open(): string
+    public function open(): string|Open
     {
         return 'edit';
     }

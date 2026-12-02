@@ -11,6 +11,7 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 - `requiredLocales([...])` requires a localized field in some locales only, for content that only has its main locale; the definition sends them in the rule, `{ "rule": "required", "locales": ["fr"] }`, and `isRequiredIn($locale)` tells whether a locale is required (#325).
 - `Repeater::getFields()`, as on `Group` (#326).
 - `Repeater::fieldsOfBlock($block)`: the fields of a block, those of its type in a repeater with types (#117).
+- Dashboard pages with params (panneau-js decision 0118, with `@panneau/*` that has it): `Page::resolve()` finds what the params name (null is a `404`), `can()` gets the `PageParams` once resolved, `Page::title()` gives the title, at `GET {api}/dashboard/pages/{page}?params[...]`; the data of their widgets gets the params (`WidgetRequest::$params`, `param()`, `resolved()`), resolved and checked the same way, and cached per params. `Resource::open()` can return `Open::page('content-stats')`, a page with one param that gets the item's id (#369).
 
 ### Changed
 

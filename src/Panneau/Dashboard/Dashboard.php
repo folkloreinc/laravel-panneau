@@ -3,6 +3,7 @@
 namespace Panneau\Dashboard;
 
 use Closure;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Auth\Access\Gate;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Cache\Repository as Cache;
@@ -18,6 +19,7 @@ use Panneau\Exceptions\WidgetDataException;
 use Panneau\Lists\Filters\Filter;
 use Panneau\Navigation\Navigation;
 use Panneau\Navigation\Page;
+use Panneau\Navigation\PageParams;
 use Panneau\Panels\Panels;
 use Panneau\Resources\Resource;
 use Panneau\Resources\ResourceRegistry;
@@ -69,7 +71,7 @@ final class Dashboard
      *                                           already known.
      * @return list<Widget>|null
      */
-    public function widgets(?Authenticatable $user, string $page = self::HOME, ?array $pages = null): ?array
+    public function widgets(?Authenticatable $user, string $page = self::HOME, ?array $pages = null, ?PageParams $params = null): ?array
     {
         $pages ??= $this->navigation->dashboardPages($user);
         $dashboard = $pages[$page] ?? null;
@@ -77,7 +79,7 @@ final class Dashboard
         if ($page === self::HOME && $declared !== null && $this->widgets !== null) {
             throw new LogicException('The home page has widgets of Page::dashboard(\'home\') and of Panneau::dashboard(): set only one.');
         }
-        if ($dashboard !== null && ! $this->navigation->canView($user, $dashboard)) {
+        if ($dashboard !== null && ! $this->navigation->canView($user, $dashboard, $params)) {
             return null;
         }
         if ($declared === null) {
@@ -423,11 +425,66 @@ final class Dashboard
     }
 
     /**
+     * A dashboard page with params, for their values (panneau-js decision 0118): the
+     * `PageParams` with what its `resolve()` found, once the user may view it (`Page::can()`
+     * with the params). Null when it is not a dashboard page of the user with params, the
+     * values are not exactly its params, or they name nothing: a `404`.
+     *
+     * @param  array<string, string>  $values
+     *
+     * @throws AuthorizationException When the user can't view it, or `resolve()` refuses.
+     */
+    public function resolvePage(?Authenticatable $user, string $page, array $values): ?PageParams
+    {
+        $dashboard = $this->navigation->dashboardPages($user)[$page] ?? null;
+        $names = $dashboard?->getParams() ?? [];
+        if ($dashboard === null || $names === [] || array_diff($names, array_keys($values)) !== [] || array_diff(array_keys($values), $names) !== []) {
+            return null;
+        }
+        $params = new PageParams(array_combine($names, array_map(fn (string $name): string => $values[$name], $names)));
+        $resolver = $dashboard->getResolver();
+        if ($resolver !== null) {
+            $resolved = $this->container->call($resolver, ['params' => $params, 'user' => $user]);
+            if ($resolved === null) {
+                return null;
+            }
+            $params = $params->withResolved($resolved);
+        }
+        if (! $this->navigation->canView($user, $dashboard, $params)) {
+            throw new AuthorizationException;
+        }
+
+        return $params;
+    }
+
+    /**
+     * The title of a dashboard page for its resolved params, or null for its label.
+     */
+    public function pageTitle(?Authenticatable $user, string $page, PageParams $params): ?string
+    {
+        $title = ($this->navigation->dashboardPages($user)[$page] ?? null)?->getTitle();
+        if ($title === null) {
+            return null;
+        }
+        $value = $this->container->call($title, ['params' => $params, 'user' => $user]);
+
+        return is_string($value) && $value !== '' ? $value : null;
+    }
+
+    /**
+     * Whether a page of the user's dashboard declares params.
+     */
+    public function hasParams(?Authenticatable $user, string $page): bool
+    {
+        return (($this->navigation->dashboardPages($user)[$page] ?? null)?->getParams() ?? []) !== [];
+    }
+
+    /**
      * A widget of the dashboard of a page of the user, by id.
      */
-    public function find(?Authenticatable $user, string $id, string $page = self::HOME): ?Widget
+    public function find(?Authenticatable $user, string $id, string $page = self::HOME, ?PageParams $params = null): ?Widget
     {
-        foreach ($this->widgets($user, $page) ?? [] as $widget) {
+        foreach ($this->widgets($user, $page, null, $params) ?? [] as $widget) {
             if ($widget->id() === $id) {
                 return $widget;
             }
@@ -571,6 +628,7 @@ final class Dashboard
             $request->period?->option,
             $request->period?->from,
             $request->period?->to,
+            $request->params?->all(),
         ]));
     }
 

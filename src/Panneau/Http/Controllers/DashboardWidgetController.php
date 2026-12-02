@@ -24,7 +24,9 @@ use stdClass;
  * `GET /dashboard/widgets/{widget}`: the data of a widget, as the user (panneau-js decisions 0064,
  * 0084 and 0089), of a dashboard page (`?page={page}`, the home page without it), or of the summary
  * of a resource (`?resource={resource}`, with the filters and the search of its list), with the
- * period of its overview (`period[option]`, `period[from]`, `period[to]`). A widget that isn't on
+ * period of its overview (`period[option]`, `period[from]`, `period[to]`), and on a dashboard page
+ * with params, their values (`params[content]=42`, panneau-js decision 0118), resolved and
+ * authorized by the page: a `404` or a `403` as `GET /dashboard/pages/{page}`. A widget that isn't on
  * that page or in that summary of the user, or that reads resources (a resource, the sources of a
  * series, the rows of a table), is a `404`; `page` and
  * `resource` together, an empty one, or a wrong period, a `422`; the summary of a resource the
@@ -69,9 +71,17 @@ final class DashboardWidgetController
                 )
                 : null;
         } else {
-            $widget = $this->dashboard->find($user, $id, $place['page']);
+            $values = PageParamsQuery::read($request);
+            $params = null;
+            if ($values !== [] || $this->dashboard->hasParams($user, $place['page'])) {
+                $params = $this->dashboard->resolvePage($user, $place['page'], $values);
+                if ($params === null) {
+                    return Problem::response(404, detail: __('This widget is not on your dashboard.'));
+                }
+            }
+            $widget = $this->dashboard->find($user, $id, $place['page'], $params);
             $widgetRequest = $widget !== null
-                ? new WidgetRequest($id, $place['page'], period: $this->periodOf($widget, $this->dashboard->pagePeriod($user, $place['page']), $period))
+                ? new WidgetRequest($id, $place['page'], period: $this->periodOf($widget, $this->dashboard->pagePeriod($user, $place['page']), $period), params: $params)
                 : null;
         }
         if ($widget === null || $widgetRequest === null || $widget->readsResources()) {
@@ -100,6 +110,9 @@ final class DashboardWidgetController
             throw ValidationException::withMessages(['page' => [__('A widget is on a page or in a summary, not both.')]]);
         }
         if ($hasResource) {
+            if ($request->query->has('params')) {
+                throw ValidationException::withMessages(['params' => [__('A widget of a summary has no params.')]]);
+            }
             $resource = $request->query('resource');
             if (! is_string($resource) || $resource === '') {
                 throw ValidationException::withMessages(['resource' => [__('The resource must not be empty.')]]);

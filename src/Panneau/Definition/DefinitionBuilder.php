@@ -25,6 +25,7 @@ use Panneau\Fields\Repeater;
 use Panneau\Layout\Node;
 use Panneau\Navigation\Navigation;
 use Panneau\Panels\Panels;
+use Panneau\Resources\Open;
 use Panneau\Resources\Resource;
 use Panneau\Resources\ResourceRegistry;
 use Panneau\Resources\ResourceType;
@@ -131,6 +132,7 @@ final class DefinitionBuilder
         if ($context !== null) {
             $definition['context'] = $context;
         }
+        $this->checkOpenPages($definition['resources'], $pages);
         $theme = $this->theme();
         if ($theme !== null) {
             $definition['theme'] = $theme;
@@ -661,10 +663,40 @@ final class DefinitionBuilder
     }
 
     /**
-     * What `open()` returns, checked: a typo would leave the app on its default.
+     * The pages that `open()` returns (panneau-js decision 0118), checked as the protocol's
+     * `lintDefinition()` checks them: a page of `pages` with one param, for the item's id.
+     *
+     * @param  list<array<string, mixed>>  $resources
+     * @param  array<string, array<string, mixed>>  $pages
      */
-    private static function checkedOpen(Resource $resource, mixed $open): string
+    private function checkOpenPages(array $resources, array $pages): void
     {
+        foreach ($resources as $resource) {
+            $open = $resource['open'] ?? null;
+            if (! is_array($open)) {
+                continue;
+            }
+            $page = $pages[$open['page']] ?? null;
+            if ($page === null) {
+                throw new LogicException(sprintf('The resource "%s" opens its items on the page "%s", which is not declared in panneau.pages or with Panneau::pages().', $resource['id'], $open['page']));
+            }
+            $count = count($page['params'] ?? []);
+            if ($count !== 1) {
+                throw new LogicException(sprintf('The resource "%s" opens its items on the page "%s", which needs one param for the id of the item, not %d.', $resource['id'], $open['page'], $count));
+            }
+        }
+    }
+
+    /**
+     * What `open()` returns, checked: a typo would leave the app on its default.
+     *
+     * @return string|array{page: string}
+     */
+    private static function checkedOpen(Resource $resource, mixed $open): string|array
+    {
+        if ($open instanceof Open) {
+            return $open->toDefinition();
+        }
         if (! is_string($open) || ! in_array($open, Resource::OPENS, true)) {
             throw new LogicException(sprintf('The resource "%s" opens its items with %s: open() returns "%s".', $resource->id(), json_encode($open), implode('" or "', Resource::OPENS)));
         }

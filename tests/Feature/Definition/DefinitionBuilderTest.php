@@ -18,7 +18,9 @@ use Panneau\Fields\Link;
 use Panneau\Fields\Money;
 use Panneau\Fields\Sessions;
 use Panneau\Fields\Text;
+use Panneau\Navigation\Page;
 use Panneau\Resources\Duplication;
+use Panneau\Resources\Open;
 use Panneau\Resources\Resource;
 use Panneau\Resources\ResourceRegistry;
 use Panneau\Support\Facade;
@@ -331,6 +333,37 @@ class DefinitionBuilderTest extends TestCase
         $this->assertArrayNotHasKey('itemActions', $this->resource('tags'));
     }
 
+    public function test_items_that_open_a_page(): void
+    {
+        Facade::pages([Page::dashboard('tag-stats')->params(['tag'])->widgets([])]);
+        $this->app->make(ResourceRegistry::class)->register([OpensATagPage::class]);
+
+        $this->assertSame(['page' => 'tag-stats'], $this->resource('tag-pages')['open']);
+    }
+
+    /**
+     * @return iterable<string, array{\Closure(): void, string}>
+     */
+    public static function invalidOpenPages(): iterable
+    {
+        yield 'a page that is not declared' => [fn () => Facade::pages([]), 'on the page "tag-stats", which is not declared'];
+        yield 'a page without its param' => [fn () => Facade::pages([Page::make('tag-stats', 'tag-stats')]), 'needs one param for the id of the item, not 0'];
+    }
+
+    /**
+     * @param  \Closure(): void  $declare
+     */
+    #[DataProvider('invalidOpenPages')]
+    public function test_a_page_that_opens_items_is_checked(\Closure $declare, string $message): void
+    {
+        $declare();
+        $this->app->make(ResourceRegistry::class)->register([OpensATagPage::class]);
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage($message);
+        $this->definition();
+    }
+
     public function test_the_image_of_items(): void
     {
         $this->assertArrayNotHasKey('itemImage', $this->resource('tags'));
@@ -579,5 +612,18 @@ class DefinitionBuilderTest extends TestCase
         $this->app['config']->set('panneau.theme', ['tokens' => [], 'extends' => null]);
 
         $this->assertArrayNotHasKey('theme', $this->definition());
+    }
+}
+
+final class OpensATagPage extends TagsResource
+{
+    public function id(): string
+    {
+        return 'tag-pages';
+    }
+
+    public function open(): string|Open
+    {
+        return Open::page('tag-stats');
     }
 }

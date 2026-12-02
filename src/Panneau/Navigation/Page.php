@@ -59,6 +59,10 @@ final class Page
 
     private ?Period $period = null;
 
+    private ?Closure $resolve = null;
+
+    private ?Closure $title = null;
+
     private function __construct(private readonly string $id, private readonly string $component)
     {
         if ($id === '') {
@@ -181,6 +185,11 @@ final class Page
      * forbidden page (panneau-js decision 0046). The page only hides: the endpoints its
      * component calls still check the user.
      *
+     * On a dashboard page with params (panneau-js decision 0118), the ability also gets the
+     * `PageParams` (`$params` for a closure, the argument of a Gate ability), once `resolve()`
+     * found them: it can refuse one item. While the definition is built, without params, it says
+     * whether the user can view such pages at all, and gets none.
+     *
      * @param  string|(Closure(?Authenticatable): bool)  $ability
      */
     public function can(string|Closure $ability): self
@@ -226,6 +235,64 @@ final class Page
         $this->period = new Period($options, $default);
 
         return $this;
+    }
+
+    /**
+     * Finds what the params of a dashboard page name (panneau-js decision 0118): a closure called
+     * through the container with the `PageParams` as `$params` and the user as `$user`, which
+     * returns it (an item, a model), or null when the params name nothing: the page and its
+     * widgets are then a `404`. Throw an `AuthorizationException` to refuse it (a `403`), or
+     * check it in `can()`. What it returns is `$params->resolved()` for the title, the ability
+     * and the data of the widgets. Without it, any values of the params are accepted.
+     *
+     * @param  Closure(PageParams, ?Authenticatable): mixed  $resolve
+     */
+    public function resolve(Closure $resolve): self
+    {
+        $this->resolve = $resolve;
+
+        return $this;
+    }
+
+    /**
+     * The title of a dashboard page for its params (panneau-js decision 0118): a closure called
+     * through the container with the `PageParams` as `$params` and the user as `$user`, which
+     * returns it, translated (`__('Stats: :title', ['title' => $params->resolved()->title])`),
+     * or null for the page's `label()`.
+     *
+     * @param  Closure(PageParams, ?Authenticatable): ?string  $title
+     */
+    public function title(Closure $title): self
+    {
+        $this->title = $title;
+
+        return $this;
+    }
+
+    /**
+     * @internal Read by `Dashboard`.
+     *
+     * @return list<string>
+     */
+    public function getParams(): array
+    {
+        return $this->params;
+    }
+
+    /**
+     * @internal Read by `Dashboard`.
+     */
+    public function getResolver(): ?Closure
+    {
+        return $this->resolve;
+    }
+
+    /**
+     * @internal Read by `Dashboard`.
+     */
+    public function getTitle(): ?Closure
+    {
+        return $this->title;
     }
 
     /**
