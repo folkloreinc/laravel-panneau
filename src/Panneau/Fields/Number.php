@@ -6,6 +6,7 @@ use Panneau\Forms\ValidationContext;
 
 class Number extends Field
 {
+    /** @internal */
     protected bool $integer = false;
 
     public function type(): string

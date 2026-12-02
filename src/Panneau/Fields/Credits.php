@@ -38,7 +38,7 @@ class Credits extends Repeater
     public function __construct(string $name)
     {
         parent::__construct($name);
-        $this->fields = $this->buildFields();
+        $this->fields($this->buildFields());
     }
 
     public function type(): string
@@ -52,7 +52,7 @@ class Credits extends Repeater
     public function people(string $resource): static
     {
         $this->people = $resource;
-        $this->fields = $this->buildFields();
+        $this->fields($this->buildFields());
 
         return $this;
     }
@@ -64,7 +64,7 @@ class Credits extends Repeater
     public function names(bool $names = true): static
     {
         $this->names = $names;
-        $this->fields = $this->buildFields();
+        $this->fields($this->buildFields());
 
         return $this;
     }
@@ -75,7 +75,7 @@ class Credits extends Repeater
     public function roles(string $resource): static
     {
         $this->roles = $resource;
-        $this->fields = $this->buildFields();
+        $this->fields($this->buildFields());
 
         return $this;
     }
@@ -88,7 +88,7 @@ class Credits extends Repeater
     public function append(array $fields): static
     {
         $this->appended = [...$this->appended, ...$fields];
-        $this->fields = $this->buildFields();
+        $this->fields($this->buildFields());
 
         return $this;
     }

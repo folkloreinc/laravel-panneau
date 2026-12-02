@@ -23,7 +23,7 @@ class Sessions extends Repeater
     public function __construct(string $name)
     {
         parent::__construct($name);
-        $this->fields = [DateRange::make('dates')->time()];
+        $this->fields([DateRange::make('dates')->time()]);
     }
 
     public function type(): string
@@ -37,10 +37,10 @@ class Sessions extends Repeater
     public function venues(string $resource): static
     {
         $venue = Relation::make('venue')->resource($resource);
-        $fields = array_values(array_filter($this->fields, fn (Field $field): bool => $field->name() !== 'venue'));
+        $fields = array_values(array_filter($this->getFields(), fn (Field $field): bool => $field->name() !== 'venue'));
         $index = array_search('dates', array_map(fn (Field $field): string => $field->name(), $fields), true);
         array_splice($fields, $index === false ? 0 : $index + 1, 0, [$venue]);
-        $this->fields = $fields;
+        $this->fields($fields);
 
         return $this;
     }
@@ -52,7 +52,7 @@ class Sessions extends Repeater
      */
     public function dates(Closure $configure): static
     {
-        foreach ($this->fields as $field) {
+        foreach ($this->getFields() as $field) {
             if ($field instanceof DateRange && $field->name() === 'dates') {
                 $configure($field);
             }
@@ -67,7 +67,7 @@ class Sessions extends Repeater
     public function example(): mixed
     {
         $session = [];
-        foreach ($this->fields as $field) {
+        foreach ($this->getFields() as $field) {
             if ($field->example() !== null) {
                 $session[$field->name()] = $field->example();
             }
@@ -83,7 +83,7 @@ class Sessions extends Repeater
      */
     public function append(array $fields): static
     {
-        $this->fields = [...$this->fields, ...$fields];
+        $this->fields([...$this->getFields(), ...$fields]);
 
         return $this;
     }

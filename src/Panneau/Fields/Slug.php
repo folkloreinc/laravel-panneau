@@ -24,22 +24,30 @@ class Slug extends Text
      */
     public const SUGGESTIONS = 50;
 
+    /** @internal */
     protected ?string $from = null;
 
+    /** @internal */
     protected bool $unique = false;
 
     /**
      * Narrows the uniqueness query: receives the query and the form's values.
+     *
+     * @internal
      */
     protected ?Closure $uniqueScope = null;
 
     /**
      * The URL of a slug: receives the slug, its locale, the form's values and the item's id.
+     *
+     * @internal
      */
     protected ?Closure $url = null;
 
     /**
      * Whether the field applies to an item: receives the form's values and the item's id.
+     *
+     * @internal
      */
     protected ?Closure $disabledWhen = null;
 
@@ -76,6 +84,18 @@ class Slug extends Text
     {
         $this->unique = true;
         $this->uniqueScope = $scope;
+
+        return $this;
+    }
+
+    /**
+     * Turns off `unique()`, and forgets its scope: for a subclass that makes its slugs unique by
+     * default.
+     */
+    public function notUnique(): static
+    {
+        $this->unique = false;
+        $this->uniqueScope = null;
 
         return $this;
     }
@@ -152,7 +172,7 @@ class Slug extends Text
      * A free slug close to a taken one: the value with `-2`, `-3`… Null when none of the first
      * `SUGGESTIONS` is free.
      */
-    protected function suggest(string $value, FieldCheck $check): ?string
+    private function suggest(string $value, FieldCheck $check): ?string
     {
         $base = rtrim($value, '-');
         $base = $base !== '' ? $base : $value;
@@ -171,6 +191,8 @@ class Slug extends Text
      * `-copy-3`…, the first free one, in each locale. Other slugs keep the value.
      *
      * @param  Closure(string, ?string): bool  $taken  Whether a value is taken, in a locale.
+     *
+     * @internal Called by `DuplicateItem`.
      */
     public function copyValue(mixed $value, Closure $taken): mixed
     {

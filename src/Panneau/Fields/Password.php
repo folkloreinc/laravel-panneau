@@ -88,10 +88,10 @@ class Password extends Text
     /**
      * @return array<string, mixed>
      */
-    public function toDefinition(): array
+    protected function typeDefinition(): array
     {
-        $definition = parent::toDefinition();
-        $definition['settings'] = ['secret' => true, ...($definition['settings'] ?? [])];
+        // Under the settings set with `settings()`
+        $definition = [...parent::typeDefinition(), 'settings' => ['secret' => true]];
         // The length of Password::defaults(), so the app checks it before saving
         $defaults = $this->defaultRule();
         $min = $defaults instanceof PasswordRule ? $defaults->appliedRules()['min'] ?? null : null;
@@ -102,7 +102,7 @@ class Password extends Text
             if (count($modes) === 1) {
                 $rule['mode'] = $modes[0]->value;
             }
-            $definition['rules'] = [...($definition['rules'] ?? []), $rule];
+            $definition['rules'] = [...$this->portableRules, $rule];
         }
 
         return $definition;

@@ -51,18 +51,28 @@ final readonly class ValidationContext
      *                                                               `relationExists` then finds
      *                                                               with the others of the
      *                                                               same resource, at once.
+     *
+     * @internal Built by Panneau's operations. Tests submit values with
+     * `Panneau\Testing\SubmitsFields`.
      */
     public function __construct(
         public FormMode $mode = FormMode::Create,
         public array $locales = [],
         public bool $partial = false,
         public ?object $item = null,
+        /** @internal */
         public ?Closure $relationExists = null,
+        /** @internal */
         public ?Closure $uploads = null,
+        /** @internal */
         public ?Closure $media = null,
+        /** @internal */
         public ?Closure $valueExists = null,
+        /** @internal */
         public ?Closure $libraries = null,
+        /** @internal */
         public ?Closure $resourceId = null,
+        /** @internal */
         public ?Closure $queueRelation = null,
     ) {}
 
