@@ -3,8 +3,10 @@
 namespace Panneau\Media;
 
 use Illuminate\Http\Request;
+use Panneau\Contracts\Resources\References;
 use Panneau\Fields\Media;
 use Panneau\Query\ResourceQuery;
+use Panneau\Resources\ItemReference;
 use Panneau\Resources\MediaResource;
 use Panneau\Resources\Resource;
 use Panneau\Resources\ResourceRegistry;
@@ -18,7 +20,7 @@ use Panneau\Resources\ResourceRegistry;
  *
  * @internal
  */
-final class MediaReferences
+final class MediaReferences implements References
 {
     /**
      * The items found, media or pages, by resource id and item id. Null when an id is not in
@@ -95,7 +97,7 @@ final class MediaReferences
     }
 
     /**
-     * Queues the media of the value of a `media` field.
+     * Queues the media of one value of a `media` field.
      */
     public function queueMedia(Media $field, mixed $value): void
     {
@@ -124,18 +126,28 @@ final class MediaReferences
     }
 
     /**
-     * The value of a `media` field as references: `{ id, resource, label, media, transform }`, a
-     * list of them, or an object of them keyed by locale. A media that isn't in its library
-     * anymore keeps its id, library and transform.
+     * One value of a `media` field as references: `{ id, resource, label, media, transform }`,
+     * or a list of them. A media that isn't in its library anymore keeps its id, library and
+     * transform.
      */
-    public function references(Media $field, mixed $value): mixed
+    public function mediaReferences(Media $field, mixed $value): mixed
     {
-        $libraries = $this->libraries($field);
-        if ($field->isLocalized() && is_array($value) && ! array_is_list($value) && ! array_key_exists('id', $value)) {
-            return array_map(fn (mixed $localized): mixed => $this->convert($field, $libraries, $localized), $value);
-        }
+        return $this->convert($field, $this->libraries($field), $value);
+    }
 
-        return $this->convert($field, $libraries, $value);
+    public function hasScope(): bool
+    {
+        return true;
+    }
+
+    public function resource(string $resource): ?Resource
+    {
+        return $this->resources->resolve($resource);
+    }
+
+    public function reference(?Resource $resource, object $item): ?array
+    {
+        return ItemReference::of($this->resources, $resource, $item);
     }
 
     /**
@@ -143,7 +155,7 @@ final class MediaReferences
      *
      * @return array{id: string, resource: string, label?: string, media: array<string, mixed>}
      */
-    public function reference(MediaResource $library, object $item): array
+    private function mediaReference(MediaResource $library, object $item): array
     {
         $reference = ['id' => $this->resources->repository($library)->id($item), 'resource' => $library->id()];
         $label = $library->mediaLabel($item);
@@ -224,7 +236,7 @@ final class MediaReferences
         if (is_object($entry)) {
             $library = self::libraryOfItem($libraries, $entry);
             if ($library !== null) {
-                return $this->reference($library, $entry);
+                return $this->mediaReference($library, $entry);
             }
             // Not a media of the field's libraries: its id only, never the object
             $id = Media::idOf(data_get($entry, 'id'));
@@ -237,7 +249,7 @@ final class MediaReferences
         if (! is_array($entry) || $library === null || $item === null) {
             return $entry;
         }
-        $reference = $this->reference($library, $item);
+        $reference = $this->mediaReference($library, $item);
         if (isset($entry['transform'])) {
             $reference['transform'] = $entry['transform'];
         }
@@ -272,22 +284,16 @@ final class MediaReferences
     }
 
     /**
-     * The entries of a serialized value: one, a list, or those of every locale.
+     * The entries of one serialized value: one, or a list.
      *
      * @return list<mixed>
      */
     private static function entries(Media $field, mixed $value): array
     {
-        $values = $field->isLocalized() && is_array($value) && ! array_key_exists('id', $value) ? array_values($value) : [$value];
-        $entries = [];
-        foreach ($values as $localized) {
-            if ($field->isMultiple()) {
-                array_push($entries, ...(is_array($localized) ? array_values($localized) : []));
-            } else {
-                $entries[] = $localized;
-            }
+        if (! $field->isMultiple()) {
+            return [$value];
         }
 
-        return $entries;
+        return is_array($value) ? array_values($value) : [];
     }
 }

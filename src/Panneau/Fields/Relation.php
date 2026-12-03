@@ -4,6 +4,8 @@ namespace Panneau\Fields;
 
 use Closure;
 use Illuminate\Support\Collection;
+use Panneau\Contracts\Fields\ReferencesItems;
+use Panneau\Contracts\Resources\References;
 use Panneau\Forms\RuleSet;
 use Panneau\Forms\ValidationContext;
 
@@ -13,7 +15,7 @@ use Panneau\Forms\ValidationContext;
  *
  * Items are serialized as references to the related items: `{ "id": "12", "label": "Ada" }`.
  */
-class Relation extends Field
+class Relation extends Field implements ReferencesItems
 {
     /** @internal */
     protected ?string $resource = null;
@@ -112,6 +114,62 @@ class Relation extends Field
         }
 
         return $value;
+    }
+
+    /**
+     * Queues the related items of one value: an id, or a list of them.
+     */
+    public function queueReferences(mixed $value, References $references): void
+    {
+        $related = $this->resource !== null ? $references->resource($this->resource) : null;
+        if ($related === null) {
+            return;
+        }
+        foreach (is_array($value) && array_is_list($value) ? $value : [$value] as $entry) {
+            $id = self::idToFind($entry);
+            if ($id !== null) {
+                $references->queue($related, $id);
+            }
+        }
+    }
+
+    /**
+     * One value as references: related items, and the ids kept as they are, found within the
+     * scope of the related resource. An id that isn't found stays a reference with its id only.
+     */
+    public function withReferences(mixed $value, References $references): mixed
+    {
+        $related = $this->resource !== null ? $references->resource($this->resource) : null;
+        $convert = function (mixed $entry) use ($related, $references): mixed {
+            if (is_object($entry)) {
+                return $references->reference($related, $entry);
+            }
+            $id = self::idToFind($entry);
+            if ($id === null) {
+                return $entry;
+            }
+            $item = $related !== null ? $references->item($related, $id) : null;
+
+            return $item !== null ? $references->reference($related, $item) : ['id' => $id];
+        };
+        if ($this->multiple || (is_array($value) && array_is_list($value))) {
+            return is_array($value) ? array_values(array_map($convert, $value)) : $value;
+        }
+
+        return $convert($value);
+    }
+
+    /**
+     * The id of a related item to find: an id, or an object with an `id` and no `label` (a
+     * reference has one already). Null for a reference, or a value without an id.
+     */
+    private static function idToFind(mixed $entry): ?string
+    {
+        if (is_array($entry) && array_key_exists('label', $entry)) {
+            return null;
+        }
+
+        return self::idOf($entry);
     }
 
     /**
