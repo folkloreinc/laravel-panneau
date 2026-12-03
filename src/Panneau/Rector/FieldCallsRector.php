@@ -282,6 +282,10 @@ final class FieldCallsRector extends AbstractRector
             if ($new === null) {
                 continue;
             }
+            if ($method === 'isDisabled' && $target === LaravelFolklore::SLUG) {
+                // readOnly() is never saved, so the admin no longer generates the slug (#362)
+                $todos[] = "{$name} couldn't be edited in 1.x (isDisabled()): keep readOnly() if the model generates the slug. Remove it to let the admin generate it from the title, or use disabledWhen() for some items only, such as the home page";
+            }
             $call->name = new Node\Identifier($new);
             if (in_array($method, ['withTransLabel', 'withTransHelpText'], true)) {
                 $call->args = [new Arg($this->nodeFactory->createFuncCall('__', Php::args($call)))];
