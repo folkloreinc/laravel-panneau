@@ -125,6 +125,8 @@ class EloquentRepository implements Aggregates, ChunkedQuery, CursorPaginated, D
 
     /**
      * @return class-string<TModel>
+     *
+     * @internal
      */
     public function model(): string
     {
@@ -372,6 +374,8 @@ class EloquentRepository implements Aggregates, ChunkedQuery, CursorPaginated, D
      * search, without its sorts. A Scout search keeps the items it finds.
      *
      * @return Builder<TModel>
+     *
+     * @internal
      */
     protected function aggregateQuery(ResourceQuery $query): Builder
     {
@@ -516,6 +520,8 @@ class EloquentRepository implements Aggregates, ChunkedQuery, CursorPaginated, D
      * Reads a cursor that `cursorQuery()` made: an Eloquent cursor, with the number of its page.
      *
      * @throws ValidationException
+     *
+     * @internal
      */
     protected function decodeCursor(string $encoded): Cursor
     {
@@ -539,6 +545,8 @@ class EloquentRepository implements Aggregates, ChunkedQuery, CursorPaginated, D
 
     /**
      * Encodes a cursor of Eloquent with the number of its page.
+     *
+     * @internal
      */
     protected function encodeCursor(Cursor $cursor, int $page): string
     {
@@ -548,6 +556,7 @@ class EloquentRepository implements Aggregates, ChunkedQuery, CursorPaginated, D
         return (new Cursor([...$parameters, self::CURSOR_PAGE => $page], $cursor->pointsToNextItems()))->encode();
     }
 
+    /** @internal */
     protected function invalidCursor(): ValidationException
     {
         return ValidationException::withMessages(['cursor' => __('The cursor is invalid.')]);
@@ -555,6 +564,8 @@ class EloquentRepository implements Aggregates, ChunkedQuery, CursorPaginated, D
 
     /**
      * The column of the public id.
+     *
+     * @internal
      */
     protected function idColumn(): string
     {
@@ -563,6 +574,8 @@ class EloquentRepository implements Aggregates, ChunkedQuery, CursorPaginated, D
 
     /**
      * @return TModel
+     *
+     * @internal
      */
     protected function newModel(): Model
     {
@@ -572,6 +585,8 @@ class EloquentRepository implements Aggregates, ChunkedQuery, CursorPaginated, D
     /**
      * @param  array<string, mixed>  $scope
      * @return Builder<TModel>
+     *
+     * @internal
      */
     protected function scoped(array $scope): Builder
     {
@@ -583,6 +598,8 @@ class EloquentRepository implements Aggregates, ChunkedQuery, CursorPaginated, D
 
     /**
      * @return Builder<TModel>
+     *
+     * @internal
      */
     protected function newQuery(ResourceQuery $query): Builder
     {
@@ -606,6 +623,8 @@ class EloquentRepository implements Aggregates, ChunkedQuery, CursorPaginated, D
      * filters.
      *
      * @param  Builder<TModel>  $builder
+     *
+     * @internal
      */
     protected function applyConstraints(Builder $builder, ResourceQuery $query): void
     {
@@ -624,6 +643,8 @@ class EloquentRepository implements Aggregates, ChunkedQuery, CursorPaginated, D
      * The sorts of the query, then the key, so pages are stable when sorted values are equal.
      *
      * @param  Builder<TModel>  $builder
+     *
+     * @internal
      */
     protected function applySorts(Builder $builder, ResourceQuery $query): void
     {
@@ -703,6 +724,8 @@ class EloquentRepository implements Aggregates, ChunkedQuery, CursorPaginated, D
     /**
      * @param  Builder<TModel>  $builder
      * @param  array<string, mixed>  $scope
+     *
+     * @internal
      */
     protected function applyScope(Builder $builder, array $scope): void
     {
@@ -719,6 +742,8 @@ class EloquentRepository implements Aggregates, ChunkedQuery, CursorPaginated, D
      * Whether a value of the scope is a list of accepted values, rather than a value to fill in.
      *
      * @phpstan-assert-if-true list<mixed> $value
+     *
+     * @internal
      */
     protected static function isConstraint(mixed $value): bool
     {
@@ -727,6 +752,8 @@ class EloquentRepository implements Aggregates, ChunkedQuery, CursorPaginated, D
 
     /**
      * @param  Builder<TModel>  $builder
+     *
+     * @internal
      */
     protected function applyFilter(Builder $builder, string $filter, mixed $value): void
     {
@@ -755,6 +782,8 @@ class EloquentRepository implements Aggregates, ChunkedQuery, CursorPaginated, D
      *
      * @param  Builder<TModel>  $builder
      * @param  array<array-key, mixed>  $value
+     *
+     * @internal
      */
     protected function applyRangeOverlap(Builder $builder, AsDateRange $range, array $value): void
     {
@@ -777,6 +806,8 @@ class EloquentRepository implements Aggregates, ChunkedQuery, CursorPaginated, D
      *
      * @param  Builder<TModel>  $builder
      * @param  list<string>  $fields
+     *
+     * @internal
      */
     protected function applySearch(Builder $builder, string $search, array $fields): void
     {
@@ -883,6 +914,8 @@ class EloquentRepository implements Aggregates, ChunkedQuery, CursorPaginated, D
 
     /**
      * @param  Builder<TModel>  $builder
+     *
+     * @internal
      */
     protected function applySort(Builder $builder, Sort $sort): void
     {
@@ -917,6 +950,8 @@ class EloquentRepository implements Aggregates, ChunkedQuery, CursorPaginated, D
      *
      * @param  TModel  $model
      * @param  array<string, mixed>  $values
+     *
+     * @internal
      */
     protected function syncRelations(Model $model, array $values): void
     {
@@ -940,6 +975,8 @@ class EloquentRepository implements Aggregates, ChunkedQuery, CursorPaginated, D
      * the relations of the children after a dot (`blocks.media`).
      *
      * @param  list<string>  $paths
+     *
+     * @internal
      */
     protected function copyRelations(Model $source, Model $copy, array $paths): void
     {
@@ -1056,6 +1093,8 @@ class EloquentRepository implements Aggregates, ChunkedQuery, CursorPaginated, D
      *
      * @param  TModel  $model
      * @return Relation<Model, Model, mixed>|null
+     *
+     * @internal
      */
     protected function relation(Model $model, string $name): ?Relation
     {
@@ -1085,6 +1124,8 @@ class EloquentRepository implements Aggregates, ChunkedQuery, CursorPaginated, D
 
     /**
      * @return TModel
+     *
+     * @internal
      */
     protected function ensureModel(object $item): Model
     {
