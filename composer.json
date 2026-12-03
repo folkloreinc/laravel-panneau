@@ -51,6 +51,7 @@
         "rector/rector": "^2.0"
     },
     "conflict": {
+        "folklore/laravel-folklore": ">=2.0.0-alpha.1 <2.0.0-alpha.20",
         "folklore/laravel-mediatheque": ">=2.0.0-alpha.1 <2.0.0-alpha.8"
     },
     "suggest": {

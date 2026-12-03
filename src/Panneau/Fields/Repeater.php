@@ -4,7 +4,7 @@ namespace Panneau\Fields;
 
 use Illuminate\Validation\Rule as LaravelRule;
 use Panneau\Contracts\Fields\NestsFields;
-use Panneau\Fields\Concerns\WalksFieldSets;
+use Panneau\Fields\Traversal\FieldLevel;
 use Panneau\Fields\Traversal\FieldSet;
 use Panneau\Forms\Form;
 use Panneau\Forms\RuleSet;
@@ -24,8 +24,6 @@ use Panneau\Forms\ValidationContext;
  */
 class Repeater extends Field implements NestsFields
 {
-    use WalksFieldSets;
-
     /**
      * @var list<Field>
      *
@@ -83,6 +81,33 @@ class Repeater extends Field implements NestsFields
         }
 
         return array_map(fn (BlockType $type): FieldSet => new FieldSet($type->getFields(), list: true, type: $type->id()), $this->types);
+    }
+
+    /**
+     * One level per block, with the fields of its type and, with types, its `type`. A block
+     * whose type isn't one of the repeater's has no fields.
+     */
+    public function levels(mixed $value): iterable
+    {
+        if (! is_iterable($value)) {
+            return [];
+        }
+        $levels = [];
+        $position = 0;
+        foreach ($value as $key => $block) {
+            $block = is_array($block) || is_object($block) ? $block : [];
+            $index = is_int($key) ? $key : $position;
+            $position++;
+            if ($this->types === null) {
+                $levels[] = new FieldLevel($this->fields, $block, $index);
+
+                continue;
+            }
+            $type = data_get($block, 'type');
+            $levels[] = new FieldLevel($this->blockFields(['type' => $type]), $block, $index, ['type' => $type]);
+        }
+
+        return $levels;
     }
 
     protected function typeDefinition(): array
@@ -170,24 +195,6 @@ class Repeater extends Field implements NestsFields
         foreach ($this->allFields() as $field) {
             $field->prepareAbsent($path.'.*.'.$field->name(), $context);
         }
-    }
-
-    protected function serializeValue(mixed $value): mixed
-    {
-        if (! is_iterable($value)) {
-            return $value;
-        }
-        $blocks = [];
-        foreach ($value as $block) {
-            $fields = $this->blockFields(is_array($block) ? $block : (array) $block);
-            $serialized = $this->types !== null ? ['type' => data_get($block, 'type')] : [];
-            foreach ($fields as $field) {
-                $serialized[$field->name()] = $field->serialize(data_get($block, $field->name()));
-            }
-            $blocks[] = $serialized;
-        }
-
-        return $blocks;
     }
 
     /**

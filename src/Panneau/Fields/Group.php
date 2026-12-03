@@ -104,17 +104,4 @@ class Group extends Field implements NestsFields
             $field->prepareAbsent($path.'.'.$field->name(), $context);
         }
     }
-
-    protected function serializeValue(mixed $value): mixed
-    {
-        if (! is_array($value) && ! is_object($value)) {
-            return $value;
-        }
-        $serialized = [];
-        foreach ($this->fields as $field) {
-            $serialized[$field->name()] = $field->serialize(data_get($value, $field->name()));
-        }
-
-        return $serialized;
-    }
 }

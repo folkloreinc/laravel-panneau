@@ -6,10 +6,15 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking.** `Field::serialize()` is `final` and runs the traversal of nested fields: each locale of a localized field, then each value of the fields it holds, at every level. `Group` and `Repeater` no longer recurse in `serializeValue()`; a field that holds fields gets its value there rebuilt from them, already serialized (decision 0034, #341). **To upgrade:** a field type that overrides `serialize()` overrides `serializeValue()` instead, which gets one value (one locale); a subclass of `Group` or `Repeater` that serialized its fields in `serializeValue()` deletes that loop. This package now conflicts with `folklore/laravel-folklore` before `2.0.0-alpha.20`, whose `Blocks` overrides `serialize()`.
+- A value of a localized field that isn't keyed by a configured locale is serialized as one value, for every field type: a text stored before the field was localized, a list (a localized multiple `media` stored as a list was serialized entry by entry, as if each were a locale), an object with none of the locales. An empty array, and an object with a configured locale among its keys, are keyed by locale, and every key is kept. `localized(strict: true)` reads every array as keyed by locale (decision 0034, #341).
+
 ### Added
 
 - The contract of a field that holds fields, `Panneau\Contracts\Fields\NestsFields`: `fieldSets()` gives the sets of fields it can hold (`FieldSet`), and `levels($value)` those of one value (`FieldLevel`). The trait `Panneau\Fields\Concerns\WalksFieldSets` gives `levels()` from `fieldSets()`, so a container of a plugin only says what it holds. `Group` and `Repeater` implement it. The traversal that walks them (`Panneau\Fields\Traversal\Traversal`, internal) is there, and nothing uses it yet: rules, extraction, preparation, serialization and references move to it in the next pull requests (decision 0034, #341).
-- `localized(strict: true)`: every array read from an item is keyed by locale, for a localized field whose value has a key that is also a configured locale (the `id` of a relation, with Indonesian). Without it, a stored value that isn't keyed by a configured locale will be read as one value. It has no effect until the traversal reads values (decision 0034, #341). A field type that overrides `localized()` adds the `bool $strict = false` parameter.
+- `localized(strict: true)`: every array read from an item is keyed by locale, for a localized field whose value has a key that is also a configured locale (the `id` of a relation, with Indonesian). Without it, a stored value that isn't keyed by a configured locale will be read as one value. (decision 0034, #341). A field type that overrides `localized()` adds the `bool $strict = false` parameter.
 
 ### Removed
 
