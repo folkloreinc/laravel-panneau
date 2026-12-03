@@ -8,6 +8,8 @@ use Illuminate\Container\Container;
 use Illuminate\Support\Collection;
 use InvalidArgumentException;
 use LogicException;
+use Panneau\Contracts\Fields\ReferencesItems;
+use Panneau\Contracts\Resources\References;
 use Panneau\Fields\Concerns\AcceptsFiles;
 use Panneau\Forms\RuleSet;
 use Panneau\Forms\ValidationContext;
@@ -40,7 +42,7 @@ use Panneau\Resources\ResourceRegistry;
  *   its `MediaInfo`, at every level: in groups and blocks too. A media given as an item of its
  *   library (a model) is referenced by the id its library finds it with.
  */
-class Media extends Field
+class Media extends Field implements ReferencesItems
 {
     use AcceptsFiles {
         typeDefinition as filesTypeDefinition;
@@ -246,6 +248,23 @@ class Media extends Field
         }
 
         return array_values(array_filter(array_map($this->serializeEntry(...), $value), fn (mixed $entry): bool => $entry !== null));
+    }
+
+    public function queueReferences(mixed $value, References $references): void
+    {
+        $references->queueMedia($this, $value);
+    }
+
+    /**
+     * One value as references to media, found in their library within its scope.
+     */
+    public function withReferences(mixed $value, References $references): mixed
+    {
+        if ($value === null || $value === '' || $value === []) {
+            return $value;
+        }
+
+        return $references->mediaReferences($this, $value);
     }
 
     /**

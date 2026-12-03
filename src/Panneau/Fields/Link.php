@@ -5,8 +5,12 @@ namespace Panneau\Fields;
 use Closure;
 use Illuminate\Validation\Rule as LaravelRule;
 use InvalidArgumentException;
+use Panneau\Contracts\Fields\ReferencesItems;
+use Panneau\Contracts\Resources\References;
 use Panneau\Forms\RuleSet;
 use Panneau\Forms\ValidationContext;
+use Panneau\Media\NoReferences;
+use Panneau\Resources\Resource;
 
 /**
  * A link (panneau-js decision 0055): `{ "type", "url", "page", "file", "label", "newTab" }`.
@@ -31,7 +35,7 @@ use Panneau\Forms\ValidationContext;
  *   and files of the links at the top of a resource only: in groups and blocks, values give what
  *   the repository received.
  */
-class Link extends Field
+class Link extends Field implements ReferencesItems
 {
     /**
      * The built-in types of links.
@@ -243,6 +247,147 @@ class Link extends Field
         $label = $this->settings['label'] ?? null;
 
         return in_array($label, ['required', 'none'], true) ? $label : 'optional';
+    }
+
+    /**
+     * Queues the page and the file of one link.
+     */
+    public function queueReferences(mixed $value, References $references): void
+    {
+        foreach (self::links($this->decoded($value)) as $link) {
+            $type = $link['type'] ?? null;
+            $id = $type === 'page' && isset($link['page']) ? Media::idOf($link['page']) : null;
+            $related = $id !== null ? $this->pageResource($link['page'], $references) : null;
+            if ($id !== null && $related !== null) {
+                $references->queue($related, $id);
+            }
+            if ($type === 'file' && isset($link['file'])) {
+                $this->fileField()->queueReferences($link['file'], $references);
+            }
+        }
+    }
+
+    /**
+     * One link, with the reference and the URL of its page or its file.
+     */
+    public function withReferences(mixed $value, References $references): mixed
+    {
+        if ($value === null || $value === '' || $value === []) {
+            return $value;
+        }
+        if (! $references->hasScope()) {
+            throw NoReferences::needsScope($this->name);
+        }
+        $value = $this->decoded($value);
+        if ($this->isObjectOfLinks($value)) {
+            return array_map(fn (mixed $link): mixed => $this->linkWithReferences($link, $references), $value);
+        }
+
+        return $this->linkWithReferences($value, $references);
+    }
+
+    /**
+     * A link value kept as JSON, decoded.
+     */
+    private function decoded(mixed $value): mixed
+    {
+        if (is_string($value) && str_starts_with(ltrim($value), '{')) {
+            $decoded = json_decode($value, true);
+
+            return is_array($decoded) ? $decoded : $value;
+        }
+
+        return $value;
+    }
+
+    /**
+     * Whether a decoded value is the links of a localized field kept as one JSON string: the
+     * traversal can't see its locales before the field decodes it.
+     *
+     * @phpstan-assert-if-true array<array-key, mixed> $value
+     */
+    private function isObjectOfLinks(mixed $value): bool
+    {
+        return $this->localized && is_array($value) && $value !== [] && ! array_key_exists('type', $value);
+    }
+
+    /**
+     * @return list<array<array-key, mixed>>
+     */
+    private function links(mixed $value): array
+    {
+        return array_values(array_filter($this->isObjectOfLinks($value) ? $value : [$value], is_array(...)));
+    }
+
+    private function linkWithReferences(mixed $value, References $references): mixed
+    {
+        if (! is_array($value)) {
+            return $value;
+        }
+        $type = $value['type'] ?? null;
+        if ($type === 'page' || $type === 'file') {
+            unset($value['url']);
+        }
+        if ($type === 'page' && isset($value['page'])) {
+            [$reference, $url] = $this->page($value['page'], $references);
+            $value['page'] = $reference ?? $value['page'];
+            if ($url !== null) {
+                $value['url'] = $url;
+            }
+        }
+        if ($type === 'file' && isset($value['file'])) {
+            $value['file'] = $references->mediaReferences($this->fileField(), $value['file']);
+            $url = is_array($value['file']) ? ($value['file']['media']['url'] ?? null) : null;
+            if (is_string($url) && $url !== '') {
+                $value['url'] = $url;
+            }
+        }
+
+        return $value;
+    }
+
+    /**
+     * The resource of the page of a link: the `resource` it keeps, among the field's pages, or
+     * the only one. Null when it has none.
+     */
+    private function pageResource(mixed $page, References $references): ?Resource
+    {
+        $named = is_array($page) && is_string($page['resource'] ?? null) ? $page['resource'] : null;
+        $related = $named !== null || count($this->pages) === 1 ? $references->resource($named ?? $this->pages[0]) : null;
+        if ($related === null) {
+            return null;
+        }
+        if ($named !== null && ! in_array($related->id(), array_map(fn (string $page): ?string => $references->resource($page)?->id(), $this->pages), true)) {
+            return null;
+        }
+
+        return $related;
+    }
+
+    /**
+     * The reference to the page of a link, `{ "id", "resource", "label" }`, and its URL, from
+     * the repository of its resource, within its scope for the request. Null when it isn't found.
+     *
+     * @return array{array<string, mixed>|null, string|null}
+     */
+    private function page(mixed $page, References $references): array
+    {
+        $id = Media::idOf($page);
+        $related = $id !== null ? $this->pageResource($page, $references) : null;
+        if ($id === null || $related === null) {
+            return [null, null];
+        }
+        $reference = ['id' => $id, 'resource' => $related->id()];
+        $item = $references->item($related, $id);
+        if ($item === null) {
+            return [$reference, null];
+        }
+        $label = $references->reference($related, $item)['label'] ?? null;
+        if ($label !== null && $label !== '') {
+            $reference['label'] = $label;
+        }
+
+        return [$reference, $this->pageUrl($item, $related->id())];
     }
 
     /**
