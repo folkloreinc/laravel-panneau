@@ -9,8 +9,10 @@ use Panneau\Agents\ToolCall;
 use Panneau\Agents\Tools\Describe;
 use Panneau\Agents\Tools\SaveItem;
 use Panneau\Contracts\EmbedResolver;
+use Panneau\Contracts\Fields\NestsFields;
 use Panneau\Definition\DefinitionBuilder;
 use Panneau\Fields\BlockType;
+use Panneau\Fields\Concerns\WalksFieldSets;
 use Panneau\Fields\Credits;
 use Panneau\Fields\Embed;
 use Panneau\Fields\Field;
@@ -19,6 +21,8 @@ use Panneau\Fields\Relation;
 use Panneau\Fields\Repeater;
 use Panneau\Fields\Sessions;
 use Panneau\Fields\Text;
+use Panneau\Fields\Traversal\FieldSet;
+use Panneau\Forms\ValidationContext;
 use Panneau\Resources\Resource;
 use Panneau\Support\Facade as Panneau;
 use Panneau\Tests\Feature\Http\HttpTestCase;
@@ -49,6 +53,7 @@ class FieldExamplesTest extends HttpTestCase
         Panneau::resources([
             ExamplePostsResource::class, ExampleCompoundsResource::class,
             ImagesResource::class, DocumentsResource::class, ArticlesResource::class, ExampleBlocksResource::class,
+            ExampleColumnsResource::class,
         ]);
         $this->app->instance(EmbedResolver::class, new class implements EmbedResolver
         {
@@ -148,6 +153,18 @@ class FieldExamplesTest extends HttpTestCase
         }
 
         $this->assertSaved('example-blocks', ['title' => 'Examples', ...$this->valuesOf($fields)]);
+    }
+
+    public function test_a_container_of_a_plugin_gives_the_examples_of_what_it_holds(): void
+    {
+        $fields = $this->describedFields('example-columns');
+        $columns = array_column($fields['credits']['fields'], null, 'name');
+
+        $this->assertSame('columns', $fields['credits']['type']);
+        $this->assertSame('1', $columns['author']['example']);
+        $this->assertSame(['fr' => '1'], $columns['translator']['example']);
+
+        $this->assertSaved('example-columns', ['title' => 'Examples', 'credits' => ['author' => '1', 'translator' => ['fr' => '1']]]);
     }
 
     /**
@@ -311,5 +328,50 @@ class ExampleBlocksResource extends Resource
             Repeater::make('sections')->types($types()),
             Repeater::make('blocks')->types($types()),
         ];
+    }
+}
+
+/**
+ * A container of a plugin, which is neither a group nor a repeater: it says what it holds
+ * (decision 0034).
+ */
+class ExampleColumnsResource extends Resource
+{
+    public function model(): string
+    {
+        return Article::class;
+    }
+
+    public function fields(): array
+    {
+        $columns = new class('credits') extends Field implements NestsFields
+        {
+            use WalksFieldSets;
+
+            public function type(): string
+            {
+                return 'columns';
+            }
+
+            public function fieldSets(): array
+            {
+                return [new FieldSet([
+                    Relation::make('author')->resource(AuthorsResource::class),
+                    Relation::make('translator')->resource(AuthorsResource::class)->localized(),
+                ])];
+            }
+
+            protected function typeDefinition(): array
+            {
+                return ['fields' => array_map(fn (Field $field): array => $field->toDefinition(), $this->fieldSets()[0]->fields)];
+            }
+
+            protected function valueRules(ValidationContext $context): array
+            {
+                return ['array'];
+            }
+        };
+
+        return [Text::make('title')->required(), $columns];
     }
 }
