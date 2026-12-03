@@ -104,7 +104,7 @@ class File extends Field
     /**
      * File fields are not localized: a file holds its own language.
      */
-    public function localized(bool $localized = true): static
+    public function localized(bool $localized = true, bool $strict = false): static
     {
         if ($localized) {
             throw new LogicException(sprintf('The file field "%s" can\'t be localized.', $this->name));

@@ -6,6 +6,11 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
+### Added
+
+- The contract of a field that holds fields, `Panneau\Contracts\Fields\NestsFields`: `fieldSets()` gives the sets of fields it can hold (`FieldSet`), and `levels($value)` those of one value (`FieldLevel`). The trait `Panneau\Fields\Concerns\WalksFieldSets` gives `levels()` from `fieldSets()`, so a container of a plugin only says what it holds. `Group` and `Repeater` implement it. The traversal that walks them (`Panneau\Fields\Traversal\Traversal`, internal) is there, and nothing uses it yet: rules, extraction, preparation, serialization and references move to it in the next pull requests (decision 0034, #341).
+- `localized(strict: true)`: every array read from an item is keyed by locale, for a localized field whose value has a key that is also a configured locale (the `id` of a relation, with Indonesian). Without it, a stored value that isn't keyed by a configured locale will be read as one value. It has no effect until the traversal reads values (decision 0034, #341). A field type that overrides `localized()` adds the `bool $strict = false` parameter.
+
 ### Removed
 
 - The extensions of the upgrade from 1.x, experimental in 5.0.0-alpha.35, are removed for now: `Panneau\Upgrade\Extension`, `Panneau\Upgrade\FieldConversion` as a public class (it is internal), and the discovery under `extra.panneau.upgrade`, with what `--check` listed of them under Packages. They had no user yet; the upgrade still converts and reports the Panneau classes of laravel-folklore 1.1 itself, as before (#348). **To upgrade:** nothing, unless a package declared an extension: remove it and its `extra.panneau.upgrade`.

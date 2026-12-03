@@ -1,0 +1,214 @@
+{
+    "locales": ["fr", "en"],
+    "cases": [
+        {
+            "name": "a localized text",
+            "fields": [{ "name": "title", "type": "text", "localized": true }],
+            "values": { "title": { "fr": "Bonjour", "en": "Hello" } },
+            "read": [
+                { "path": "title.fr", "field": "title", "locale": "fr" },
+                { "path": "title.en", "field": "title", "locale": "en" }
+            ],
+            "write": [
+                { "path": "title.fr", "field": "title", "locale": "fr" },
+                { "path": "title.en", "field": "title", "locale": "en" }
+            ],
+            "fields_paths": ["title"],
+            "steps": [
+                { "path": "title.fr", "steps": [{ "kind": "field", "key": "title" }, { "kind": "locale", "key": "fr" }] },
+                { "path": "other", "steps": null }
+            ]
+        },
+        {
+            "name": "a localized text stored without locales, and a stale locale",
+            "fields": [
+                { "name": "title", "type": "text", "localized": true },
+                { "name": "summary", "type": "text", "localized": true }
+            ],
+            "values": { "title": "Bonjour", "summary": { "fr": "Un", "de": "Eins" } },
+            "read": [
+                { "path": "title", "field": "title", "locale": null },
+                { "path": "summary.fr", "field": "summary", "locale": "fr" },
+                { "path": "summary.de", "field": "summary", "locale": "de" }
+            ],
+            "write": [
+                { "path": "title.fr", "field": "title", "locale": "fr" },
+                { "path": "title.en", "field": "title", "locale": "en" },
+                { "path": "summary.fr", "field": "summary", "locale": "fr" },
+                { "path": "summary.en", "field": "summary", "locale": "en" }
+            ],
+            "fields_paths": ["title", "summary"],
+            "steps": []
+        },
+        {
+            "name": "a group with a localized field",
+            "fields": [
+                {
+                    "name": "seo",
+                    "type": "group",
+                    "fields": [
+                        { "name": "title", "type": "text", "localized": true },
+                        { "name": "slug", "type": "text" }
+                    ]
+                }
+            ],
+            "values": { "seo": { "title": { "fr": "Titre" }, "slug": "titre" } },
+            "read": [
+                { "path": "seo", "field": "seo", "locale": null },
+                { "path": "seo.title.fr", "field": "title", "locale": "fr" },
+                { "path": "seo.slug", "field": "slug", "locale": null }
+            ],
+            "write": [
+                { "path": "seo", "field": "seo", "locale": null },
+                { "path": "seo.title.fr", "field": "title", "locale": "fr" },
+                { "path": "seo.title.en", "field": "title", "locale": "en" },
+                { "path": "seo.slug", "field": "slug", "locale": null }
+            ],
+            "fields_paths": ["seo", "seo.title", "seo.slug"],
+            "steps": [
+                {
+                    "path": "seo.title.en",
+                    "steps": [{ "kind": "field", "key": "seo" }, { "kind": "field", "key": "title" }, { "kind": "locale", "key": "en" }]
+                },
+                { "path": "seo.other", "steps": null }
+            ]
+        },
+        {
+            "name": "a localized repeater with types",
+            "fields": [
+                {
+                    "name": "blocks",
+                    "type": "repeater",
+                    "localized": true,
+                    "types": [
+                        {
+                            "id": "quote",
+                            "label": "Quote",
+                            "fields": [
+                                { "name": "caption", "type": "text" },
+                                { "name": "author", "type": "relation" }
+                            ]
+                        },
+                        { "id": "image", "label": "Image", "fields": [{ "name": "caption", "type": "text" }, { "name": "alt", "type": "text" }] }
+                    ]
+                }
+            ],
+            "values": {
+                "blocks": {
+                    "fr": [
+                        { "type": "quote", "caption": "Citation", "author": "3" },
+                        { "type": "gone", "caption": "Ancien" },
+                        { "type": "image", "caption": "Image", "alt": "Texte" }
+                    ],
+                    "en": []
+                }
+            },
+            "read": [
+                { "path": "blocks.fr", "field": "blocks", "locale": "fr" },
+                { "path": "blocks.fr.0.caption", "field": "caption", "locale": "fr", "type": "quote" },
+                { "path": "blocks.fr.0.author", "field": "author", "locale": "fr", "type": "quote" },
+                { "path": "blocks.fr.2.caption", "field": "caption", "locale": "fr", "type": "image" },
+                { "path": "blocks.fr.2.alt", "field": "alt", "locale": "fr", "type": "image" },
+                { "path": "blocks.en", "field": "blocks", "locale": "en" }
+            ],
+            "write": [
+                { "path": "blocks.fr", "field": "blocks", "locale": "fr" },
+                { "path": "blocks.fr.0.caption", "field": "caption", "locale": "fr", "type": "quote" },
+                { "path": "blocks.fr.0.author", "field": "author", "locale": "fr", "type": "quote" },
+                { "path": "blocks.fr.2.caption", "field": "caption", "locale": "fr", "type": "image" },
+                { "path": "blocks.fr.2.alt", "field": "alt", "locale": "fr", "type": "image" },
+                { "path": "blocks.en", "field": "blocks", "locale": "en" }
+            ],
+            "fields_paths": ["blocks", "blocks.*.*.caption", "blocks.*.*.author", "blocks.*.*.caption", "blocks.*.*.alt"],
+            "steps": [
+                {
+                    "path": "blocks.fr.2.alt",
+                    "steps": [
+                        { "kind": "field", "key": "blocks" },
+                        { "kind": "locale", "key": "fr" },
+                        { "kind": "index", "key": 2, "type": "image" },
+                        { "kind": "field", "key": "alt" }
+                    ]
+                },
+                { "path": "blocks.fr.0.alt", "steps": null },
+                {
+                    "path": "blocks.*.*.alt",
+                    "values": false,
+                    "steps": [
+                        { "kind": "field", "key": "blocks" },
+                        { "kind": "locale", "key": "*" },
+                        { "kind": "index", "key": "*" },
+                        { "kind": "field", "key": "alt" }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "a repeater with fields, the locale below, and the parts of a leaf",
+            "fields": [
+                {
+                    "name": "blocks",
+                    "type": "repeater",
+                    "fields": [
+                        { "name": "caption", "type": "text", "localized": true },
+                        { "name": "venue", "type": "address" }
+                    ]
+                }
+            ],
+            "values": { "blocks": [{ "caption": { "fr": "Un", "en": "One" }, "venue": { "city": "Montréal" } }] },
+            "read": [
+                { "path": "blocks", "field": "blocks", "locale": null },
+                { "path": "blocks.0.caption.fr", "field": "caption", "locale": "fr" },
+                { "path": "blocks.0.caption.en", "field": "caption", "locale": "en" },
+                { "path": "blocks.0.venue", "field": "venue", "locale": null }
+            ],
+            "write": [
+                { "path": "blocks", "field": "blocks", "locale": null },
+                { "path": "blocks.0.caption.fr", "field": "caption", "locale": "fr" },
+                { "path": "blocks.0.caption.en", "field": "caption", "locale": "en" },
+                { "path": "blocks.0.venue", "field": "venue", "locale": null }
+            ],
+            "fields_paths": ["blocks", "blocks.*.caption", "blocks.*.venue"],
+            "steps": [
+                {
+                    "path": "blocks.0.venue.city",
+                    "steps": [
+                        { "kind": "field", "key": "blocks" },
+                        { "kind": "index", "key": 0 },
+                        { "kind": "field", "key": "venue" },
+                        { "kind": "part", "key": "city" }
+                    ]
+                },
+                {
+                    "path": "blocks.0.caption.fr",
+                    "steps": [
+                        { "kind": "field", "key": "blocks" },
+                        { "kind": "index", "key": 0 },
+                        { "kind": "field", "key": "caption" },
+                        { "kind": "locale", "key": "fr" }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "a localized field in a localized group",
+            "fields": [
+                { "name": "seo", "type": "group", "localized": true, "fields": [{ "name": "title", "type": "text", "localized": true }] }
+            ],
+            "values": { "seo": { "fr": { "title": { "en": "Title" } }, "en": null } },
+            "read": [
+                { "path": "seo.fr", "field": "seo", "locale": "fr" },
+                { "path": "seo.fr.title.en", "field": "title", "locale": "en" },
+                { "path": "seo.en", "field": "seo", "locale": "en" }
+            ],
+            "write": [
+                { "path": "seo.fr", "field": "seo", "locale": "fr" },
+                { "path": "seo.fr.title.fr", "field": "title", "locale": "fr" },
+                { "path": "seo.fr.title.en", "field": "title", "locale": "en" },
+                { "path": "seo.en", "field": "seo", "locale": "en" }
+            ],
+            "fields_paths": ["seo", "seo.*.title"],
+            "steps": []
+        }
+    ]
+}
