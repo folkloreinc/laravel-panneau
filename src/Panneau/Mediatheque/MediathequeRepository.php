@@ -231,6 +231,8 @@ class MediathequeRepository extends SoftDeletingEloquentRepository
 
     /**
      * The media and their files, in one query.
+     *
+     * @internal
      */
     protected function scoped(array $scope): Builder
     {
@@ -239,6 +241,8 @@ class MediathequeRepository extends SoftDeletingEloquentRepository
 
     /**
      * The `createdAt` sort is on the creation column of the media.
+     *
+     * @internal
      */
     protected function applySort(Builder $builder, Sort $sort): void
     {
