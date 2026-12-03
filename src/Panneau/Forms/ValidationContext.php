@@ -51,6 +51,9 @@ final readonly class ValidationContext
      *                                                               `relationExists` then finds
      *                                                               with the others of the
      *                                                               same resource, at once.
+     * @param  string|null  $locale  The locale of the value being validated: that of the nearest
+     *                               localized field, the field itself or one that holds it. Null
+     *                               outside localized values.
      *
      * @internal Built by Panneau's operations. Tests submit values with
      * `Panneau\Testing\SubmitsFields`.
@@ -74,6 +77,7 @@ final readonly class ValidationContext
         public ?Closure $resourceId = null,
         /** @internal */
         public ?Closure $queueRelation = null,
+        public ?string $locale = null,
     ) {}
 
     /**
@@ -82,6 +86,20 @@ final readonly class ValidationContext
      */
     public function nested(): self
     {
-        return new self($this->mode, $this->locales, false, $this->item, $this->relationExists, $this->uploads, $this->media, libraries: $this->libraries, resourceId: $this->resourceId, queueRelation: $this->queueRelation);
+        return new self($this->mode, $this->locales, false, $this->item, $this->relationExists, $this->uploads, $this->media, libraries: $this->libraries, resourceId: $this->resourceId, queueRelation: $this->queueRelation, locale: $this->locale);
+    }
+
+    /**
+     * The same context, for the value of a locale.
+     *
+     * @internal
+     */
+    public function withLocale(?string $locale): self
+    {
+        if ($locale === $this->locale) {
+            return $this;
+        }
+
+        return new self($this->mode, $this->locales, $this->partial, $this->item, $this->relationExists, $this->uploads, $this->media, $this->valueExists, $this->libraries, $this->resourceId, $this->queueRelation, $locale);
     }
 }

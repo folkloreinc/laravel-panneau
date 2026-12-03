@@ -6,9 +6,7 @@ use Illuminate\Validation\Rule as LaravelRule;
 use Panneau\Contracts\Fields\NestsFields;
 use Panneau\Fields\Traversal\FieldLevel;
 use Panneau\Fields\Traversal\FieldSet;
-use Panneau\Forms\Form;
 use Panneau\Forms\RuleSet;
-use Panneau\Forms\SaveContext;
 use Panneau\Forms\ValidationContext;
 
 /**
@@ -85,7 +83,8 @@ class Repeater extends Field implements NestsFields
 
     /**
      * One level per block, with the fields of its type and, with types, its `type`. A block
-     * whose type isn't one of the repeater's has no fields.
+     * whose type isn't one of the repeater's has no fields. An entry that isn't a block has no
+     * level.
      */
     public function levels(mixed $value): iterable
     {
@@ -95,9 +94,12 @@ class Repeater extends Field implements NestsFields
         $levels = [];
         $position = 0;
         foreach ($value as $key => $block) {
-            $block = is_array($block) || is_object($block) ? $block : [];
             $index = is_int($key) ? $key : $position;
             $position++;
+            // Not a block: it has no fields, and validation refuses it
+            if (! is_array($block) && ! is_object($block)) {
+                continue;
+            }
             if ($this->types === null) {
                 $levels[] = new FieldLevel($this->fields, $block, $index);
 
@@ -137,78 +139,6 @@ class Repeater extends Field implements NestsFields
         if ($this->types !== null) {
             $rules->add($path.'.*.type', ['required', LaravelRule::in(array_map(fn (BlockType $type): string => $type->id(), $this->types))]);
         }
-        if (! is_array($value)) {
-            return;
-        }
-        foreach ($value as $index => $block) {
-            if (is_array($block)) {
-                Form::rules($this->blockFields($block), $block, $context->nested(), $path.'.'.$index.'.', $rules);
-            }
-        }
-    }
-
-    protected function extractValue(mixed $value, ValidationContext $context): mixed
-    {
-        if (! is_array($value)) {
-            return $value;
-        }
-
-        return array_values(array_map(function (mixed $block) use ($context): mixed {
-            if (! is_array($block)) {
-                return $block;
-            }
-            $values = Form::extract($this->blockFields($block), $block, $context->nested());
-
-            return $this->types !== null ? ['type' => $block['type'] ?? null, ...$values] : $values;
-        }, $value));
-    }
-
-    /**
-     * Prepares each block. The blocks replace the previous ones, so every field of the blocks
-     * is also told that its values at `{path}.*` may be gone.
-     */
-    protected function prepareValue(mixed $value, string $path, SaveContext $context): mixed
-    {
-        if (is_array($value)) {
-            foreach ($value as $index => $block) {
-                if (is_array($block)) {
-                    $value[$index] = Form::prepare($this->blockFields($block), $block, $context, $path.'.'.$index.'.', nested: true);
-                }
-            }
-        }
-        $this->prepareAbsentAt($path, $context);
-
-        return $value;
-    }
-
-    public function prepareAbsent(string $path, SaveContext $context): void
-    {
-        $this->prepareAbsentAt($this->localized ? $path.'.*' : $path, $context);
-    }
-
-    /**
-     * Tells the fields of the blocks that their values in one list (one locale of a localized
-     * repeater) may be gone.
-     */
-    private function prepareAbsentAt(string $path, SaveContext $context): void
-    {
-        foreach ($this->allFields() as $field) {
-            $field->prepareAbsent($path.'.*.'.$field->name(), $context);
-        }
-    }
-
-    /**
-     * The fields of every type of block.
-     *
-     * @return list<Field>
-     */
-    private function allFields(): array
-    {
-        if ($this->types === null) {
-            return $this->fields;
-        }
-
-        return array_merge(...array_map(fn (BlockType $type): array => $type->getFields(), $this->types));
     }
 
     /**

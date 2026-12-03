@@ -5,6 +5,10 @@ namespace Panneau\Forms;
 use Illuminate\Contracts\Validation\Factory as ValidationFactory;
 use Illuminate\Validation\ValidationException;
 use Panneau\Fields\Field;
+use Panneau\Fields\Traversal\Traversal;
+use Panneau\Fields\Traversal\Visitors\CollectRules;
+use Panneau\Fields\Traversal\Visitors\ExtractValues;
+use Panneau\Fields\Traversal\Visitors\PrepareValues;
 use Panneau\Layout\Node;
 
 /**
@@ -78,16 +82,7 @@ final class Form
     public static function rules(array $fields, array $values, ValidationContext $context, string $prefix = '', ?RuleSet $rules = null, array $layout = []): RuleSet
     {
         $rules ??= new RuleSet;
-        foreach (self::applicable($fields, $values, $context, $layout) as $field) {
-            $field->collectRules(
-                $rules,
-                $prefix.$field->name(),
-                $values[$field->name()] ?? null,
-                $values,
-                $prefix,
-                $context,
-            );
-        }
+        (new Traversal($context->locales))->walk($fields, $values, new CollectRules($rules, $context, $layout), $prefix);
 
         return $rules;
     }
@@ -102,14 +97,7 @@ final class Form
      */
     public static function extract(array $fields, array $values, ValidationContext $context, array $layout = []): array
     {
-        $extracted = [];
-        foreach (self::applicable($fields, $values, $context, $layout) as $field) {
-            if (array_key_exists($field->name(), $values) && ! $field->omits($values[$field->name()], $context)) {
-                $extracted[$field->name()] = $field->extract($values[$field->name()], $context);
-            }
-        }
-
-        return $extracted;
+        return (new Traversal($context->locales))->map($fields, $values, new ExtractValues(Field::extractsValue(), $context, $layout));
     }
 
     /**
@@ -130,20 +118,10 @@ final class Form
         if ($prefix === '' && ! $nested) {
             $context->readWith($fields);
         }
-        foreach ($fields as $field) {
-            $path = $prefix.$field->name();
-            if (array_key_exists($field->name(), $values)) {
-                $values[$field->name()] = $field->prepare($values[$field->name()], $path, $context);
-                // Kept elsewhere: the field saved it with the context
-                if (! $field->isStored()) {
-                    unset($values[$field->name()]);
-                }
-            } elseif ($nested) {
-                $field->prepareAbsent($path, $context);
-            }
-        }
+        // The validated values say which locales they have: none are needed to read them
+        $traversal = new Traversal([]);
 
-        return $values;
+        return $traversal->map($fields, $values, new PrepareValues(Field::preparesValue(), $context, $traversal, $nested), $prefix);
     }
 
     /**
@@ -151,8 +129,10 @@ final class Form
      * @param  array<array-key, mixed>  $values
      * @param  list<Node>  $layout
      * @return list<Field>
+     *
+     * @internal
      */
-    private static function applicable(array $fields, array $values, ValidationContext $context, array $layout): array
+    public static function applicable(array $fields, array $values, ValidationContext $context, array $layout): array
     {
         $placed = self::layoutConditions($layout);
         $visibility = $context->partial && $context->item !== null

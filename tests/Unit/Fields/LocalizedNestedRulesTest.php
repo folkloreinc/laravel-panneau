@@ -80,8 +80,7 @@ class LocalizedNestedRulesTest extends TestCase
     public function test_a_field_with_the_trait_checks_each_rule_once(): void
     {
         $field = Link::make('cta')->localized();
-        $rules = new RuleSet;
-        $field->collectRules($rules, 'cta', ['en' => ['type' => 'url', 'url' => 'https://example.com']], [], '', new ValidationContext(locales: ['en']));
+        $rules = Form::rules([$field], ['cta' => ['en' => ['type' => 'url', 'url' => 'https://example.com']]], new ValidationContext(locales: ['en']));
 
         $this->assertCount(1, array_filter($rules->rules()['cta.en.url'] ?? [], fn (mixed $rule): bool => $rule === 'required'));
     }
