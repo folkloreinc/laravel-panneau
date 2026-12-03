@@ -37,4 +37,5 @@ Laravel-specific decision records for Panneau 5. Shared decisions (versioning, p
 | [0031](0031-search-words.md) | A search finds every word, in any field, whatever its case and its accents | Proposed |
 | [0032](0032-upload-file-tool.md) | A sixth tool, `upload_file`, sends the files of agents to a media library by a signed URL | Proposed |
 | [0033](0033-several-panels.md) | Several panels per app, declared with `Panneau::panel()`, configured under `panneau.panels`, and read through the current panel | Proposed |
+| [0034](0034-one-traversal-of-nested-fields.md) | One traversal of nested fields, on the server and on the client: fields say what they hold, and every purpose is a visitor | Proposed |
 | [0035](0035-capped-upgrade-and-small-public-api.md) | The upgrade from 1.x is capped, and the public API of 5.0 is small | Proposed |

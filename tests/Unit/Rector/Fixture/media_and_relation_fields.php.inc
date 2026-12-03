@@ -110,6 +110,7 @@ class Venues extends Resource
             Password::make('code')->hashed(false),
             // TODO(panneau-5): 'notes' had attributes for the JS (withAttributes()): settings(), or a JS plugin
             Text::make('notes'),
+            // TODO(panneau-5): 'slug' couldn't be edited in 1.x (isDisabled()): keep readOnly() if the model generates the slug. Remove it to let the admin generate it from the title, or use disabledWhen() for some items only, such as the home page
             PageSlug::make('slug')->localized()->readOnly(),
             // TODO(panneau-5): 'blocks' left out a type (withoutType()): exceptTypes('id'), by id
             Blocks::make('blocks')->onlyTypes(['text']),
