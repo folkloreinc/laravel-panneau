@@ -73,6 +73,12 @@ final class LaravelFolklore
     private const FIELDS = 'Folklore\\Panneau\\Fields\\';
 
     /**
+     * Its slug field, whose `isDisabled()` gets a TODO in `FieldCallsRector`: `readOnly()` also
+     * stops the admin from generating the slug (#362).
+     */
+    public const SLUG = self::FIELDS.'PageSlug';
+
+    /**
      * Its 1.x field classes, and what each becomes. A class that keeps its name gets its calls
      * and its TODO in 1.x code only.
      *
