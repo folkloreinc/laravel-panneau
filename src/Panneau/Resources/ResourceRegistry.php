@@ -55,6 +55,7 @@ final class ResourceRegistry
      */
     private WeakMap $duplications;
 
+    /** @internal */
     public function __construct(
         private readonly Container $container,
         private readonly RepositoryAdapters $adapters,
@@ -64,6 +65,8 @@ final class ResourceRegistry
 
     /**
      * @param  list<class-string<\Panneau\Resources\Resource>|\Panneau\Resources\Resource>  $resources
+     *
+     * @internal
      */
     public function register(array $resources): void
     {
@@ -106,6 +109,8 @@ final class ResourceRegistry
      * The media libraries: the resources of kind `media`.
      *
      * @return list<MediaResource>
+     *
+     * @internal
      */
     public function libraries(): array
     {
@@ -115,6 +120,8 @@ final class ResourceRegistry
     /**
      * A library, by id or by class, or the only library when none is named. Null when there is
      * no such library, or several and none is named.
+     *
+     * @internal
      */
     public function library(?string $resource): ?MediaResource
     {
@@ -153,6 +160,8 @@ final class ResourceRegistry
 
     /**
      * The id of a resource given by id or by class, as the definition references it.
+     *
+     * @internal
      */
     public function idOf(string $resource): string
     {
@@ -167,6 +176,8 @@ final class ResourceRegistry
     /**
      * The list of a resource, built once per request (#245), like its fields: `list()` can
      * translate labels and read the user or the context.
+     *
+     * @internal
      */
     public function list(Resource $resource): ResourceList
     {
@@ -184,6 +195,8 @@ final class ResourceRegistry
     /**
      * Whether the list of a resource has a search: its repository is `Searchable`, and the
      * list declares search fields.
+     *
+     * @internal
      */
     public function searchable(Resource $resource): bool
     {
@@ -194,6 +207,8 @@ final class ResourceRegistry
     /**
      * Whether the list of a resource is paged with cursors: the list asks for it, and its
      * repository is `CursorPaginated`.
+     *
+     * @internal
      */
     public function cursorPaginated(Resource $resource): bool
     {
@@ -205,6 +220,8 @@ final class ResourceRegistry
      * Whether the items of a resource can be duplicated: the resource opts in with
      * `duplication()`, and its repository is `Duplicable`. Media libraries can't, since a copy
      * would share the file of its media.
+     *
+     * @internal
      */
     public function duplicable(Resource $resource): bool
     {
@@ -215,6 +232,8 @@ final class ResourceRegistry
      * What the copy of an item of a resource includes, when it opts in with `duplication()`
      * and its repository is `Duplicable`, checked once by the repository: a relation it can't
      * copy throws.
+     *
+     * @internal
      */
     public function duplication(Resource $resource): ?Duplication
     {
@@ -238,6 +257,8 @@ final class ResourceRegistry
      * Whether a resource is in the global search, whoever the user: `search` of its
      * `features()` when set, or else whether its list has a search. A repository that isn't
      * `Searchable` can't search, whatever its features say.
+     *
+     * @internal
      */
     public function inGlobalSearch(Resource $resource): bool
     {
@@ -251,6 +272,8 @@ final class ResourceRegistry
 
     /**
      * What the list query string of a resource accepts.
+     *
+     * @internal
      */
     public function queryOptions(Resource $resource, int $perPage = 20, int $maxPerPage = 100): QueryOptions
     {
@@ -273,6 +296,8 @@ final class ResourceRegistry
      * for links (`ShowAction`, `EditAction`, or a `LinkAction` with its own target).
      *
      * @return list<ActionDeclaration>
+     *
+     * @internal
      */
     public function actions(Resource $resource): array
     {
@@ -307,6 +332,8 @@ final class ResourceRegistry
      * An action of a resource: one it declares, the built-in `delete`, which every resource
      * has (the app shows it by the `delete` ability of each item), or the built-in `restore`,
      * which a resource with a trash has (a `Restorable` repository), as the undo of `delete`.
+     *
+     * @internal
      */
     public function action(Resource $resource, string $id): ?ActionDeclaration
     {
@@ -326,6 +353,8 @@ final class ResourceRegistry
     /**
      * Whether the deleted items of a resource can be restored: its repository is `Restorable`,
      * as for a model with `SoftDeletes`. Its `delete` is then undoable.
+     *
+     * @internal
      */
     public function hasTrash(Resource $resource): bool
     {
