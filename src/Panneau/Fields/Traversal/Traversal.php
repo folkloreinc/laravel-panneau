@@ -50,11 +50,37 @@ final class Traversal
      *
      * @param  list<Field>  $fields
      * @param  array<array-key, mixed>|object  $values
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     public function map(array $fields, array|object $values, Visitor $visitor, string $prefix = ''): array
     {
-        return $this->level(new FieldLevel($fields, $values), $visitor, $prefix, null, null, 0);
+        $level = new FieldLevel($fields, $values);
+
+        return $this->rebuild($level, $this->level($level, $visitor, $prefix, null, null, 0), $visitor);
+    }
+
+    /**
+     * A level rebuilt from the values of its fields: with its `keeps`, or, for a visitor that
+     * keeps them, with every key that isn't a field, in the order of the level.
+     *
+     * @param  array<string, mixed>  $mapped
+     * @return array<array-key, mixed>
+     */
+    private function rebuild(FieldLevel $level, array $mapped, Visitor $visitor): array
+    {
+        if (! $visitor->keepsUndeclared() || ! is_array($level->values)) {
+            return $level->keeps + $mapped;
+        }
+        $values = $level->values;
+        foreach ($level->fields as $field) {
+            if (array_key_exists($field->name(), $mapped)) {
+                $values[$field->name()] = $mapped[$field->name()];
+            } else {
+                unset($values[$field->name()]);
+            }
+        }
+
+        return $values;
     }
 
     /**
@@ -64,7 +90,10 @@ final class Traversal
     {
         $level = new FieldLevel([$field], [$field->name() => $value]);
 
-        return $this->field($field, $value, $path !== '' ? $path : $field->name(), $level, $visitor, null, 0);
+        $path = $path !== '' ? $path : $field->name();
+        $prefix = str_ends_with($path, '.'.$field->name()) ? substr($path, 0, -strlen($field->name())) : '';
+
+        return $this->field($field, $value, $path, $prefix, $level, $visitor, null, 0);
     }
 
     /**
@@ -194,7 +223,10 @@ final class Traversal
             if (! $level->has($name) && ! $visitor->absent($field, $path, $parent)) {
                 continue;
             }
-            $values[$name] = $this->field($field, $level->get($name), $path, $level, $visitor, $locale, $depth);
+            $value = $this->field($field, $level->get($name), $path, $prefix, $level, $visitor, $locale, $depth);
+            if ($visitor->stores($field)) {
+                $values[$name] = $value;
+            }
         }
 
         return $values;
@@ -203,14 +235,14 @@ final class Traversal
     /**
      * One field of a level: each of its locales, or its value.
      */
-    private function field(Field $field, mixed $value, string $path, FieldLevel $level, Visitor $visitor, ?string $locale, int $depth): mixed
+    private function field(Field $field, mixed $value, string $path, string $prefix, FieldLevel $level, Visitor $visitor, ?string $locale, int $depth): mixed
     {
         if (! $field->isLocalized()) {
-            return $this->node(new FieldNode($field, $value, $path, $locale, $level, $depth), $visitor);
+            return $this->node(new FieldNode($field, $value, $path, $locale, $level, $depth, $prefix), $visitor);
         }
 
         if ($visitor->writes()) {
-            $whole = new FieldNode($field, $value, $path, $locale, $level, $depth);
+            $whole = new FieldNode($field, $value, $path, $locale, $level, $depth, $prefix);
             $visitor->localized($whole);
             $given = is_array($value) ? $value : [];
             $localized = [];
@@ -219,7 +251,7 @@ final class Traversal
                 if (! array_key_exists($configured, $given) && ! $visitor->absent($field, $localePath, $whole, $configured)) {
                     continue;
                 }
-                $localized[$configured] = $this->node(new FieldNode($field, $given[$configured] ?? null, $localePath, $configured, $level, $depth), $visitor);
+                $localized[$configured] = $this->node(new FieldNode($field, $given[$configured] ?? null, $localePath, $configured, $level, $depth, $prefix, true), $visitor);
             }
 
             return $visitor->leaveLocalized($whole->with(is_array($value) ? $localized : $value));
@@ -227,12 +259,12 @@ final class Traversal
 
         $values = $this->localeValues($field, $value);
         if ($values === null) {
-            return $this->node(new FieldNode($field, $value, $path, $locale, $level, $depth), $visitor);
+            return $this->node(new FieldNode($field, $value, $path, $locale, $level, $depth, $prefix), $visitor);
         }
-        $whole = new FieldNode($field, $values, $path, $locale, $level, $depth);
+        $whole = new FieldNode($field, $values, $path, $locale, $level, $depth, $prefix);
         $visitor->localized($whole);
         foreach ($values as $key => $localized) {
-            $values[$key] = $this->node(new FieldNode($field, $localized, $path.'.'.$key, (string) $key, $level, $depth), $visitor);
+            $values[$key] = $this->node(new FieldNode($field, $localized, $path.'.'.$key, (string) $key, $level, $depth, $prefix, true), $visitor);
         }
 
         return $visitor->leaveLocalized($whole->with($values));
@@ -297,7 +329,7 @@ final class Traversal
         foreach ($field->levels($node->value) as $level) {
             $list = $level->index !== null;
             $prefix = $list ? $node->path.'.'.$level->index.'.' : $node->path.'.';
-            $values = $level->keeps + $this->level($level, $visitor, $prefix, $node, $node->locale, $node->depth + 1);
+            $values = $this->rebuild($level, $this->level($level, $visitor, $prefix, $node, $node->locale, $node->depth + 1), $visitor);
             if (! $list) {
                 $rebuilt = $values;
                 break;

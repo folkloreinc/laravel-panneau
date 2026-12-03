@@ -41,6 +41,24 @@ abstract class Visitor
     }
 
     /**
+     * Whether a level is rebuilt with its keys that aren't fields, in their order: for values
+     * that were already reduced to what is declared. Otherwise a level is rebuilt from its
+     * `keeps` and its fields only.
+     */
+    public function keepsUndeclared(): bool
+    {
+        return false;
+    }
+
+    /**
+     * Whether the value of a field stays in the values rebuilt by `Traversal::map()`.
+     */
+    public function stores(Field $field): bool
+    {
+        return true;
+    }
+
+    /**
      * A localized field, before its locales: `$node->value` is the whole value.
      */
     public function localized(FieldNode $node): void {}

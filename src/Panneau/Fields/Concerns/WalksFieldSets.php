@@ -34,7 +34,12 @@ trait WalksFieldSets
         $levels = [];
         $position = 0;
         foreach ($value as $key => $block) {
-            $block = is_array($block) || is_object($block) ? $block : [];
+            // Not a block: it has no fields
+            if (! is_array($block) && ! is_object($block)) {
+                $position++;
+
+                continue;
+            }
             $type = $typed ? data_get($block, 'type') : null;
             $levels[] = new FieldLevel(
                 self::fieldsOfType($sets, $typed, $type),

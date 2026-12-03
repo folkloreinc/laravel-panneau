@@ -7,6 +7,8 @@ use DateTimeInterface;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Validation\Rule as LaravelRule;
 use Panneau\Fields\Traversal\Traversal;
+use Panneau\Fields\Traversal\Visitors\ExtractValues;
+use Panneau\Fields\Traversal\Visitors\PrepareValues;
 use Panneau\Fields\Traversal\Visitors\SerializeValues;
 use Panneau\Forms\Condition;
 use Panneau\Forms\FieldCheck;
@@ -801,38 +803,47 @@ abstract class Field
     }
 
     /**
-     * Adds the Laravel rules of the field's value at a path.
+     * Adds the Laravel rules of one value of the field at a path: its value, or that of one
+     * locale (`$context->locale`) of a localized field. The traversal of nested fields calls it
+     * for each value, then goes into the fields the value holds (decision 0034). A field type
+     * adds its rules in `valueRules()` and `collectNestedRules()`.
      *
      * @param  array<array-key, mixed>  $siblings  The values at the field's level.
      */
-    public function collectRules(RuleSet $rules, string $path, mixed $value, array $siblings, string $prefix, ValidationContext $context): void
+    final public function collectRules(RuleSet $rules, string $path, mixed $value, array $siblings, string $prefix, ValidationContext $context): void
+    {
+        $label = $this->label ?? str_replace('_', ' ', $this->name);
+        $locale = $this->localized ? $context->locale : null;
+        $rules->attribute($path, $locale !== null ? $label.' ('.$locale.')' : $label);
+        $required = $locale !== null ? $this->isRequiredIn($locale, $context->mode) : $this->isRequired($context->mode);
+        $rules->add($path, [
+            $required ? 'required' : 'nullable',
+            ...$this->valueRules($context),
+            ...$this->portableLaravelRules($rules, $path, $prefix, $context->mode),
+            // Those of a localized field are on the object of its locales
+            ...($locale === null ? $this->serverRulesIn($context) : []),
+        ]);
+        $this->collectNestedRules($rules, $path, $value, $context);
+    }
+
+    /**
+     * Adds the rules of the object of locales of a localized field: required when a locale is,
+     * with the server rules of `rules()`.
+     *
+     * @internal
+     */
+    final public function collectLocalesRules(RuleSet $rules, string $path, ValidationContext $context): void
     {
         $rules->attribute($path, $this->label ?? str_replace('_', ' ', $this->name));
-        $server = $this->serverRules instanceof Closure ? ($this->serverRules)($context) : $this->serverRules;
+        $rules->add($path, [$this->isRequiredInAny($context->locales, $context->mode) ? 'required' : 'nullable', 'array', ...$this->serverRulesIn($context)]);
+    }
 
-        if (! $this->localized) {
-            $rules->add($path, [
-                $this->isRequired($context->mode) ? 'required' : 'nullable',
-                ...$this->valueRules($context),
-                ...$this->portableLaravelRules($rules, $path, $prefix, $context->mode),
-                ...$server,
-            ]);
-            $this->collectNestedRules($rules, $path, $value, $context);
-
-            return;
-        }
-
-        $rules->add($path, [$this->isRequiredInAny($context->locales, $context->mode) ? 'required' : 'nullable', 'array', ...$server]);
-        foreach ($context->locales as $locale) {
-            $localePath = $path.'.'.$locale;
-            $rules->attribute($localePath, ($this->label ?? str_replace('_', ' ', $this->name)).' ('.$locale.')');
-            $rules->add($localePath, [
-                $this->isRequiredIn($locale, $context->mode) ? 'required' : 'nullable',
-                ...$this->valueRules($context),
-                ...$this->portableLaravelRules($rules, $localePath, $prefix, $context->mode),
-            ]);
-            $this->collectNestedRules($rules, $localePath, is_array($value) ? ($value[$locale] ?? null) : null, $context);
-        }
+    /**
+     * @return list<mixed>
+     */
+    private function serverRulesIn(ValidationContext $context): array
+    {
+        return $this->serverRules instanceof Closure ? ($this->serverRules)($context) : $this->serverRules;
     }
 
     /**
@@ -846,8 +857,10 @@ abstract class Field
     }
 
     /**
-     * Adds the rules of the parts of a value: the fields of a group, the blocks of a repeater,
-     * the ids of a relation… A localized field adds them for the value of each locale.
+     * Adds the rules of the parts of one value that aren't fields: the entries of a list
+     * (`{path}.*`), the city of an address (`{path}.city`), the ids of a relation… It is called
+     * for the value of each locale of a localized field, with the locale in `$context->locale`.
+     * The rules of the fields a value holds are the traversal's.
      */
     protected function collectNestedRules(RuleSet $rules, string $path, mixed $value, ValidationContext $context): void {}
 
@@ -1005,30 +1018,28 @@ abstract class Field
     }
 
     /**
-     * Keeps the declared part of a validated value: the configured locales of a localized
-     * field, the declared fields of a group or a block.
+     * Keeps the declared part of a validated value, through the traversal of nested fields: the
+     * configured locales of a localized field, the declared fields of a group or a block. A
+     * field type keeps the declared part of one value in `extractValue()`.
      */
-    public function extract(mixed $value, ValidationContext $context): mixed
+    final public function extract(mixed $value, ValidationContext $context): mixed
     {
-        if ($this->localized) {
-            if (! is_array($value)) {
-                return $value;
-            }
-            $localized = [];
-            foreach ($context->locales as $locale) {
-                if (array_key_exists($locale, $value)) {
-                    $localized[$locale] = $this->extractValue($value[$locale], $context);
-                }
-            }
-
-            return $localized;
-        }
-
-        return $this->extractValue($value, $context);
+        return (new Traversal($context->locales))->value($this, $value, new ExtractValues(self::extractsValue(), $context));
     }
 
     /**
-     * Keeps the declared part of one value.
+     * @internal
+     *
+     * @return Closure(Field, mixed, ValidationContext): mixed
+     */
+    final public static function extractsValue(): Closure
+    {
+        return static fn (Field $field, mixed $value, ValidationContext $context): mixed => $field->extractValue($value, $context);
+    }
+
+    /**
+     * Keeps the declared part of one value (one locale of a localized field). The value of a
+     * field that holds fields is rebuilt from the declared ones.
      */
     protected function extractValue(mixed $value, ValidationContext $context): mixed
     {
@@ -1054,17 +1065,22 @@ abstract class Field
      *
      * @param  string  $path  The dot path of the value (`blocks.2.file`).
      */
-    public function prepare(mixed $value, string $path, SaveContext $context): mixed
+    final public function prepare(mixed $value, string $path, SaveContext $context): mixed
     {
-        if ($this->localized && is_array($value)) {
-            foreach ($value as $locale => $localized) {
-                $value[$locale] = $this->prepareValue($this->emptiedList($localized), $path.'.'.$locale, $context);
-            }
+        // The validated value says which locales it has: none are needed to read it
+        $traversal = new Traversal([]);
 
-            return $value;
-        }
+        return $traversal->value($this, $value, new PrepareValues(self::preparesValue(), $context, $traversal), $path);
+    }
 
-        return $this->prepareValue($this->emptiedList($value), $path, $context);
+    /**
+     * @internal
+     *
+     * @return Closure(Field, mixed, string, SaveContext): mixed
+     */
+    final public static function preparesValue(): Closure
+    {
+        return static fn (Field $field, mixed $value, string $path, SaveContext $context): mixed => $field->prepareValue($field->emptiedList($value), $path, $context);
     }
 
     /**
@@ -1087,7 +1103,8 @@ abstract class Field
     }
 
     /**
-     * Prepares one value (one locale of a localized field).
+     * Prepares one value (one locale of a localized field). The value of a field that holds
+     * fields is rebuilt from them, already prepared.
      */
     protected function prepareValue(mixed $value, string $path, SaveContext $context): mixed
     {
@@ -1097,7 +1114,8 @@ abstract class Field
     /**
      * Called when a group or a list of blocks is saved whole without a value for this field:
      * its previous value at that path is gone. In a list of blocks, the path has a `*` for the
-     * index of the block (`blocks.*.file`).
+     * index of the block (`blocks.*.file`), and for a locale that isn't known
+     * (`blocks.*.*.file`). The traversal calls it on every field under the value.
      */
     public function prepareAbsent(string $path, SaveContext $context): void {}
 }

@@ -227,20 +227,16 @@ class Slug extends Text
         return $base.'-'.Str::lower(Str::random(6));
     }
 
-    public function collectRules(RuleSet $rules, string $path, mixed $value, array $siblings, string $prefix, ValidationContext $context): void
+    /**
+     * Unique at the top of a resource only: nested values have nothing to check against.
+     */
+    protected function collectNestedRules(RuleSet $rules, string $path, mixed $value, ValidationContext $context): void
     {
-        parent::collectRules($rules, $path, $value, $siblings, $prefix, $context);
+        parent::collectNestedRules($rules, $path, $value, $context);
 
-        if (! $this->unique || $context->valueExists === null || $prefix !== '') {
-            return;
-        }
-        if (! $this->localized) {
-            $rules->add($path, [$this->uniqueRule($context->valueExists, null)]);
-
-            return;
-        }
-        foreach ($context->locales as $locale) {
-            $rules->add($path.'.'.$locale, [$this->uniqueRule($context->valueExists, $locale)]);
+        $locale = $this->localized ? $context->locale : null;
+        if ($this->unique && $context->valueExists !== null && $path === ($locale !== null ? $this->name.'.'.$locale : $this->name)) {
+            $rules->add($path, [$this->uniqueRule($context->valueExists, $locale)]);
         }
     }
 
