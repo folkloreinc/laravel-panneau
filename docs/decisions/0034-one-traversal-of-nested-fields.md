@@ -1,6 +1,6 @@
 # 0034: One traversal of nested fields, on the server and on the client
 
-- Status: proposed (the plan was reviewed on 2026-12-02 and re-read against `v5.x` at `248fdc2d`; implemented by the pull requests P1 to P6)
+- Status: proposed (the plan was reviewed on 2026-12-02 and re-read against `v5.x` at `248fdc2d`; implemented in this repository by #393, #395, #396, #397, #398 and #399, with the differences listed under [As implemented](#as-implemented); the pull requests of panneau-js and laravel-folklore aren't opened yet)
 - Date: 2026-12-02
 - Issue: [#341](https://github.com/folkloreinc/laravel-panneau/issues/341), [folkloreinc/panneau-js#557](https://github.com/folkloreinc/panneau-js/issues/557), [folkloreinc/laravel-folklore#218](https://github.com/folkloreinc/laravel-folklore/issues/218)
 
@@ -466,6 +466,23 @@ To verify when P2 is written, not read yet: that `release.yml` of laravel-folklo
 - **From an earlier alpha.** No rewrite is mechanical, so no Rector rule. `panneau:upgrade --check` gains one `manual` finding per class that extends a field and overrides `serialize()`, `extract()`, `prepare()` or `collectRules()`; or that extends `Group` or `Repeater` and overrides `serializeValue()`, `extractValue()`, `prepareValue()`, `collectNestedRules()`, `prepareAbsent()` or `fieldsOfBlock()`, or reads `$this->types`; or that calls `MediaReferences::queueMedia()` or `references()`. Each finding names the replacement of the table above.
 - **Changelog.** One `Changed` entry with a "To upgrade" paragraph per row of the table that isn't "Nothing".
 - **`@panneau/codemods`.** Nothing to cover: the helpers J2 to J4 remove (`forms/src/paths.ts`, `localeMarks.ts`, `contentLocale.ts`, `NESTED_TYPES`, `selectInvalidPaths()`) aren't exported by a package index, and `checkValues()`, `describePath()`, `useFormatRuleFailure()` and `getDefaultValues()` keep their signatures. J1 and J4 only add exports.
+
+## As implemented
+
+P1 to P6 are #393, #395, #396, #397, #398 and #399. Where they differ from the plan above, they win:
+
+- **A linear stack.** Every phase changes the same methods of `Field`, so each pull request is based on the previous one, P1 to P6, instead of each on `v5.x`. They merge in that order.
+- **The fixture is written here.** `tests/Unit/Fields/Traversal/traversal.json` was authored in P1, since J1 doesn't exist yet: J1 adopts it in `@panneau/protocol`, and `tests/protocol/update.sh` then copies it back.
+- **F0 hasn't run.** P1 was to merge only once the prototype of `Blocks` had run on its contracts. It hasn't: the two contracts are checked by the two fixtures outside `src` only. Until F1, `composer.json` declares a `conflict` with the releases of `laravel-folklore` whose `Blocks` overrides the methods that are now `final`.
+- **`ReferencesItems` and `References` land in P4**, with the code that uses them, not in P1.
+- **`Visitor` has more members** than the sketch: `writes()` (the locales of the panel, or those of the value), `absent()` (whether a field without a value is visited), `localized()` and `leaveLocalized()` (around the locales of a field), `stores()` (whether the value is kept in the rebuilt level) and `keepsUndeclared()` (preparation keeps the keys that a subclass adds in `extractValue()`). `Traversal::value()` and `localeValues()` are public, and `Traversal::current()` is the traversal with the locales of the panel. All of it is `@internal`.
+- **`References::hasScope()`** is added: without the references of a request, a relation keeps its id, and a value that can't do without its item (a media, the page of a link) is refused, as before.
+- **A rebuilt level has its `keeps` first**, then its fields: `{ "type": "quote", … }`.
+- **Without configured locales** (a field used outside a panel, and preparation, which reads validated values), every array that isn't a list is keyed by locale.
+- **A `Repeater` subclass that only overrides `fieldSets()`** has its blocks in its rules, its values and its JSON form, but not in its definition: it also overrides `typeDefinition()`, or calls `types()`.
+- **No `--check` finding.** Decision 0035 caps the upgrade to the patterns seen in a project being migrated. No project overrides the whole-value methods or has a locale that collides with a key of its values; the only class concerned is `Blocks` of `laravel-folklore`, which F1 converts. `docs/migration.md` and the "To upgrade" lines of the changelog say the rest.
+- **The matrix** has 1319 cases. `Link` with a page or a file isn't one of its types: `NestedReferencesTest`, `PluginReferencesTest` and the link tests cover its references at nested levels. Assertion 6 is checked with assertion 5, through `ItemSerializer::preload()` and `serialize()` rather than over HTTP.
+- **Measured cost** of serializing through the traversal: 27 µs to 88 µs for an item with 57 values.
 
 ## Consequences
 
