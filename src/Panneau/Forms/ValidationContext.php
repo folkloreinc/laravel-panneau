@@ -83,6 +83,8 @@ final readonly class ValidationContext
     /**
      * The same context, for nested values: groups and repeater blocks are never partial, and
      * their values are never unique within the resource.
+     *
+     * @internal The traversal of nested fields makes it.
      */
     public function nested(): self
     {

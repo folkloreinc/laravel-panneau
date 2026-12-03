@@ -519,6 +519,41 @@ A `BlockType` takes an `icon()`, a `description()`, what the block is for under 
 
 Each `BlockType` is also built once per request and locale ([#246](https://github.com/folkloreinc/laravel-panneau/issues/246)), with the fields and blocks it holds: a list of block types given as the same instances to several repeaters, such as those of each type of a resource and of the blocks that hold blocks, is built once. Lists built again for each place, by a method that makes new instances, are still shared in the definition, but built each time. `fields()` and `icon()` build a block type again; a change to one of its fields after the definition is built in a request isn't seen until the next.
 
+### Fields that hold fields
+
+One traversal walks the values of the fields that hold fields (decision 0034, [#341](https://github.com/folkloreinc/laravel-panneau/issues/341)): rules, extraction, preparation, the JSON form, references and the examples of `describe` are visitors of it. A field type behaves in a group, in a block, or in a block of a localized list, as it does at the top of a form, and a field never walks its fields itself.
+
+- **Paths:** the field, then its locale when it is localized, then the index when it is a list, then the child field: `blocks.fr.2.image`, or `blocks.2.caption.fr` when the caption is localized and the list isn't. Without a value, a locale or an index is `*`. Errors, `prepareValue()` and `prepareAbsent()` get these paths, and the client builds the same ones.
+- **Locales, once:** the traversal expands a localized field into its locales, whatever its type. When saving, the locales are those of the panel. When reading an item, a value is keyed by locale when it is an empty array, or an object with a configured locale among its keys; anything else (a text stored before the field was localized, a list) is read as one value. A value whose own keys include a configured locale collides: an object with an `id`, in a panel with Indonesian, is read as a value in Indonesian. `localized(strict: true)` reads every array as keyed by locale, once the stored values are.
+- **`NestsFields`:** `fieldSets()` gives every set of fields the field can hold, as its definition says them (`new FieldSet($fields)`, with `list: true` for a list of blocks, and a `type` per block type), and `levels($value)` those of one value. The trait `Panneau\Fields\Concerns\WalksFieldSets` gives `levels()` from `fieldSets()`. `Group` and `Repeater` implement it.
+- **`ReferencesItems`:** `queueReferences($value, $references)` queues the items one value names, and `withReferences($value, $references)` puts references in their place. Those of a page of items are found at once, in one query for each resource. `Relation`, `Media`, `Image` and `Link` implement it. `Panneau\Contracts\Resources\References` is what they find items with, within the scope of their resource for the request.
+
+A container of a plugin that is neither a group nor a repeater:
+
+```php
+class Columns extends Field implements NestsFields
+{
+    use WalksFieldSets;
+
+    public function type(): string
+    {
+        return 'columns';
+    }
+
+    public function fieldSets(): array
+    {
+        return [new FieldSet($this->columns)];
+    }
+
+    protected function typeDefinition(): array
+    {
+        return ['fields' => array_map(fn (Field $field): array => $field->toDefinition(), $this->columns)];
+    }
+}
+```
+
+Its fields get their rules at `columns.{field}`, only its declared values are kept, and the relations and media it holds are references. The fixtures `tests/fixture/Fields/Columns.php` and `Reference.php` are complete examples, run at every level by `tests/Feature/Fields/TraversalMatrixTest.php`.
+
 ### Compound fields
 
 A compound field ([panneau-js decision 0065](https://github.com/folkloreinc/panneau-js/blob/v5.x/docs/decisions/0065-compound-fields.md)) is a type of a plugin made of sub-fields. In PHP, it is a subclass of `Group` or `Repeater` whose `type()` isn't built in, and which sets its sub-fields with `fields()` in its constructor ([Public API](#field-types)): the definition gives that type, its `fields`, and `multiple` for a repeater, and the field validates, saves and serializes as the group or the repeater it is. The app lays it out with the type's plugin, or shows a group or a repeater without it.
@@ -1537,12 +1572,9 @@ A field type of a plugin or a site extends `Field`, or a built-in type:
 - **The hooks of compound fields:** a subclass of `Group` or `Repeater` calls `fields()` in its constructor and reads `getFields()`. `$fields` is `@internal`.
 - **Tests:** the constructors of `ValidationContext` and `SaveContext`, and `Form::validate()`, are `@internal`. `Panneau\Testing\SubmitsFields::submit($fields, $input, $mode, $item, $locales, $partial)` validates and prepares values as an operation does.
 
-**Waiting for the traversal of nested fields** ([#341](https://github.com/folkloreinc/laravel-panneau/issues/341), decision 0034). The traversal changes these members, so nothing is marked on them yet:
-
-- `serialize()`, `collectRules()`, `extract()` and `prepare()` become `final`;
-- the hooks for one value become the API for subclasses: `serializeValue()`, `collectNestedRules()`, `extractValue()`, `prepareValue()` and `prepareAbsent()`;
-- `Form::rules()`, `extract()` and `prepare()`, `ValidationContext::nested()` and `Repeater::fieldsOfBlock()` become `@internal`, and `fieldsOfBlock()` is then removed;
-- `Repeater::$types` becomes `private`, since a container describes its children through `fieldSets()` and `levels()`.
+- **A field that holds fields** implements `Panneau\Contracts\Fields\NestsFields` ([Fields that hold fields](#fields-that-hold-fields)), and one whose values reference items `Panneau\Contracts\Fields\ReferencesItems`. Neither needs to extend a built-in type.
+- **The hooks for one value:** `serializeValue()`, `valueRules()` and `collectNestedRules()`, `extractValue()`, `prepareValue()` and `prepareAbsent()`. Each gets one value: one locale of a localized field, and, for a field that holds fields, the value rebuilt from them. `serialize()`, `collectRules()`, `extract()` and `prepare()` are `final`: they run the traversal.
+- **Internal:** the traversal and its visitors (`Panneau\Fields\Traversal\Traversal`, `Visitor`, `FieldNode`, `PathStep`), `Form::rules()`, `extract()` and `prepare()`, and `ValidationContext::nested()`. A field never calls them for the fields it holds. `FieldSet` and `FieldLevel`, which the contract returns, are public.
 
 ### Other classes
 

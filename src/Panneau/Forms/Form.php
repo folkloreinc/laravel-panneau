@@ -75,6 +75,8 @@ final class Form
     /**
      * The Laravel rules of the fields that apply to these values.
      *
+     * @internal A field never calls it for the fields it holds: the traversal walks them.
+     *
      * @param  list<Field>  $fields
      * @param  array<array-key, mixed>  $values
      * @param  list<Node>  $layout  The layout of the form, whose nodes can hide fields.
@@ -89,6 +91,8 @@ final class Form
 
     /**
      * The declared values of the fields that apply to these values.
+     *
+     * @internal A field never calls it for the fields it holds: the traversal walks them.
      *
      * @param  list<Field>  $fields
      * @param  array<array-key, mixed>  $values
@@ -106,6 +110,8 @@ final class Form
      *
      * At a nested level (a group, a block), which is saved whole, the fields without a value
      * are told with `prepareAbsent()`: their previous value is gone.
+     *
+     * @internal A field never calls it for the fields it holds: the traversal walks them.
      *
      * @template TKey of array-key
      *

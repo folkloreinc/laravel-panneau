@@ -27,8 +27,8 @@ use ReflectionMethod;
  * read, unless the resource or the item's type has its own `toItem()`, which gets every value.
  * `preload()` loads what the values of a page of items read at once.
  *
- * @internal Operations serialize items through it; its signatures change with the traversal of
- * nested fields (decision 0034).
+ * @internal Operations serialize items through it. What a field type adds to an item, it adds
+ * through `NestsFields` and `ReferencesItems` (decision 0034).
  */
 final class ItemSerializer
 {
