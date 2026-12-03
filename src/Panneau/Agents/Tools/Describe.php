@@ -6,10 +6,9 @@ use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Contracts\Validation\Factory as ValidatorFactory;
 use Panneau\Agents\ResourceDescription;
 use Panneau\Agents\ToolCall;
+use Panneau\Contracts\Fields\NestsFields;
 use Panneau\Definition\DefinitionBuilder;
 use Panneau\Fields\Field;
-use Panneau\Fields\Group;
-use Panneau\Fields\Repeater;
 use Panneau\Forms\FormMode;
 use Panneau\Resources\Resource;
 use Panneau\Resources\ResourceRegistry;
@@ -120,8 +119,8 @@ final class Describe extends BaseTool
 
     /**
      * The definition of a resource, with the `example` of each field that gives one, found by
-     * name among the fields of the resource, of its types, and at every level: in groups, in
-     * repeaters, and in the block types of repeaters, those of the definition's `blockTypeSets`
+     * name among the fields of the resource, of its types, and at every level: in the fields that
+     * a field holds (`NestsFields`), and in the block types of repeaters, those of the definition's `blockTypeSets`
      * included, which get their examples there.
      *
      * @param  array<string, mixed>  $definition
@@ -168,21 +167,23 @@ final class Describe extends BaseTool
             if ($example !== null) {
                 $definitions[$index]['example'] = $example;
             }
-            if ($field instanceof Group && isset($definition['fields'])) {
-                $definitions[$index]['fields'] = self::examples($definition['fields'], $field->getFields(), $locales, $blockTypeSets);
-            }
-            if (! $field instanceof Repeater) {
+            if (! $field instanceof NestsFields) {
                 continue;
             }
-            if (isset($definition['fields'])) {
-                $definitions[$index]['fields'] = self::examples($definition['fields'], $field->getFields(), $locales, $blockTypeSets);
+            // What the field holds, as its definition says it: `fields`, or one set per type
+            $sets = [];
+            foreach ($field->fieldSets() as $set) {
+                $sets[$set->type ?? ''] = $set->fields;
+            }
+            if (isset($definition['fields'], $sets[''])) {
+                $definitions[$index]['fields'] = self::examples($definition['fields'], $sets[''], $locales, $blockTypeSets);
             }
             if (is_array($definition['types'] ?? null)) {
-                $definitions[$index]['types'] = self::blockTypeExamples($definition['types'], $field, $locales, $blockTypeSets);
+                $definitions[$index]['types'] = self::blockTypeExamples($definition['types'], $sets, $locales, $blockTypeSets);
             }
             $set = $definition['typeSet'] ?? null;
             if ((is_string($set) || is_int($set)) && is_array($blockTypeSets[$set] ?? null)) {
-                $blockTypeSets[$set] = self::blockTypeExamples($blockTypeSets[$set], $field, $locales, $blockTypeSets);
+                $blockTypeSets[$set] = self::blockTypeExamples($blockTypeSets[$set], $sets, $locales, $blockTypeSets);
             }
         }
 
@@ -190,18 +191,19 @@ final class Describe extends BaseTool
     }
 
     /**
-     * The block types of a repeater, with the examples of their fields.
+     * The block types of a field, with the examples of their fields.
      *
      * @param  array<array-key, mixed>  $types
+     * @param  array<string, list<Field>>  $sets  The fields of each block type, by id.
      * @param  list<string>  $locales
      * @param  array<array-key, mixed>  $blockTypeSets
      * @return array<array-key, mixed>
      */
-    private static function blockTypeExamples(array $types, Repeater $repeater, array $locales, array &$blockTypeSets): array
+    private static function blockTypeExamples(array $types, array $sets, array $locales, array &$blockTypeSets): array
     {
         foreach ($types as $index => $type) {
             if (is_array($type) && is_string($type['id'] ?? null) && isset($type['fields'])) {
-                $types[$index]['fields'] = self::examples($type['fields'], $repeater->fieldsOfBlock(['type' => $type['id']]), $locales, $blockTypeSets);
+                $types[$index]['fields'] = self::examples($type['fields'], $sets[$type['id']] ?? [], $locales, $blockTypeSets);
             }
         }
 
