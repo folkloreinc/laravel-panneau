@@ -1,6 +1,6 @@
 # 0034: One traversal of nested fields, on the server and on the client
 
-- Status: proposed (the plan was reviewed on 2026-12-02 and re-read against `v5.x` at `248fdc2d`; implemented in this repository by #393, #395, #396, #397, #398 and #399, with the differences listed under [As implemented](#as-implemented); the pull requests of panneau-js and laravel-folklore aren't opened yet)
+- Status: accepted (the plan was reviewed on 2026-12-02 and re-read against `v5.x` at `248fdc2d`; implemented in this repository by #393, #395, #396, #397, #398 and #399, with the differences listed under [As implemented](#as-implemented), released in 5.0.0-alpha.36; on the client by folkloreinc/panneau-js#617 to #623, panneau-js decision 0122, released in `@panneau/*` 5.0.0-alpha.59; `Blocks` by folkloreinc/laravel-folklore#251, released in 2.0.0-alpha.20)
 - Date: 2026-12-02
 - Issue: [#341](https://github.com/folkloreinc/laravel-panneau/issues/341), [folkloreinc/panneau-js#557](https://github.com/folkloreinc/panneau-js/issues/557), [folkloreinc/laravel-folklore#218](https://github.com/folkloreinc/laravel-folklore/issues/218)
 
@@ -473,7 +473,7 @@ P1 to P6 are #393, #395, #396, #397, #398 and #399. Where they differ from the p
 
 - **A linear stack.** Every phase changes the same methods of `Field`, so each pull request is based on the previous one, P1 to P6, instead of each on `v5.x`. They merge in that order.
 - **The fixture is written here.** `tests/Unit/Fields/Traversal/traversal.json` was authored in P1, since J1 doesn't exist yet: J1 adopts it in `@panneau/protocol`, and `tests/protocol/update.sh` then copies it back.
-- **F0 hasn't run.** P1 was to merge only once the prototype of `Blocks` had run on its contracts. It hasn't: the two contracts are checked by the two fixtures outside `src` only. Until F1, `composer.json` declares a `conflict` with the releases of `laravel-folklore` whose `Blocks` overrides the methods that are now `final`.
+- **F0 hasn't run.** P1 was to merge only once the prototype of `Blocks` had run on its contracts. It hasn't: the two contracts are checked by the two fixtures outside `src` only. Until F1, `composer.json` declares a `conflict` with the releases of `laravel-folklore` whose `Blocks` overrides the methods that are now `final`. F1 is folkloreinc/laravel-folklore#251, released in 2.0.0-alpha.20; the conflict stays on the releases below it.
 - **`ReferencesItems` and `References` land in P4**, with the code that uses them, not in P1.
 - **`Visitor` has more members** than the sketch: `writes()` (the locales of the panel, or those of the value), `absent()` (whether a field without a value is visited), `localized()` and `leaveLocalized()` (around the locales of a field), `stores()` (whether the value is kept in the rebuilt level) and `keepsUndeclared()` (preparation keeps the keys that a subclass adds in `extractValue()`). `Traversal::value()` and `localeValues()` are public, and `Traversal::current()` is the traversal with the locales of the panel. All of it is `@internal`.
 - **`References::hasScope()`** is added: without the references of a request, a relation keeps its id, and a value that can't do without its item (a media, the page of a link) is refused, as before.
