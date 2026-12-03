@@ -1579,6 +1579,10 @@ A field type of a plugin or a site extends `Field`, or a built-in type:
 ### Other classes
 
 - **`ItemSerializer`** is `@internal` and `final`: operations serialize items through it. A service that gives the reference to a related item will be added when a site needs one.
+- **`EloquentRepository`:** a site extends it and returns the subclass from `repository()`, or gets it with `EloquentRepository::for()`. Its public methods are those of its contracts, with `slugQuery()`. A subclass overrides `fill()`, `searchedColumn()`, `scoutSearch()`, `searchesWithScout()`, `maxAggregatedInMemory()`, `aggregateColumn()`, `aggregatedColumns()` and `truncatedDate()`. Its other protected methods, and `model()`, are `@internal`.
+- **`MediathequeRepository`:** a subclass overrides `ingest()` and `replace()`. The rest is as in `EloquentRepository`.
+- **`ResourceRegistry`:** `all()`, `find()`, `resolve()`, `repository()` and `mediaLibraries()`. Its other methods are `@internal`; resources are registered with `Panneau::resources()`.
+- **`Filter`:** the builders, `make()`, `label()`, `default()` and `primary()`, with those of each built-in filter. Its properties, `id()`, `type()`, `normalize()`, `toDefinition()` and `typeDefinition()` are `@internal`: a filter type of a site isn't supported yet.
 - **`ResourcePolicy`:** a policy sets `$resource`, and overrides its abilities or falls back on `permits()`. `$roles` and `$resources` are `@internal`.
 - **Helpers** are `@internal`: `Media::idOf()`, `Select::normalizeOptions()`, `Slug::copyValue()` and `Field::regex()`.
 

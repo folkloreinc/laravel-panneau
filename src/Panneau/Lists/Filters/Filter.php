@@ -10,14 +10,19 @@ namespace Panneau\Lists\Filters;
  */
 abstract class Filter
 {
+    /** @internal */
     protected ?string $label = null;
 
+    /** @internal */
     protected bool $hasDefault = false;
 
+    /** @internal */
     protected mixed $default = null;
 
+    /** @internal */
     protected ?bool $primary = null;
 
+    /** @internal */
     public function __construct(protected string $id) {}
 
     public static function make(string $id): static
@@ -28,15 +33,20 @@ abstract class Filter
     /**
      * The protocol type: `text`, `select`, `toggle`, `date`, `date-range`, `relation`, or a
      * plugin's.
+     *
+     * @internal
      */
     abstract public function type(): string;
 
     /**
      * Turns the value from the query string (a string, a list of strings, or the bounds of a
      * range) into the value given to the repository. Returns null to ignore an invalid value.
+     *
+     * @internal
      */
     abstract public function normalize(mixed $value): mixed;
 
+    /** @internal */
     public function id(): string
     {
         return $this->id;
@@ -71,6 +81,8 @@ abstract class Filter
 
     /**
      * @return array<string, mixed>
+     *
+     * @internal
      */
     public function toDefinition(): array
     {
@@ -90,6 +102,8 @@ abstract class Filter
 
     /**
      * @return array<string, mixed>
+     *
+     * @internal
      */
     protected function typeDefinition(): array
     {
