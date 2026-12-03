@@ -361,8 +361,6 @@ class EloquentRepository implements Aggregates, ChunkedQuery, CursorPaginated, D
      * current panel (`panneau.aggregates.max_in_memory` for the default one).
      * Over it, `aggregate()` throws a `TooManyItemsToAggregateException` before reading them.
      * Null: no limit.
-     *
-     * @internal
      */
     protected function maxAggregatedInMemory(): ?int
     {

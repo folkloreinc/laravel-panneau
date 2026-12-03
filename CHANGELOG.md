@@ -8,7 +8,7 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ### Changed
 
-- The internals of `EloquentRepository`, `MediathequeRepository`, `ResourceRegistry` and `Filter` are marked `@internal`, with no change of behaviour. What stays public is listed under "Public API" in `docs/architecture.md`: the methods of the repositories' contracts, `EloquentRepository::for()` and the documented methods to override (`fill()`, `slugQuery()`, `searchedColumn()`, `scoutSearch()`, `searchesWithScout()`, `aggregateColumn()`, `aggregatedColumns()`, `truncatedDate()`, and `ingest()` and `replace()` of `MediathequeRepository`), `all()`, `find()`, `resolve()`, `repository()` and `mediaLibraries()` of `ResourceRegistry`, and the builders of filters (#386).
+- The internals of `EloquentRepository`, `MediathequeRepository`, `ResourceRegistry` and `Filter` are marked `@internal`, with no change of behaviour. What stays public is listed under "Public API" in `docs/architecture.md`: the methods of the repositories' contracts, `EloquentRepository::for()` and the documented methods to override (`fill()`, `slugQuery()`, `searchedColumn()`, `scoutSearch()`, `searchesWithScout()`, `maxAggregatedInMemory()`, `aggregateColumn()`, `aggregatedColumns()`, `truncatedDate()`, and `ingest()` and `replace()` of `MediathequeRepository`), `all()`, `find()`, `resolve()`, `repository()` and `mediaLibraries()` of `ResourceRegistry`, and the builders of filters (#386).
 
 ### Removed
 
