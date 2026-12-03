@@ -8,6 +8,7 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ### Breaking changes
 
+- `Repeater::fieldsOfBlock()`, added in 5.0.0-alpha.35 and internal since, is removed: `levels()` gives the fields of each block of a value. `Repeater::$types` is private: a subclass says what its blocks hold with `types()` or `fieldSets()` (#341, #345). **To upgrade:** a subclass that read `$this->types` or called `fieldsOfBlock()` reads `fieldSets()` or `levels()`.
 - `Field::localized()` gains a second parameter: `localized(bool $localized = true, bool $strict = false)` (decision 0034, #341). **To upgrade:** a field type that overrides `localized()` adds the `bool $strict = false` parameter to its signature.
 
 ### Changed
@@ -29,7 +30,6 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ### Removed
 
-- `Repeater::fieldsOfBlock()`, added in 5.0.0-alpha.35 and internal since: `levels()` gives the fields of each block of a value. `Repeater::$types` is private: a subclass says what its blocks hold with `types()` or `fieldSets()` (#341, #345). **To upgrade:** a subclass that read `$this->types` or called `fieldsOfBlock()` reads `fieldSets()` or `levels()`.
 - The extensions of the upgrade from 1.x, experimental in 5.0.0-alpha.35, are removed for now: `Panneau\Upgrade\Extension`, `Panneau\Upgrade\FieldConversion` as a public class (it is internal), and the discovery under `extra.panneau.upgrade`, with what `--check` listed of them under Packages. They had no user yet; the upgrade still converts and reports the Panneau classes of laravel-folklore 1.1 itself, as before (#348). **To upgrade:** nothing, unless a package declared an extension: remove it and its `extra.panneau.upgrade`.
 
 ### Fixed
