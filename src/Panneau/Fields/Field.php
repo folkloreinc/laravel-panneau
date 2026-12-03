@@ -45,6 +45,9 @@ abstract class Field
     protected bool $localized = false;
 
     /** @internal */
+    protected bool $strictLocales = false;
+
+    /** @internal */
     protected bool $readOnly = false;
 
     /** @internal */
@@ -180,12 +183,29 @@ abstract class Field
 
     /**
      * The value is an object keyed by locale (`{ "fr": "…", "en": "…" }`).
+     *
+     * A value read from an item that isn't keyed by a configured locale (a list, an object with
+     * none of the locales, stored before the field was localized) is read as one value, without
+     * a locale. With `strict`, every array is read as keyed by locale: for a field whose value
+     * has a key that is also a locale (the `id` of a relation, with Indonesian), once its
+     * stored values are keyed by locale.
      */
-    public function localized(bool $localized = true): static
+    public function localized(bool $localized = true, bool $strict = false): static
     {
         $this->localized = $localized;
+        $this->strictLocales = $localized && $strict;
 
         return $this;
+    }
+
+    /**
+     * Whether every array read from an item is keyed by locale (`localized(strict: true)`).
+     *
+     * @internal
+     */
+    public function hasStrictLocales(): bool
+    {
+        return $this->strictLocales;
     }
 
     public function isLocalized(): bool

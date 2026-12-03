@@ -3,6 +3,9 @@
 namespace Panneau\Fields;
 
 use Illuminate\Validation\Rule as LaravelRule;
+use Panneau\Contracts\Fields\NestsFields;
+use Panneau\Fields\Concerns\WalksFieldSets;
+use Panneau\Fields\Traversal\FieldSet;
 use Panneau\Forms\Form;
 use Panneau\Forms\RuleSet;
 use Panneau\Forms\SaveContext;
@@ -19,8 +22,10 @@ use Panneau\Forms\ValidationContext;
  * A localized repeater has a list of blocks per locale: `{ "fr": [ … ], "en": [] }`, each
  * serialized, validated and prepared as a list.
  */
-class Repeater extends Field
+class Repeater extends Field implements NestsFields
 {
+    use WalksFieldSets;
+
     /**
      * @var list<Field>
      *
@@ -66,6 +71,18 @@ class Repeater extends Field
         $this->types = $types;
 
         return $this;
+    }
+
+    /**
+     * One set per block type, or the fields of every block.
+     */
+    public function fieldSets(): array
+    {
+        if ($this->types === null) {
+            return [new FieldSet($this->fields, list: true)];
+        }
+
+        return array_map(fn (BlockType $type): FieldSet => new FieldSet($type->getFields(), list: true, type: $type->id()), $this->types);
     }
 
     protected function typeDefinition(): array

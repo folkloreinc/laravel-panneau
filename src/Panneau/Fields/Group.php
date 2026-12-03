@@ -2,6 +2,9 @@
 
 namespace Panneau\Fields;
 
+use Panneau\Contracts\Fields\NestsFields;
+use Panneau\Fields\Concerns\WalksFieldSets;
+use Panneau\Fields\Traversal\FieldSet;
 use Panneau\Forms\Form;
 use Panneau\Forms\RuleSet;
 use Panneau\Forms\SaveContext;
@@ -16,8 +19,10 @@ use Panneau\Forms\ValidationContext;
  * A localized group has a group per locale: `{ "fr": { … }, "en": null }`, each serialized,
  * validated and prepared as a group.
  */
-class Group extends Field
+class Group extends Field implements NestsFields
 {
+    use WalksFieldSets;
+
     /**
      * @var list<Field>
      *
@@ -46,6 +51,11 @@ class Group extends Field
     public function getFields(): array
     {
         return $this->fields;
+    }
+
+    public function fieldSets(): array
+    {
+        return [new FieldSet($this->fields)];
     }
 
     protected function typeDefinition(): array

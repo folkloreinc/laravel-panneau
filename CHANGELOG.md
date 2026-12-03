@@ -6,9 +6,18 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
+### Breaking changes
+
+- `Field::localized()` gains a second parameter: `localized(bool $localized = true, bool $strict = false)` (decision 0034, #341). **To upgrade:** a field type that overrides `localized()` adds the `bool $strict = false` parameter to its signature.
+
 ### Changed
 
 - The internals of `EloquentRepository`, `MediathequeRepository`, `ResourceRegistry` and `Filter` are marked `@internal`, with no change of behaviour. What stays public is listed under "Public API" in `docs/architecture.md`: the methods of the repositories' contracts, `EloquentRepository::for()` and the documented methods to override (`fill()`, `slugQuery()`, `searchedColumn()`, `scoutSearch()`, `searchesWithScout()`, `maxAggregatedInMemory()`, `aggregateColumn()`, `aggregatedColumns()`, `truncatedDate()`, and `ingest()` and `replace()` of `MediathequeRepository`), `all()`, `find()`, `resolve()`, `repository()` and `mediaLibraries()` of `ResourceRegistry`, and the builders of filters (#386).
+
+### Added
+
+- The contract of a field that holds fields, `Panneau\Contracts\Fields\NestsFields`: `fieldSets()` gives the sets of fields it can hold (`FieldSet`), and `levels($value)` those of one value (`FieldLevel`). The trait `Panneau\Fields\Concerns\WalksFieldSets` gives `levels()` from `fieldSets()`, so a container of a plugin only says what it holds. `Group` and `Repeater` implement it. The traversal that walks them (`Panneau\Fields\Traversal\Traversal`, internal) is there, and nothing uses it yet: rules, extraction, preparation, serialization and references move to it in the next pull requests (decision 0034, #341).
+- `localized(strict: true)`: every array read from an item is keyed by locale, for a localized field whose value has a key that is also a configured locale (the `id` of a relation, with Indonesian). Without it, a stored value that isn't keyed by a configured locale will be read as one value. It has no effect until the traversal reads values (decision 0034, #341).
 
 ### Removed
 
