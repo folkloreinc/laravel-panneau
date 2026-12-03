@@ -3,6 +3,7 @@
 namespace Panneau\Fields\Traversal;
 
 use Closure;
+use Illuminate\Container\Container;
 use Panneau\Contracts\Fields\NestsFields;
 use Panneau\Fields\Field;
 
@@ -22,6 +23,16 @@ final class Traversal
      * @param  list<string>  $locales  The locales of the panel.
      */
     public function __construct(private readonly array $locales) {}
+
+    /**
+     * The traversal of the current panel, with its locales.
+     */
+    public static function current(): self
+    {
+        $container = Container::getInstance();
+
+        return $container->bound(self::class) ? $container->make(self::class) : new self([]);
+    }
 
     /**
      * Visits each value of each field.
@@ -233,7 +244,8 @@ final class Traversal
      *
      * A `stdClass` or an `ArrayObject` is read as an array. The value is keyed by locale when it
      * is an empty array, or an array that isn't a list and has a configured locale among its
-     * keys; with `localized(strict: true)`, every array is.
+     * keys; with `localized(strict: true)`, every array is. Without configured locales (a field
+     * used outside a panel), every array that isn't a list is.
      *
      * @return array<array-key, mixed>|null
      */
@@ -256,6 +268,10 @@ final class Traversal
         if (array_is_list($value)) {
             return null;
         }
+        // Outside a panel, no locales are known: an object is one of locales
+        if ($this->locales === []) {
+            return $value;
+        }
         foreach ($this->locales as $locale) {
             if (array_key_exists($locale, $value)) {
                 return $value;
@@ -276,21 +292,20 @@ final class Traversal
             return $visitor->leave($node);
         }
 
-        $sets = $field->fieldSets();
-        $list = count($sets) > 0 && $sets[0]->list;
         $rebuilt = [];
-        $found = false;
+        $list = null;
         foreach ($field->levels($node->value) as $level) {
-            $found = true;
-            $prefix = $node->path.($level->index !== null ? '.'.$level->index : '').'.';
-            $values = [...$level->keeps, ...$this->level($level, $visitor, $prefix, $node, $node->locale, $node->depth + 1)];
+            $list = $level->index !== null;
+            $prefix = $list ? $node->path.'.'.$level->index.'.' : $node->path.'.';
+            $values = $level->keeps + $this->level($level, $visitor, $prefix, $node, $node->locale, $node->depth + 1);
             if (! $list) {
                 $rebuilt = $values;
                 break;
             }
             $rebuilt[] = $values;
         }
-        if (! $found && ! ($list && is_iterable($node->value))) {
+        // No level: the value isn't one of the field, unless it is a list without blocks
+        if ($list === null && ! (is_iterable($node->value) && ($field->fieldSets()[0] ?? null)?->list === true)) {
             return $visitor->leave($node);
         }
 

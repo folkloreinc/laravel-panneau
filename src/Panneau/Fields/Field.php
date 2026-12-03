@@ -6,6 +6,8 @@ use Closure;
 use DateTimeInterface;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Validation\Rule as LaravelRule;
+use Panneau\Fields\Traversal\Traversal;
+use Panneau\Fields\Traversal\Visitors\SerializeValues;
 use Panneau\Forms\Condition;
 use Panneau\Forms\FieldCheck;
 use Panneau\Forms\FormMode;
@@ -686,23 +688,20 @@ abstract class Field
     }
 
     /**
-     * Turns a value read from an item into its JSON form.
+     * Turns a value read from an item into its JSON form, through the traversal of nested fields
+     * (decision 0034): each locale of a localized field, and each value of the fields it holds.
+     * A field type changes the form of one value in `serializeValue()`.
      */
-    public function serialize(mixed $value): mixed
+    final public function serialize(mixed $value): mixed
     {
-        // The locales of a value decoded from JSON as an object, or cast to an `ArrayObject`
-        if ($this->localized && ($value instanceof \stdClass || $value instanceof \ArrayObject)) {
-            $value = $value instanceof \ArrayObject ? $value->getArrayCopy() : get_object_vars($value);
-        }
-        if ($this->localized && is_array($value)) {
-            return array_map(fn (mixed $localized): mixed => $this->serializeValue($localized), $value);
-        }
-
-        return $this->serializeValue($value);
+        return Traversal::current()->value($this, $value, new SerializeValues(
+            static fn (Field $field, mixed $value): mixed => $field->serializeValue($value),
+        ));
     }
 
     /**
-     * Turns one value (one locale of a localized field) into its JSON form.
+     * Turns one value (one locale of a localized field) into its JSON form. The value of a
+     * field that holds fields (`NestsFields`) is rebuilt from them, already serialized.
      */
     protected function serializeValue(mixed $value): mixed
     {
