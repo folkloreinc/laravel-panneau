@@ -246,15 +246,25 @@ class RolesModuleTest extends TestCase
         $this->assertSame('Grace Hopper', $user->fresh()?->name);
     }
 
-    public function test_the_role_command_sets_the_roles_of_a_user(): void
+    public function test_the_user_command_sets_the_roles_of_a_user(): void
     {
         $user = new User;
         $user->forceFill(['name' => 'Ada', 'email' => 'ada@example.com', 'password' => 'secret'])->save();
 
-        $this->artisan('panneau:role', ['user' => 'ada@example.com', 'roles' => ['admin']])->assertSuccessful();
-        $this->artisan('panneau:role', ['user' => (string) $user->getKey(), '--grant' => ['prizes.update']])->assertSuccessful();
-        $this->artisan('panneau:role', ['user' => 'ada@example.com', 'roles' => ['owner']])->assertFailed();
-        $this->artisan('panneau:role', ['user' => 'nobody@example.com', 'roles' => ['admin']])->assertFailed();
+        $this->artisan('panneau:user', ['action' => 'edit', 'user' => 'ada@example.com', '--role' => ['admin'], '--no-interaction' => true])->assertSuccessful();
+        $this->artisan('panneau:user', ['action' => 'edit', 'user' => (string) $user->getKey(), '--grant' => ['prizes.update'], '--no-interaction' => true])->assertSuccessful();
+        $this->artisan('panneau:user', ['action' => 'edit', 'user' => 'ada@example.com', '--role' => ['owner'], '--no-interaction' => true])
+            ->expectsOutputToContain('Unknown roles or permissions: owner.')
+            ->assertFailed();
+        $this->artisan('panneau:user', ['action' => 'edit', 'user' => 'ada@example.com', '--grant' => ['prizes.delete'], '--no-interaction' => true])->assertFailed();
+        $this->artisan('panneau:user', ['action' => 'edit', 'user' => 'nobody@example.com', '--role' => ['admin'], '--no-interaction' => true])->assertFailed();
+        $this->artisan('panneau:user', ['action' => 'list'])->expectsOutputToContain('prizes.update')->assertSuccessful();
+        // A new user gets their roles, and loses them when deleted
+        $this->artisan('panneau:user', ['action' => 'create', 'user' => 'grace@example.com', '--name' => 'Grace', '--role' => ['manager', 'client'], '--generate' => true, '--no-interaction' => true])->assertSuccessful();
+        $grace = User::query()->where('email', 'grace@example.com')->firstOrFail();
+        $this->assertEqualsCanonicalizing(['manager', 'client'], $this->app->make(RoleManager::class)->rolesOf($grace));
+        $this->artisan('panneau:user', ['action' => 'delete', 'user' => 'grace@example.com', '--force' => true])->assertSuccessful();
+        $this->assertDatabaseMissing('panneau_role_user', ['user_id' => (string) $grace->getKey()]);
 
         $manager = $this->app->make(RoleManager::class);
         $this->assertSame(['admin'], $manager->rolesOf($user));

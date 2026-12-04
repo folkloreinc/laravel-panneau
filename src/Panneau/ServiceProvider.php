@@ -27,7 +27,7 @@ use Panneau\Console\ConvertMoneyCommand;
 use Panneau\Console\ConvertPhonesCommand;
 use Panneau\Console\InstallCommand;
 use Panneau\Console\PruneUploadsCommand;
-use Panneau\Console\RoleCommand;
+use Panneau\Console\UserCommand;
 use Panneau\Context\Context;
 use Panneau\Context\ContextRegistry;
 use Panneau\Contracts\EmbedResolver;
@@ -175,7 +175,7 @@ class ServiceProvider extends BaseServiceProvider
         }
 
         if ($this->app->runningInConsole()) {
-            $this->commands([InstallCommand::class, PruneUploadsCommand::class, RoleCommand::class, AgentTokenCommand::class, ConvertPhonesCommand::class, ConvertMoneyCommand::class, ConvertAddressesCommand::class]);
+            $this->commands([InstallCommand::class, PruneUploadsCommand::class, UserCommand::class, AgentTokenCommand::class, ConvertPhonesCommand::class, ConvertMoneyCommand::class, ConvertAddressesCommand::class]);
         }
     }
 

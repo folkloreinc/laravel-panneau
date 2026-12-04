@@ -17,7 +17,7 @@ Laravel-specific decision records for Panneau 5. Shared decisions (versioning, p
 | [0011](0011-slug-checks.md) | Slugs check their value through the repository, and saving checks it again | Accepted |
 | [0012](0012-embeds-and-more-field-types.md) | Embeds come from an allowlist of oEmbed providers, and saving resolves them again | Accepted |
 | [0013](0013-upgrade-from-1x.md) | The upgrade from 1.x reads the project without running it, and never loses a file | Accepted; amended by [0035](0035-capped-upgrade-and-small-public-api.md) |
-| [0014](0014-roles-module.md) | An optional roles module on Policies and the Gate, without spatie/laravel-permission | Accepted |
+| [0014](0014-roles-module.md) | An optional roles module on Policies and the Gate, without spatie/laravel-permission | Accepted; amended by [0036](0036-panneau-user-command.md) |
 | [0015](0015-current-context.md) | The context is checked param by param, through the repositories, on every request | Proposed |
 | [0016](0016-password-reset-and-email-verification.md) | Password reset and email verification send Panneau's own emails, to pages of the app | Proposed |
 | [0017](0017-two-factor-authentication.md) | Two-factor authentication on Fortify's trait and actions, required by config, ability or role | Proposed |
@@ -39,3 +39,4 @@ Laravel-specific decision records for Panneau 5. Shared decisions (versioning, p
 | [0033](0033-several-panels.md) | Several panels per app, declared with `Panneau::panel()`, configured under `panneau.panels`, and read through the current panel | Proposed |
 | [0034](0034-one-traversal-of-nested-fields.md) | One traversal of nested fields, on the server and on the client: fields say what they hold, and every purpose is a visitor | Accepted |
 | [0035](0035-capped-upgrade-and-small-public-api.md) | The upgrade from 1.x is capped, and the public API of 5.0 is small | Proposed |
+| [0036](0036-panneau-user-command.md) | One command for the users of the admin, through the guard's provider and Fortify's actions | Proposed |

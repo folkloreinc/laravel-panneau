@@ -6,6 +6,17 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
+**To upgrade:** `panneau:role` is removed. A script or a doc that ran `php artisan panneau:role {user} {roles*} --grant=…` runs `php artisan panneau:user edit {user} --role=… --grant=…`.
+
+### Added
+
+- `php artisan panneau:user`, one command for the users of the admin, with an action: `list`, `create {email}`, `edit {user}`, `delete {user}` and `reset {user}`, and a menu without one (decision 0036). The users are those of the user provider of `panneau.auth.guard`, by id or email, so a separate guard works; listing and deleting need an Eloquent provider. `create` and `edit` take `--name`, `--email` (edit), `--role=*` and `--grant=*` (with the checks of `panneau:role`), and a password typed hidden or generated (`--generate`, shown once; `edit --password` asks for it). `delete` asks to confirm, or takes `--force`. `reset` prints a link to the app's page (`{path}/auth/reset-password`) with a token of the broker of `panneau.auth.passwords`, or emails it with `--send`, Panneau's `ResetPassword` notification: it needs the `panneau` mode with `password_reset`, and a user the `viewPanneau` gate lets in; in the `external` mode it fails and points to `edit --password`. Every action runs without interaction when its arguments and options are given (#409).
+- `panneau.auth.create_user_using`: the Fortify action (`CreatesNewUsers`) that creates the users of `panneau:user create`. The default, `Panneau\Auth\CreateUser`, saves an Eloquent user of the guard's provider with a name, an email unique in its table and a password that follows `Password::defaults()`, with its address verified. `panneau:user edit` saves the name and the email with `update_profile_using`, and the password with `reset_password_using`, which logs out the browsers the user is remembered in (#409).
+
+### Removed
+
+- `panneau:role`: `panneau:user edit {user} --role=… --grant=…` does what it did (#409).
+
 ## [5.0.0-alpha.38] - 2026-12-04
 
 Goes with `@panneau/*` `5.0.0-alpha.63` or later, whose protocol the tests now follow: earlier versions read `"open": "show"` as a value they don't know, and open the items in their form.

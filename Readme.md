@@ -62,6 +62,16 @@ The alphas of `laravel-panneau` go with the alphas of `@panneau/*`: upgrade both
 | 5.0.0-alpha.2 | 5.0.0-alpha.2 |
 | 5.0.0-alpha.1 | 5.0.0-alpha.1 |
 
+## Commands
+
+| Command | What it does |
+|---|---|
+| `panneau:install` | Installs Panneau in a project, or upgrades a 1.x project (`--upgrade`, `--check`). `--agents` sets up the MCP server. |
+| `panneau:user` | Lists, creates, edits and deletes the users of the admin, and gives them a password reset link (`list`, `create`, `edit`, `delete`, `reset`). See [Auth](docs/architecture.md#auth). |
+| `panneau:agent-token` | Makes a personal token for the MCP server. See [the MCP server](docs/mcp.md). |
+| `panneau:prune-uploads` | Deletes the expired direct uploads. Schedule it. |
+| `panneau:convert-phones`, `panneau:convert-money`, `panneau:convert-addresses` | Convert the values of older columns to the format of the fields. |
+
 ## Development
 
 ```bash

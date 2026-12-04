@@ -6,6 +6,7 @@ use Panneau\Agents\Tools\GetItem;
 use Panneau\Agents\Tools\RunAction;
 use Panneau\Agents\Tools\SaveItem;
 use Panneau\Agents\Tools\UploadFile;
+use Panneau\Auth\CreateUser;
 use Panneau\Auth\ResetUserPassword;
 use Panneau\Auth\UpdateUserPassword;
 use Panneau\Auth\UpdateUserProfileInformation;
@@ -116,6 +117,13 @@ return [
         // ResetsUserPasswords), such as the site's App\Actions\Fortify\ResetUserPassword. The
         // default follows Password::defaults() and saves an Eloquent user.
         'reset_password_using' => ResetUserPassword::class,
+
+        // The Fortify action that creates a user of `php artisan panneau:user create`
+        // (Laravel\Fortify\Contracts\CreatesNewUsers), such as the site's
+        // App\Actions\Fortify\CreateNewUser. It gets a name, an email and a password (with its
+        // password_confirmation). The default follows Password::defaults() and saves an Eloquent
+        // user of the guard's provider, with its address verified.
+        'create_user_using' => CreateUser::class,
 
         // "panneau" mode: users whose address isn't verified (MustVerifyEmail) are refused by
         // the API until they open the link of a verification email. The app has a page that

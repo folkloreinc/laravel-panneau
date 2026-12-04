@@ -4,6 +4,7 @@ namespace Panneau\Tests\Feature\Console;
 
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Artisan;
+use Panneau\Auth\CreateUser;
 use Panneau\Auth\ResetUserPassword;
 use Panneau\Auth\UpdateUserPassword;
 use Panneau\Auth\UpdateUserProfileInformation;
@@ -1117,6 +1118,7 @@ class UpgradeCommandTest extends TestCase
             'password_reset' => false,
             'passwords' => null,
             'reset_password_using' => ResetUserPassword::class,
+            'create_user_using' => CreateUser::class,
             'email_verification' => false,
             'two_factor' => false,
             'two_factor_required' => false,
