@@ -84,7 +84,7 @@ final class DashboardWidgetController
                 ? new WidgetRequest($id, $place['page'], period: $this->periodOf($widget, $this->dashboard->pagePeriod($user, $place['page']), $period), params: $params)
                 : null;
         }
-        if ($widget === null || $widgetRequest === null || $widget->readsResources()) {
+        if ($widget === null || $widget->readsResources()) {
             return Problem::response(404, detail: __('This widget is not on your dashboard.'));
         }
         $data = $this->dashboard->data($widget, $user, $widgetRequest);
