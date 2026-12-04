@@ -246,15 +246,16 @@ class RolesModuleTest extends TestCase
         $this->assertSame('Grace Hopper', $user->fresh()?->name);
     }
 
-    public function test_the_role_command_sets_the_roles_of_a_user(): void
+    public function test_the_user_command_sets_the_roles_of_a_user(): void
     {
         $user = new User;
         $user->forceFill(['name' => 'Ada', 'email' => 'ada@example.com', 'password' => 'secret'])->save();
 
-        $this->artisan('panneau:role', ['user' => 'ada@example.com', 'roles' => ['admin']])->assertSuccessful();
-        $this->artisan('panneau:role', ['user' => (string) $user->getKey(), '--grant' => ['prizes.update']])->assertSuccessful();
-        $this->artisan('panneau:role', ['user' => 'ada@example.com', 'roles' => ['owner']])->assertFailed();
-        $this->artisan('panneau:role', ['user' => 'nobody@example.com', 'roles' => ['admin']])->assertFailed();
+        $this->artisan('panneau:user', ['action' => 'edit', 'user' => 'ada@example.com', '--role' => ['admin']])->assertSuccessful();
+        $this->artisan('panneau:user', ['action' => 'edit', 'user' => (string) $user->getKey(), '--grant' => ['prizes.update']])->assertSuccessful();
+        $this->artisan('panneau:user', ['action' => 'edit', 'user' => 'ada@example.com', '--role' => ['owner']])->expectsOutputToContain('Unknown roles or permissions: owner.')->assertFailed();
+        $this->artisan('panneau:user', ['action' => 'edit', 'user' => 'ada@example.com', '--grant' => ['prizes.delete']])->expectsOutputToContain('Unknown roles or permissions: prizes.delete.')->assertFailed();
+        $this->artisan('panneau:user', ['action' => 'edit', 'user' => 'nobody@example.com', '--role' => ['admin']])->expectsOutputToContain('No user "nobody@example.com".')->assertFailed();
 
         $manager = $this->app->make(RoleManager::class);
         $this->assertSame(['admin'], $manager->rolesOf($user));
