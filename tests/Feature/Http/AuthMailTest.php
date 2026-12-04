@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use Orchestra\Testbench\Attributes\WithMigration;
+use Panneau\Auth\AuthMail;
 use Panneau\Auth\Notifications\ResetPassword;
 use Panneau\Auth\Notifications\VerifyEmail;
 use Panneau\Tests\TestCase;
@@ -153,6 +154,32 @@ class AuthMailTest extends TestCase
         $this->mails();
 
         Log::shouldNotHaveReceived('warning');
+    }
+
+    public function test_invitations_alone_are_checked(): void
+    {
+        $this->app['env'] = 'production';
+        $this->app['config']->set('mail.default', 'log');
+        $this->app['config']->set('mail.mailers.log', ['transport' => 'log']);
+        $this->app['config']->set('panneau.auth.password_reset', false);
+        $this->app['config']->set('panneau.auth.invitations', true);
+
+        $this->assertStringContainsString('the "log" transport', (string) $this->app->make(AuthMail::class)->problem());
+    }
+
+    public function test_create_invite_fails_when_emails_go_nowhere(): void
+    {
+        Notification::fake();
+        $this->app['env'] = 'production';
+        $this->app['config']->set('mail.default', 'log');
+        $this->app['config']->set('mail.mailers.log', ['transport' => 'log']);
+        $this->app['config']->set('panneau.auth.invitations', true);
+
+        $this->artisan('panneau:user', ['action' => 'create', 'user' => 'grace@example.com', '--name' => 'Grace', '--invite' => true, '--no-interaction' => true])
+            ->expectsOutputToContain('the mailer "log" of mail.default has the "log" transport')
+            ->assertFailed();
+        Notification::assertNothingSent();
+        $this->assertNull(User::query()->where('email', 'grace@example.com')->first());
     }
 
     public function test_reset_send_fails_when_emails_go_nowhere(): void

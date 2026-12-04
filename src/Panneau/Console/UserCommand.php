@@ -14,6 +14,7 @@ use InvalidArgumentException;
 use LogicException;
 use Panneau\Auth\AdminUsers;
 use Panneau\Auth\AuthMail;
+use Panneau\Auth\Invitations;
 use Panneau\Auth\PasswordResetLinks;
 use Panneau\Panels\Panels;
 use Panneau\Roles\RoleManager;
@@ -31,6 +32,7 @@ use function Laravel\Prompts\text;
  * without interaction when its arguments and options are given.
  *
  *     php artisan panneau:user create ada@example.com --name=Ada --role=admin --generate
+ *     php artisan panneau:user create ada@example.com --name=Ada --role=admin --invite
  *     php artisan panneau:user reset ada@example.com --send
  */
 final class UserCommand extends Command
@@ -52,12 +54,13 @@ final class UserCommand extends Command
         {--grant=* : create, edit: a permission of panneau.roles.grantable to grant, replacing their grants}
         {--password : edit: set a new password, asked for}
         {--generate : create, edit: generate the password, and show it once}
-        {--send : reset: email the link rather than print it}
+        {--invite : create: email an invitation to choose their password, rather than set one}
+        {--send : reset: email the link rather than print it, or a new invitation to a user that has not accepted}
         {--force : delete: do not ask to confirm}';
 
-    protected $description = 'List, create, edit and delete the users of the admin, or make a password reset link';
+    protected $description = 'List, create, invite, edit and delete the users of the admin, or make a password reset link';
 
-    public function handle(AdminUsers $users, RoleManager $roles, PasswordResetLinks $links, Gate $gate, Validator $validator): int
+    public function handle(AdminUsers $users, RoleManager $roles, PasswordResetLinks $links, Invitations $invitations, Gate $gate, Validator $validator): int
     {
         $action = $this->argument('action');
         if ($action === null) {
@@ -77,10 +80,10 @@ final class UserCommand extends Command
         try {
             return match ($action) {
                 'list' => $this->list($users, $roles),
-                'create' => $this->create($users, $roles, $validator),
+                'create' => $this->create($users, $roles, $invitations, $gate, $validator),
                 'edit' => $this->edit($users, $roles, $validator),
                 'delete' => $this->delete($users),
-                'reset' => $this->reset($users, $links, $gate),
+                'reset' => $this->reset($users, $links, $invitations, $gate),
             };
         } catch (ValidationException $exception) {
             foreach ($exception->errors() as $messages) {
@@ -128,9 +131,20 @@ final class UserCommand extends Command
         return self::SUCCESS;
     }
 
-    private function create(AdminUsers $users, RoleManager $roles, Validator $validator): int
+    private function create(AdminUsers $users, RoleManager $roles, Invitations $invitations, Gate $gate, Validator $validator): int
     {
         $interactive = $this->input->isInteractive();
+        $invite = (bool) $this->option('invite');
+        if ($invite) {
+            if ($this->option('generate')) {
+                throw new InvalidArgumentException('--invite and --generate: the invited user chooses their password.');
+            }
+            $unavailable = $invitations->unavailable();
+            if ($unavailable !== null) {
+                throw new LogicException($unavailable);
+            }
+            $this->ensureMailSends();
+        }
         $email = $this->argument('user');
         if (! is_string($email) || $email === '') {
             if (! $interactive) {
@@ -146,6 +160,14 @@ final class UserCommand extends Command
             $name = text('Name', required: true);
         }
         [$roleNames, $grants] = $this->rolesAndGrants($roles, $interactive);
+        if ($invite) {
+            $user = $invitations->invite($email, $name, roles: $roleNames, grants: $grants);
+            $this->components->info(sprintf('Sent an invitation to "%s" (id %s).', $email, $user->getAuthIdentifier()));
+            $this->details($users, $roles, $user, null);
+            $this->warnIfRefused($gate, $user, $email);
+
+            return self::SUCCESS;
+        }
         $generated = (bool) $this->option('generate');
         $password = $generated ? $users->generatePassword() : $this->askPassword($validator, 'Give --generate to create a user without interaction.');
 
@@ -225,14 +247,27 @@ final class UserCommand extends Command
         return self::SUCCESS;
     }
 
-    private function reset(AdminUsers $users, PasswordResetLinks $links, Gate $gate): int
+    private function reset(AdminUsers $users, PasswordResetLinks $links, Invitations $invitations, Gate $gate): int
     {
+        // A user that hasn't accepted their invitation gets a new one
+        $user = null;
+        if ($this->option('send') && $invitations->unavailable() === null) {
+            $user = $this->findUser($users);
+            if ($invitations->pending($user)) {
+                $this->ensureMailSends();
+                $invitations->send($user);
+                $this->components->info(sprintf('Sent a new invitation to "%s".', $user->getEmailForVerification()));
+                $this->warnIfRefused($gate, $user, $user->getEmailForVerification());
+
+                return self::SUCCESS;
+            }
+        }
         $unavailable = $links->unavailable();
         if ($unavailable !== null) {
-            $user = $this->argument('user');
-            throw new LogicException($unavailable.sprintf(' To set a password, run: php artisan panneau:user edit %s --password', is_string($user) ? $user : '{user}'));
+            $argument = $this->argument('user');
+            throw new LogicException($unavailable.sprintf(' To set a password, run: php artisan panneau:user edit %s --password', is_string($argument) ? $argument : '{user}'));
         }
-        $user = $this->findUser($users);
+        $user ??= $this->findUser($users);
         if (! $user instanceof CanResetPassword) {
             throw new LogicException(sprintf('%s does not implement %s.', $user::class, CanResetPassword::class));
         }
@@ -242,10 +277,7 @@ final class UserCommand extends Command
         }
 
         if ($this->option('send')) {
-            $problem = $this->laravel->make(AuthMail::class)->problem();
-            if ($problem !== null) {
-                throw new LogicException($problem.' The link is printed without --send.');
-            }
+            $this->ensureMailSends(' The link is printed without --send.');
             $links->send($user);
             $this->components->info(sprintf('Sent a password reset link to "%s".', $user->getEmailForPasswordReset()));
 
@@ -255,6 +287,25 @@ final class UserCommand extends Command
         $this->line($links->create($user));
 
         return self::SUCCESS;
+    }
+
+    private function ensureMailSends(string $hint = ''): void
+    {
+        $problem = $this->laravel->make(AuthMail::class)->problem();
+        if ($problem !== null) {
+            throw new LogicException($problem.$hint);
+        }
+    }
+
+    /**
+     * The invitation is sent, but the gate would refuse it: the roles may come later.
+     */
+    private function warnIfRefused(Gate $gate, Authenticatable $user, string $email): void
+    {
+        $panel = $this->laravel->make(Panels::class)->current();
+        if ($gate->forUser($user)->denies($panel->gate())) {
+            $this->components->warn(sprintf('The %s gate refuses "%s": they can accept the invitation once it allows them.', $panel->gate(), $email));
+        }
     }
 
     private function findUser(AdminUsers $users): Authenticatable

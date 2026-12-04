@@ -41,3 +41,4 @@ Laravel-specific decision records for Panneau 5. Shared decisions (versioning, p
 | [0035](0035-capped-upgrade-and-small-public-api.md) | The upgrade from 1.x is capped, and the public API of 5.0 is small | Proposed |
 | [0036](0036-user-command.md) | One command for the users of an admin, on the guard's user provider and Fortify's actions | Proposed |
 | [0037](0037-mailer-of-panneaus-emails.md) | Panneau's emails go through the site's mailer, or one of their own, and say when they go nowhere | Proposed |
+| [0038](0038-invitations.md) | Invitations, with a link where the user chooses their password | Proposed |
