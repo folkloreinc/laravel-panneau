@@ -13,6 +13,7 @@ use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use LogicException;
 use Panneau\Auth\AdminUsers;
+use Panneau\Auth\AuthMail;
 use Panneau\Auth\PasswordResetLinks;
 use Panneau\Panels\Panels;
 use Panneau\Roles\RoleManager;
@@ -241,6 +242,10 @@ final class UserCommand extends Command
         }
 
         if ($this->option('send')) {
+            $problem = $this->laravel->make(AuthMail::class)->problem();
+            if ($problem !== null) {
+                throw new LogicException($problem.' The link is printed without --send.');
+            }
             $links->send($user);
             $this->components->info(sprintf('Sent a password reset link to "%s".', $user->getEmailForPasswordReset()));
 

@@ -20,6 +20,7 @@ use Laravel\Fortify\TwoFactorAuthenticationProvider as FortifyTwoFactorProvider;
 use Laravel\Mcp\Server as McpServer;
 use Laravel\Passport\Passport;
 use Panneau\Agents\Mcp\OAuth;
+use Panneau\Auth\AuthMail;
 use Panneau\Auth\Authorizer;
 use Panneau\Console\AgentTokenCommand;
 use Panneau\Console\ConvertAddressesCommand;
@@ -121,6 +122,8 @@ class ServiceProvider extends BaseServiceProvider
             return $app->make(is_string($store) ? $store : DatabaseRoleStore::class);
         });
         $this->app->singleton(RoleManager::class);
+        // It warns once per process
+        $this->app->singleton(AuthMail::class);
     }
 
     public function boot(): void
