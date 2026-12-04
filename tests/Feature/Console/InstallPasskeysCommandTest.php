@@ -100,8 +100,8 @@ class InstallPasskeysCommandTest extends TestCase
     {
         $model = $this->userModel();
 
+        // One expectation for the list: Laravel 12 matches each write once, and the list is one
         $this->artisan('panneau:install', ['--passkeys' => true])
-            ->expectsOutputToContain('passkeys.relying_party_id is "admin.example.com"')
             ->expectsOutputToContain('Run the migrations')
             ->assertSuccessful();
 
@@ -127,6 +127,7 @@ class InstallPasskeysCommandTest extends TestCase
 
         $this->artisan('panneau:install', ['--passkeys' => true])
             ->expectsOutputToContain('PASSKEYS ON')
+            ->expectsOutputToContain('passkeys.relying_party_id is "admin.example.com"')
             ->assertSuccessful();
 
         $this->assertSame($before, array_map($this->read(...), $files));
