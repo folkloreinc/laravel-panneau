@@ -19,6 +19,11 @@ final class Open
 {
     public const PREFIX = 'page:';
 
+    /**
+     * How the items open without the page.
+     */
+    private const OTHERWISE = ['panel', 'edit'];
+
     private string $otherwise = 'edit';
 
     private function __construct(private readonly string $page)
@@ -43,8 +48,8 @@ final class Open
      */
     public function otherwise(string $open): self
     {
-        if (! in_array($open, Resource::OPENS, true)) {
-            throw new InvalidArgumentException(sprintf('The items of the page "%s" otherwise open with %s: give "%s".', $this->page, json_encode($open), implode('" or "', Resource::OPENS)));
+        if (! in_array($open, self::OTHERWISE, true)) {
+            throw new InvalidArgumentException(sprintf('The items of the page "%s" otherwise open with %s: give "%s".', $this->page, json_encode($open), implode('" or "', self::OTHERWISE)));
         }
         $this->otherwise = $open;
 

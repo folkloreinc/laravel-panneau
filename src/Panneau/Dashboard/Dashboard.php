@@ -27,6 +27,7 @@ use Panneau\Resources\Open;
 use Panneau\Resources\RequestCache;
 use Panneau\Resources\Resource;
 use Panneau\Resources\ResourceRegistry;
+use Panneau\Resources\ResourceShow;
 
 /**
  * The widgets of the dashboards and the summaries, and their data (panneau-js decisions 0064 and
@@ -253,6 +254,80 @@ final class Dashboard
     }
 
     /**
+     * The widgets of the page of an item of a resource for a user, in order (panneau-js decision
+     * 0123): those whose ability they have, with the item once it is found (null while the
+     * definition is built). Empty for a resource whose items don't open their page.
+     *
+     * @return list<Widget>
+     */
+    public function showWidgets(?Authenticatable $user, Resource $resource, ?object $item = null): array
+    {
+        $widgets = $resource->open() === 'show' ? $this->showOf($resource)->getWidgets() : null;
+
+        return $widgets !== null
+            ? $this->filter($user, $widgets, sprintf('The page of an item of "%s"', $resource->id()), item: $item)
+            : [];
+    }
+
+    /**
+     * The `show` of a resource in the definition, for a user, its widgets checked as those of the
+     * dashboards: null when it has nothing to say, which is the read-only page of the item's
+     * fields, and for a resource whose items don't open their page.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function showDefinition(?Authenticatable $user, Resource $resource): ?array
+    {
+        if ($resource->open() !== 'show') {
+            return null;
+        }
+        $show = $this->showOf($resource);
+        $period = $show->getPeriod();
+        $definition = [];
+        if ($show->getWidgets() !== null) {
+            $definition['widgets'] = $this->definitionOf($user, $this->showWidgets($user, $resource), period: $period, overview: 'page of an item');
+        }
+        if ($period !== null) {
+            $definition['period'] = $period->toDefinition();
+        }
+        if (! $show->hasFields()) {
+            $definition['fields'] = false;
+        }
+
+        return $definition !== [] ? $definition : null;
+    }
+
+    /**
+     * The period of the page of an item of a resource: null without one.
+     */
+    public function showPeriod(Resource $resource): ?Period
+    {
+        return $this->showOf($resource)->getPeriod();
+    }
+
+    /**
+     * A widget of the page of an item for the user, by id, with the item for its ability.
+     */
+    public function findInShow(?Authenticatable $user, Resource $resource, string $id, object $item): ?Widget
+    {
+        foreach ($this->showWidgets($user, $resource, $item) as $widget) {
+            if ($widget->id() === $id) {
+                return $widget;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The page of an item of a resource: what `show()` returns.
+     */
+    public function showOf(Resource $resource): ResourceShow
+    {
+        return $resource->show(new ResourceShow);
+    }
+
+    /**
      * The summary of a resource: what `summary()` returns, as a `Summary`. Null for none.
      */
     private function summaryOf(Resource $resource): ?Summary
@@ -277,9 +352,11 @@ final class Dashboard
      * @param  \Panneau\Resources\Resource|null  $summary  The resource of a summary, or null for a
      *                                                     dashboard.
      * @param  Period|null  $period  The period of the dashboard or the summary.
+     * @param  string  $overview  What holds the widgets, in messages: `dashboard`, or `page of an
+     *                            item`.
      * @return list<array<string, mixed>>
      */
-    private function definitionOf(?Authenticatable $user, array $widgets, ?Resource $summary = null, ?Period $period = null): array
+    private function definitionOf(?Authenticatable $user, array $widgets, ?Resource $summary = null, ?Period $period = null, string $overview = 'dashboard'): array
     {
         $definitions = [];
         foreach ($widgets as $widget) {
@@ -288,7 +365,7 @@ final class Dashboard
                 throw new LogicException(sprintf('The widget "%s" follows a list (followsList()): only the widgets of the summary of a resource do.', $widget->id()));
             }
             if ($widget->getPeriod() !== null && $period === null) {
-                throw new LogicException(sprintf('The widget "%s" follows a period (period()), but its %s has none.', $widget->id(), $summary !== null ? 'summary' : 'dashboard'));
+                throw new LogicException(sprintf('The widget "%s" follows a period (period()), but its %s has none.', $widget->id(), $summary !== null ? 'summary' : $overview));
             }
             if ($name === null && $widget->getSources() !== []) {
                 $sources = $this->checkedSources($user, $widget, $period);
@@ -618,7 +695,7 @@ final class Dashboard
      * @param  list<Widget>|Closure  $declaration
      * @return list<Widget>
      */
-    private function filter(?Authenticatable $user, array|Closure $declaration, string $place, ?PageParams $params = null): array
+    private function filter(?Authenticatable $user, array|Closure $declaration, string $place, ?PageParams $params = null, ?object $item = null): array
     {
         $widgets = $declaration instanceof Closure
             ? $this->container->call($declaration, ['user' => $user])
@@ -634,7 +711,7 @@ final class Dashboard
             if (isset($result[$widget->id()])) {
                 throw new LogicException(sprintf('%s has two widgets "%s": ids are unique.', $place, $widget->id()));
             }
-            if ($this->allows($user, $widget->ability(), $params)) {
+            if ($this->allows($user, $widget->ability(), $params, $item)) {
                 $result[$widget->id()] = $widget;
             }
         }
@@ -724,7 +801,8 @@ final class Dashboard
 
     /**
      * The key of the data of a widget for a user and a request, in the current locale and
-     * context: the same id on two pages is two widgets.
+     * context: the same id on two pages is two widgets, and on the page of an item, one per item
+     * (its resource is in the request). The keys of the other widgets are as they were.
      */
     private function cacheKey(Widget $widget, ?Authenticatable $user, WidgetRequest $request): string
     {
@@ -748,6 +826,7 @@ final class Dashboard
             $request->period?->from,
             $request->period?->to,
             $request->params?->all(),
+            ...($request->itemId !== null ? [$request->itemId] : []),
         ]));
     }
 
@@ -832,16 +911,21 @@ final class Dashboard
      *
      * @param  string|(Closure(?Authenticatable): bool)|null  $ability
      */
-    private function allows(?Authenticatable $user, string|Closure|null $ability, ?PageParams $params = null): bool
+    private function allows(?Authenticatable $user, string|Closure|null $ability, ?PageParams $params = null, ?object $item = null): bool
     {
         if ($ability === null) {
             return true;
         }
         if ($ability instanceof Closure) {
             // Always given, null too: the container would otherwise try to build a `PageParams`
-            return $this->container->call($ability, ['user' => $user, 'params' => $params]) === true;
+            return $this->container->call($ability, ['user' => $user, 'params' => $params, 'item' => $item]) === true;
         }
+        $arguments = match (true) {
+            $params !== null => [$params],
+            $item !== null => [$item],
+            default => [],
+        };
 
-        return $this->container->make(Gate::class)->forUser($user)->allows($ability, $params !== null ? [$params] : []);
+        return $this->container->make(Gate::class)->forUser($user)->allows($ability, $arguments);
     }
 }

@@ -39,9 +39,9 @@ abstract class Resource
     public const ITEM_ACTIONS = ['show', 'edit', 'duplicate', 'delete'];
 
     /**
-     * What an item's title can open: `open()`.
+     * What an item's title can open: `open()`. `show` is its own page (`show()`).
      */
-    public const OPENS = ['panel', 'edit'];
+    public const OPENS = ['panel', 'edit', 'show'];
 
     /**
      * The key of an item, and of the body of a create, that holds its type, in a resource with
@@ -331,15 +331,28 @@ abstract class Resource
      * form, the default, or `panel`, its details in a panel next to the list. With `edit`, the
      * item's show route redirects to its form, and the app leaves out `show`; an item the user
      * can't update still opens in the panel. Return `panel` for items read more than edited
-     * (orders, submissions), or shown with their preview. Return `Open::page('content-stats')`
-     * for a page of the app about the item, whose one param is the item's id (panneau-js
-     * decision 0120): `"open": "page:content-stats"` in the definition.
+     * (orders, submissions), or shown with their preview. Return `show` for a page of its own,
+     * with widgets about the item, which `show()` describes (panneau-js decision 0123). Return
+     * `Open::page('content-stats')` for a page of the app about the item, whose one param is the
+     * item's id (panneau-js decision 0120): `"open": "page:content-stats"` in the definition.
+     * Pick `show` when that page is the item's own page, and `Open::page()` for anything else.
      *
-     * @return 'panel'|'edit'|Open
+     * @return 'panel'|'edit'|'show'|Open
      */
     public function open(): string|Open
     {
         return 'edit';
+    }
+
+    /**
+     * The page of an item, when `open()` returns `show` (panneau-js decision 0123): its widgets,
+     * their period, and whether it shows the item's fields. Returned untouched, the default, it
+     * is the read-only page of the item's fields. Configuring it while `open()` returns something
+     * else is an error when the definition is built.
+     */
+    public function show(ResourceShow $show): ResourceShow
+    {
+        return $show;
     }
 
     /**

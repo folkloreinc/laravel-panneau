@@ -548,6 +548,11 @@ final class DefinitionBuilder
         // Always written: its default changed in panneau-js decision 0082, and `@panneau/*` before it
         // opens items in the panel without it
         $definition['open'] = self::checkedOpen($resource, $resource->open());
+        // The page of an item (panneau-js decision 0123): left out when it has nothing to say
+        $show = $this->checkedShow($resource, $definition['open'], $user);
+        if ($show !== null) {
+            $definition['show'] = $show;
+        }
         // Left out when it is the default, so that definitions stay as they were
         $itemActions = self::checkedItemActions($resource, $resource->itemActions());
         if ($itemActions !== null) {
@@ -697,6 +702,32 @@ final class DefinitionBuilder
         }
 
         return $resources;
+    }
+
+    /**
+     * The `show` of a resource for a user (panneau-js decision 0123), checked: its widgets as
+     * those of a dashboard; a `show()` configured on a resource whose items don't open their page,
+     * which nobody would see; and a resource whose items open their page while no route of the
+     * panel reads them (`Panneau::resourceRoutes()` without `show` for it), which the page
+     * couldn't load.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function checkedShow(Resource $resource, string $open, ?Authenticatable $user): ?array
+    {
+        if ($open !== 'show') {
+            if ($this->dashboard->showOf($resource)->isConfigured()) {
+                throw new LogicException(sprintf('The resource "%s" describes the page of its items (show()), but its items open with "%s": return "show" from open().', $resource->id(), $open));
+            }
+
+            return null;
+        }
+        $routes = $this->authorizer->resourceRoutes();
+        if ($routes->any() && ! $routes->has($resource, 'show')) {
+            throw new LogicException(sprintf('The items of the resource "%s" open their page (open() returns "show"), but no route reads them: register the "show" resource route for it.', $resource->id()));
+        }
+
+        return $this->dashboard->showDefinition($user, $resource);
     }
 
     /**

@@ -148,7 +148,9 @@ interface Panneau
      * @param  list<string>|null  $resources  The ids of the resources, or null for all of them.
      * @param  list<string>|null  $only  The routes among `index`, `store`, `show`, `update`,
      *                                   `destroy`, `duplicate`, `actions`, `check` and
-     *                                   `aggregate`, or null for all of them.
+     *                                   `aggregate`, or null for all of them. `show` is the
+     *                                   item, with its header and the data of the widgets of its
+     *                                   page (panneau-js decision 0123).
      */
     public function resourceRoutes(?array $resources = null, ?array $only = null): void;
 

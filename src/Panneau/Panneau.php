@@ -46,6 +46,7 @@ use Panneau\Http\Controllers\DefinitionController;
 use Panneau\Http\Controllers\EmailVerificationController;
 use Panneau\Http\Controllers\EmbedController;
 use Panneau\Http\Controllers\FieldCheckController;
+use Panneau\Http\Controllers\ItemWidgetController;
 use Panneau\Http\Controllers\LocaleController;
 use Panneau\Http\Controllers\PasskeyController;
 use Panneau\Http\Controllers\PasswordConfirmationController;
@@ -536,7 +537,13 @@ class Panneau implements PanneauContract
             'aggregate' => fn () => $router->get('resources/{resource}/aggregate', AggregateController::class)
                 ->middleware(ThrottleRequests::using(AggregateController::RATE_LIMITER))
                 ->name('resources.aggregate'),
-            'show' => fn () => $router->get('resources/{resource}/{id}', [ResourceController::class, 'show'])->name('resources.show'),
+            // The item, and what its page reads (panneau-js decision 0123): its header and the
+            // data of its widgets
+            'show' => fn () => [
+                $router->get('resources/{resource}/{id}', [ResourceController::class, 'show'])->name('resources.show'),
+                $router->get('resources/{resource}/{id}/header', [ResourceController::class, 'header'])->name('resources.header'),
+                $router->get('resources/{resource}/{id}/widgets/{widget}', ItemWidgetController::class)->name('resources.widgets.show'),
+            ],
             'update' => fn () => $router->patch('resources/{resource}/{id}', [ResourceController::class, 'update'])->name('resources.update'),
             'destroy' => fn () => $router->delete('resources/{resource}/{id}', [ResourceController::class, 'destroy'])->name('resources.destroy'),
             'duplicate' => fn () => $router->post('resources/{resource}/{id}/duplicate', [ResourceController::class, 'duplicate'])->name('resources.duplicate'),
@@ -545,8 +552,11 @@ class Panneau implements PanneauContract
             if (! in_array($name, $only, true)) {
                 continue;
             }
-            $route = $register();
-            if ($resources !== null) {
+            $registered = $register();
+            if ($resources === null) {
+                continue;
+            }
+            foreach (is_array($registered) ? $registered : [$registered] as $route) {
                 $route->where('resource', implode('|', array_map(fn (string $id): string => preg_quote($id, '#'), $resources)));
             }
         }
