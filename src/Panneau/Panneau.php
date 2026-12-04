@@ -46,6 +46,7 @@ use Panneau\Http\Controllers\DefinitionController;
 use Panneau\Http\Controllers\EmailVerificationController;
 use Panneau\Http\Controllers\EmbedController;
 use Panneau\Http\Controllers\FieldCheckController;
+use Panneau\Http\Controllers\InvitationController;
 use Panneau\Http\Controllers\ItemWidgetController;
 use Panneau\Http\Controllers\LocaleController;
 use Panneau\Http\Controllers\PasskeyController;
@@ -315,7 +316,7 @@ class Panneau implements PanneauContract
      * With two-factor authentication, its challenge is outside too, and the routes of the account's
      * two-factor authentication are without the context; its changes need a recent password.
      *
-     * @param  array{passwordReset?: bool, emailVerification?: bool, twoFactor?: bool, passkeys?: bool, providers?: list<array{id: string, label: string, url: string}>}  $auth
+     * @param  array{passwordReset?: bool, emailVerification?: bool, invitations?: bool, twoFactor?: bool, passkeys?: bool, providers?: list<array{id: string, label: string, url: string}>}  $auth
      */
     private function registerAuthRoutes(Router $router, array $auth): void
     {
@@ -375,6 +376,10 @@ class Panneau implements PanneauContract
                 ->withoutMiddleware($outside)->middleware($throttle)->name('auth.password.forgot');
             $router->post('auth/password/reset', [PasswordResetController::class, 'reset'])
                 ->withoutMiddleware($outside)->middleware($throttle)->name('auth.password.reset');
+        }
+        if (($auth['invitations'] ?? false) === true) {
+            $router->post('auth/invitation', InvitationController::class)
+                ->withoutMiddleware($outside)->middleware($throttle)->name('auth.invitation');
         }
         if (($auth['emailVerification'] ?? false) === true) {
             $router->post('auth/email/verification', [EmailVerificationController::class, 'send'])

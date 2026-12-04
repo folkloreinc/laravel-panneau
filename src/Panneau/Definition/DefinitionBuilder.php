@@ -303,9 +303,9 @@ final class DefinitionBuilder
      *
      * In `panneau` mode, `account` is set (the account page, panneau-js decision 0050), and
      * `passwordReset`, `emailVerification`, `twoFactor` and `passkeys` when they are on (decisions
-     * 0048, 0049 and 0051).
+     * 0048, 0049 and 0051), and `invitations` (decision 0038 of this package).
      *
-     * @return array{mode: 'external'|'panneau', loginUrl: string|null, logoutUrl: string|null, account?: true, passwordReset?: true, emailVerification?: true, twoFactor?: true, passkeys?: true, providers?: list<array{id: string, label: string, url: string, icon?: string}>}
+     * @return array{mode: 'external'|'panneau', loginUrl: string|null, logoutUrl: string|null, account?: true, passwordReset?: true, emailVerification?: true, invitations?: true, twoFactor?: true, passkeys?: true, providers?: list<array{id: string, label: string, url: string, icon?: string}>}
      */
     public function auth(): array
     {
@@ -325,6 +325,9 @@ final class DefinitionBuilder
         }
         if ($mode === 'panneau' && $this->panels->config('auth.email_verification') === true) {
             $auth['emailVerification'] = true;
+        }
+        if ($mode === 'panneau' && $this->panels->config('auth.invitations') === true) {
+            $auth['invitations'] = true;
         }
 
         if ($mode === 'panneau' && $this->panels->config('auth.two_factor') === true) {

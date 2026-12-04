@@ -110,11 +110,22 @@ return [
         // that the viewPanneau gate allows in. The site's reset emails are left alone.
         'password_reset' => false,
 
-        // The mailer of Panneau's emails (the reset and the verification), a name of the mailers
-        // of config/mail.php. Null: the site's default mailer. For a project without an email
-        // service of its own, a shared mailer (a Mailgun domain). Outside the local and testing
-        // environments, a mailer that doesn't exist, or whose transport is "log" or "array", is
-        // logged as a warning once, and `panneau:user reset --send` fails.
+        // "panneau" mode: invitations. A user is created without a password anyone knows, and
+        // gets an email (Panneau\Auth\Notifications\Invitation) whose link opens the page of the
+        // app ({path}/auth/invitation), where they choose theirs and are logged in. Through
+        // `php artisan panneau:user create --invite`, and users allowed the invitePanneauUsers
+        // gate. Users that haven't accepted are those whose address isn't verified: the user
+        // model must implement MustVerifyEmail, with the email_verified_at column.
+        'invitations' => false,
+
+        // Minutes that the link of an invitation lasts: 7 days.
+        'invitation_expire' => 10080,
+
+        // The mailer of Panneau's emails (the reset, the verification and the invitations), a
+        // name of the mailers of config/mail.php. Null: the site's default mailer. For a project
+        // without an email service of its own, a shared mailer (a Mailgun domain). Outside the
+        // local and testing environments, a mailer that doesn't exist, or whose transport is
+        // "log" or "array", is logged as a warning once, and `panneau:user reset --send` fails.
         'mailer' => null,
 
         // The sender of Panneau's emails: ['address' => …, 'name' => …], as mail.from. Null: the

@@ -15,9 +15,10 @@ use Psr\Log\LoggerInterface;
  * `panneau.auth.mail_from`, null by default for the site's default mailer and `mail.from`. The
  * notifications of `Panneau\Auth\Notifications` go through `prepare()`.
  *
- * Outside the `local` and `testing` environments, with the password reset or the email
- * verification on, a mailer that doesn't exist, or whose transport is `log` or `array`, sends
- * nothing: `problem()` says so, and the first email of a process logs it as a warning.
+ * Outside the `local` and `testing` environments, with the password reset, the email
+ * verification or the invitations on, a mailer that doesn't exist, or whose transport is `log`
+ * or `array`, sends nothing: `problem()` says so, and the first email of a process logs it as a
+ * warning.
  *
  * @internal
  */
@@ -92,13 +93,15 @@ final class AuthMail
 
     /**
      * Why Panneau's emails go nowhere, or null: outside the `local` and `testing` environments,
-     * with the password reset or the email verification on, a mailer that doesn't exist or whose
-     * transport is `log` or `array`.
+     * with the password reset, the email verification or the invitations on, a mailer that
+     * doesn't exist or whose transport is `log` or `array`.
      */
     public function problem(): ?string
     {
         if ($this->app->environment('local', 'testing')
-            || ($this->panels->config('auth.password_reset') !== true && $this->panels->config('auth.email_verification') !== true)) {
+            || ($this->panels->config('auth.password_reset') !== true
+                && $this->panels->config('auth.email_verification') !== true
+                && $this->panels->config('auth.invitations') !== true)) {
             return null;
         }
         $configured = $this->mailer();

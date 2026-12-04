@@ -26,6 +26,12 @@ final class RoleManager
      */
     public const ASSIGN = 'roles.assign';
 
+    /**
+     * The ability to invite users to the admin (decision 0038), which a role with it, or with
+     * `*`, has.
+     */
+    public const INVITE = 'invitePanneauUsers';
+
     public function __construct(
         private readonly Config $config,
         private readonly RoleStore $store,
@@ -233,13 +239,13 @@ final class RoleManager
 
     /**
      * Whether an ability is a permission of Panneau: `{resource}.{ability}` of a resource
-     * registered in any panel (roles are the app's, decision 0033), the permission to assign
-     * roles, or a name of `permissions` or `grantable`.
+     * registered in any panel (roles are the app's, decision 0033), the permissions to assign
+     * roles and to invite users, or a name of `permissions` or `grantable`.
      * The Gate leaves the others to the project's own gates and policies.
      */
     public function knows(string $ability): bool
     {
-        if ($ability === self::ASSIGN || in_array($ability, [...$this->names('panneau.roles.permissions'), ...$this->grantable()], true)) {
+        if ($ability === self::ASSIGN || $ability === self::INVITE || in_array($ability, [...$this->names('panneau.roles.permissions'), ...$this->grantable()], true)) {
             return true;
         }
         $dot = strpos($ability, '.');

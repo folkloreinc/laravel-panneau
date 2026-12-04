@@ -7,7 +7,8 @@ use Panneau\Panels\Panels;
 
 /**
  * The URLs of the auth pages of the app, which the links of the emails open (panneau-js decision
- * 0048): `{path}/auth/reset-password` and `{path}/auth/verify-email`, outside the context.
+ * 0048): `{path}/auth/reset-password`, `{path}/auth/verify-email` and `{path}/auth/invitation`,
+ * outside the context.
  *
  * @internal
  */
@@ -16,6 +17,8 @@ final class AuthPages
     public const RESET_PASSWORD = 'auth/reset-password';
 
     public const VERIFY_EMAIL = 'auth/verify-email';
+
+    public const INVITATION = 'auth/invitation';
 
     public function __construct(
         private readonly Panels $panels,

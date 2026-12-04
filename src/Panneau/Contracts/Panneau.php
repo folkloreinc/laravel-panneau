@@ -108,7 +108,8 @@ interface Panneau
      * doesn't catch `{path}`. In the `panneau` auth mode, the API also has `POST auth/login`
      * and `POST auth/logout`, `POST auth/password/forgot` and `POST auth/password/reset` with
      * `panneau.auth.password_reset`, and `POST auth/email/verification` and
-     * `POST auth/email/verify` with `panneau.auth.email_verification`. The routes of the API
+     * `POST auth/email/verify` with `panneau.auth.email_verification`, and
+     * `POST auth/invitation` with `panneau.auth.invitations`. The routes of the API
      * check the current context (`ResolveContext`), but those of the auth, and
      * `GET context/{param}/options` gives the choices of its params.
      *
