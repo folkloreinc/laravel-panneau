@@ -20,7 +20,8 @@ use Throwable;
  * Writes what belongs to the project: the config, a service provider with the resources and
  * the `viewPanneau` gate, the routes file, optionally a first resource and its policy, a resource
  * of the users of the admin and its policy (`--users`, decision 0039), and the JS entry of the app with its Vite input and npm packages. With `--upgrade`, migrates a 1.3 or
- * 1.4 project instead (see Upgrader); with `--agents`, sets up the MCP server (see AgentsInstaller).
+ * 1.4 project instead (see Upgrader); with `--agents`, sets up the MCP server (see AgentsInstaller);
+ * with `--passkeys`, turns the passkeys on (see PasskeysInstaller).
  *
  * @internal
  */
@@ -31,6 +32,7 @@ final class InstallCommand extends Command
         {--login-url= : Where unauthenticated users are sent}
         {--resource= : An Eloquent model to create a first resource and its policy for}
         {--users : Create a resource for the users of the admin, with the invitations and the reset links}
+        {--passkeys : Turn the passkeys of the panneau auth mode on, in a project that runs Panneau}
         {--no-js : Skip the JS entry, the Vite config and the npm packages}
         {--agents : Set up the MCP server of the agents in a project that runs Panneau}
         {--oauth : With --agents, OAuth with laravel/passport when the users\' model has no HasApiTokens yet}
@@ -57,6 +59,9 @@ final class InstallCommand extends Command
             $user = $this->option('user');
 
             return (new AgentsInstaller($this, $this->laravel, $this->files, $this->laravel->make(Packages::class), $this->input->isInteractive(), (bool) $this->option('oauth'), is_string($user) && $user !== '' ? $user : null))->install();
+        }
+        if ($this->option('passkeys')) {
+            return $this->passkeys()->install();
         }
         if ($this->option('upgrade') || $this->option('check')) {
             $upgrader = new Upgrader($this, $this->files, base_path(), (bool) $this->option('force'), $this->input->isInteractive());
@@ -110,12 +115,21 @@ final class InstallCommand extends Command
             $js->updateViteConfig();
         }
 
+        // In the panneau mode of a config already there: passkeys are off by default
+        $panel = $this->laravel->make(Panels::class)->default();
+        $passkeys = $asking && $panel->config('auth.mode') === 'panneau' && $panel->config('auth.passkeys') !== true
+            && $this->confirm('Turn passkeys on, to log in with a passkey?', false);
+
         $provider = $namespace.'Providers\\PanneauServiceProvider';
         if (ServiceProvider::addProviderToBootstrapFile($provider, $this->laravel->getBootstrapProvidersPath())) {
             $this->components->info(sprintf('Added %s to bootstrap/providers.php.', $provider));
         }
 
-        $path = '/'.trim((string) $this->laravel->make(Panels::class)->default()->config('path', 'panneau'), '/');
+        if ($passkeys && $this->passkeys()->install() !== self::SUCCESS) {
+            return self::FAILURE;
+        }
+
+        $path = '/'.trim((string) $panel->config('path', 'panneau'), '/');
         $this->newLine();
         $this->components->info('Panneau is installed. Next steps:');
         $this->components->bulletList(array_values(array_filter([
@@ -127,6 +141,11 @@ final class InstallCommand extends Command
         ])));
 
         return self::SUCCESS;
+    }
+
+    private function passkeys(): PasskeysInstaller
+    {
+        return new PasskeysInstaller($this, $this->laravel, $this->files);
     }
 
     private function js(): JsInstaller
