@@ -110,6 +110,18 @@ return [
         // that the viewPanneau gate allows in. The site's reset emails are left alone.
         'password_reset' => false,
 
+        // The mailer of Panneau's emails (the reset and the verification), a name of the mailers
+        // of config/mail.php. Null: the site's default mailer. For a project without an email
+        // service of its own, a shared mailer (a Mailgun domain). Outside the local and testing
+        // environments, a mailer that doesn't exist, or whose transport is "log" or "array", is
+        // logged as a warning once, and `panneau:user reset --send` fails.
+        'mailer' => null,
+
+        // The sender of Panneau's emails: ['address' => …, 'name' => …], as mail.from. Null: the
+        // site's mail.from. A shared mailer sends from its own domain, with the name of the site;
+        // without a name, mail.from.name.
+        'mail_from' => null,
+
         // The password broker of the reset (auth.passwords). Null: the default broker.
         'passwords' => null,
 

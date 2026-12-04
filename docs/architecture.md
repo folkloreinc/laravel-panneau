@@ -1062,6 +1062,28 @@ See [decisions/0005](decisions/0005-auth.md) and the [shared decision](https://g
   - `panneau.auth.logout_url` is where the browser goes to log out (`auth.logoutUrl`), the site's own logout. It has to accept a `GET` navigation: Laravel's default logout route is a `POST`, so the site needs a route that logs out and redirects. Without it, the app has no "Log out" button.
 - **The user of the definition.** `user` has the id of `getAuthIdentifier()`, and the `name` and `email` of the user: its attributes (an Eloquent model, `GenericUser`), or else its public methods `name()` and `email()`, for users that are entities (laravel-folklore's `Folklore\Entities\User`). Without a name, the email is the name.
 - **Isolation.** Panneau never changes the site's Fortify configuration, views or guards.
+- **Panneau's emails** (the reset and the verification) go through the site's default mailer, from its `mail.from` ([decisions/0037](decisions/0037-mailer-of-panneaus-emails.md)). A project without an email service of its own points `panneau.auth.mailer` to a shared mailer, and `panneau.auth.mail_from` to its sender; the site's own emails are left alone:
+
+  ```php
+  // config/mail.php
+  'mailers' => [
+      // …
+      'panneau' => [
+          'transport' => 'mailgun',
+          'domain' => env('PANNEAU_MAILGUN_DOMAIN'), // a shared domain, mg.example.org
+          'secret' => env('PANNEAU_MAILGUN_SECRET'),
+      ],
+  ],
+
+  // config/panneau.php
+  'auth' => [
+      // …
+      'mailer' => 'panneau',
+      'mail_from' => ['address' => 'noreply@mg.example.org', 'name' => env('APP_NAME')],
+  ],
+  ```
+
+  (The `mailgun` transport needs `symfony/mailgun-mailer` and `symfony/http-client`, and takes its `domain` and `secret` from `services.mailgun` unless the mailer has its own.) Outside the `local` and `testing` environments, with the reset or the verification on, a mailer that doesn't exist, or whose transport is `log` or `array`, sends nothing: the first email of a process logs a warning, and `php artisan panneau:user reset {user} --send`, the test of a site's email, fails and says which mailer and why.
 - **Users from the command line:** `php artisan panneau:user` ([decisions/0036](decisions/0036-user-command.md)). Without an action, a menu; with one, it runs without interaction when its arguments and options are given.
 
   ```bash

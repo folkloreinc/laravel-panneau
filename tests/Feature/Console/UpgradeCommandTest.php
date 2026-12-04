@@ -1116,6 +1116,8 @@ class UpgradeCommandTest extends TestCase
             'login_redirect_parameter' => null,
             'logout_url' => null,
             'password_reset' => false,
+            'mailer' => null,
+            'mail_from' => null,
             'passwords' => null,
             'reset_password_using' => ResetUserPassword::class,
             'email_verification' => false,
