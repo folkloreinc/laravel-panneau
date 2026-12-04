@@ -2461,6 +2461,9 @@
                 "passwordReset": {
                     "type": "boolean"
                 },
+                "invitations": {
+                    "type": "boolean"
+                },
                 "twoFactor": {
                     "type": "boolean"
                 },

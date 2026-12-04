@@ -53,6 +53,8 @@ class ConformanceServiceProvider extends ServiceProvider
         $config->set('panneau.auth.mode', 'panneau');
         $config->set('panneau.auth.password_reset', true);
         $config->set('panneau.auth.email_verification', true);
+        // Invitations (decision 0038): the kit accepts a link that doesn't exist
+        $config->set('panneau.auth.invitations', true);
         // Two-factor authentication: the kit reads the status, and sends a challenge without a login
         $config->set('panneau.auth.two_factor', true);
         // Passkeys: the kit asks for the options of a login, sends a credential that doesn't

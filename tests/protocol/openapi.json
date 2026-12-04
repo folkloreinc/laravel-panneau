@@ -2155,6 +2155,78 @@
                 }
             ]
         },
+        "/auth/invitation": {
+            "post": {
+                "operationId": "acceptInvitation",
+                "summary": "With `auth.invitations`: sets the password of an invited user, with the token and the email of the link to the page of the app at `{basePath}/auth/invitation?token=…&email=…`, and logs them in. A link that is invalid, expired or already used is a `422` with a message in `errors.token` or `errors.email`, as the password reset; a password that the rules refuse, a `422` with `errors.password`.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "token",
+                                    "email",
+                                    "password"
+                                ],
+                                "properties": {
+                                    "token": {
+                                        "type": "string"
+                                    },
+                                    "email": {
+                                        "type": "string"
+                                    },
+                                    "password": {
+                                        "type": "string"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "The password was set, and the user is logged in on the session."
+                    },
+                    "403": {
+                        "description": "Not allowed. A value of `Panneau-Context` that the user can't use is a problem of type `urn:panneau:problem:context`, with its `param`. With `auth.emailVerification`, a user whose email address isn't verified gets a problem of type `urn:panneau:problem:email-unverified` on every operation but those of the auth. A user who must have two-factor authentication and hasn't set it up gets a problem of type `urn:panneau:problem:two-factor-required` on every operation but those of the auth and of `/account/two-factor`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid values: messages are in `errors`, keyed by dot path.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests: `Retry-After` gives the seconds to wait.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/Context"
+                }
+            ]
+        },
         "/auth/email/verification": {
             "post": {
                 "operationId": "sendEmailVerification",
@@ -6193,6 +6265,10 @@
                     },
                     "passwordReset": {
                         "description": "`panneau`: a \"Forgot your password?\" link on the login page, through `POST /auth/password/forgot` and `POST /auth/password/reset`.",
+                        "type": "boolean"
+                    },
+                    "invitations": {
+                        "description": "`panneau`: invited users choose their password on the page of the app at `{basePath}/auth/invitation?token=…&email=…`, which the link of their invitation opens, through `POST /auth/invitation`. Accepting the invitation logs them in.",
                         "type": "boolean"
                     },
                     "twoFactor": {
