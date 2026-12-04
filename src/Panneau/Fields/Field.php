@@ -566,6 +566,27 @@ abstract class Field
     }
 
     /**
+     * The other fields of the same object that the portable rules read: `after(field: 'start')`,
+     * `postalCode(field: 'country')`.
+     *
+     * @internal
+     *
+     * @return list<string>
+     */
+    final public function referencedFields(): array
+    {
+        $names = [];
+        foreach ($this->portableRules as $rule) {
+            $value = $rule['value'] ?? null;
+            if (is_array($value) && is_string($value['field'] ?? null)) {
+                $names[] = $value['field'];
+            }
+        }
+
+        return $names;
+    }
+
+    /**
      * Server-only Laravel rules, such as uniqueness. A closure receives the validation context,
      * with the item being updated.
      *

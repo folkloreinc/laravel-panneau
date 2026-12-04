@@ -13,6 +13,7 @@ use Panneau\Fields\Country;
 use Panneau\Fields\Credits;
 use Panneau\Fields\Date;
 use Panneau\Fields\DateRange;
+use Panneau\Fields\DateTime;
 use Panneau\Fields\Duration;
 use Panneau\Fields\Email;
 use Panneau\Fields\Embed;
@@ -184,6 +185,39 @@ class FormTest extends TestCase
             $this->validate($fields, ['status' => 'published', 'url' => 'https://example.com'], $draft),
         );
         $this->assertSame(['status', 'url'], Condition::all([Condition::field('status'), Condition::any([Condition::field('url.en')])])->fields());
+    }
+
+    public function test_partial_updates_compare_dates_with_the_values_of_the_item(): void
+    {
+        $types = [
+            Date::class => ['2026-10-15', '2026-10-20', '2026-10-01', '2026-10-25'],
+            DateTime::class => ['2026-10-15T10:00:00Z', '2026-10-20T10:00:00Z', '2026-10-01T10:00:00Z', '2026-10-25T10:00:00Z'],
+        ];
+        foreach ($types as $type => [$start, $end, $earlier, $later]) {
+            $fields = [
+                $type::make('start')->before(field: 'end'),
+                $type::make('end')->after(field: 'start'),
+            ];
+            $context = new ValidationContext(FormMode::Update, partial: true, item: (object) ['start' => $start, 'end' => $end]);
+
+            // The date sent alone is compared with the other one, stored
+            $this->assertArrayHasKey('end', $this->errors($fields, ['end' => $earlier], $context), $type);
+            $this->assertArrayHasKey('start', $this->errors($fields, ['start' => $later], $context), $type);
+            $this->assertSame(['end' => $later], $this->validate($fields, ['end' => $later], $context), $type);
+            $this->assertSame(['start' => $earlier], $this->validate($fields, ['start' => $earlier], $context), $type);
+            // The value sent wins over the stored one
+            $this->assertSame(['start' => $start, 'end' => $later], $this->validate($fields, ['start' => $start, 'end' => $later], $context), $type);
+            $this->assertArrayHasKey('end', $this->errors($fields, ['start' => $later, 'end' => $later], $context), $type);
+        }
+    }
+
+    public function test_partial_updates_check_postal_codes_with_the_country_of_the_item(): void
+    {
+        $fields = [Country::make('country'), Text::make('zip')->postalCode(field: 'country')];
+        $context = new ValidationContext(FormMode::Update, partial: true, item: (object) ['country' => 'CA', 'zip' => 'H2X 1Y4']);
+
+        $this->assertArrayHasKey('zip', $this->errors($fields, ['zip' => '12345'], $context));
+        $this->assertSame(['zip' => 'H3B 2Y5'], $this->validate($fields, ['zip' => 'H3B 2Y5'], $context));
     }
 
     public function test_optional_values_can_be_null(): void

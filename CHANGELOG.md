@@ -6,6 +6,10 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
+### Fixed
+
+- A partial update compares a date with the item's stored value of the field its rule names (`after(field: 'start')`) when the update doesn't send that field, as the protocol says for every partial update: an inline edit or a `PATCH` of one date could save it out of order. `postalCode(field: 'country')` reads the stored country the same way (#403).
+
 ## [5.0.0-alpha.36] - 2026-12-02
 
 Goes with `@panneau/*` `5.0.0-alpha.57`, as 5.0.0-alpha.35 does: this release changes nothing in the protocol.
