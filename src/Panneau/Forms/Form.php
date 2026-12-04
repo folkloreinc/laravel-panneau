@@ -16,8 +16,9 @@ use Panneau\Layout\Node;
  *
  * At each level (the form, a group, a repeater block), a field applies when it is editable in
  * this mode (not read-only, create-only or update-only), visible (`visibleWhen`), and, for a
- * partial update, present in the values. A partial update reads the conditions with the item's
- * values of the fields it doesn't send.
+ * partial update, present in the values. A partial update reads the conditions, and the rules
+ * that name another field (`after(field: 'start')`), with the item's values of the fields it
+ * doesn't send.
  *
  * At the top of a form, a field inside a layout node with `visibleWhen` (a tab, a section) is
  * visible when the conditions of every node that contains it are true, as if the field had them
@@ -43,8 +44,15 @@ final class Form
     public static function validate(ValidationFactory $factory, array $fields, array $input, ValidationContext $context, array $layout = []): array
     {
         $rules = self::rules($fields, $input, $context, layout: $layout);
+        // The values that rules naming another field read: those not sent, from the item
+        $data = $context->partial && $context->item !== null
+            ? self::storedValues($fields, $input, $context->item, array_merge(...array_map(
+                fn (Field $field): array => array_key_exists($field->name(), $input) ? $field->referencedFields() : [],
+                $fields,
+            )))
+            : $input;
         $validated = $factory
-            ->make($input, $rules->rules(), $rules->messages(), $rules->attributes())
+            ->make($data, $rules->rules(), $rules->messages(), $rules->attributes())
             ->validate();
 
         return self::extract($fields, self::inOrderOf($validated, $input), $context, $layout);
@@ -218,16 +226,32 @@ final class Form
      */
     private static function visibilityValues(array $fields, array $values, object $item, array $placed): array
     {
+        $conditions = [...array_map(fn (Field $field): ?Condition => $field->getVisibleWhen(), $fields), ...array_values($placed)];
+        $names = [];
+        foreach ($conditions as $condition) {
+            array_push($names, ...($condition?->fields() ?? []));
+        }
+
+        return self::storedValues($fields, $values, $item, $names);
+    }
+
+    /**
+     * The values sent, with the item's values of the fields named that aren't sent.
+     *
+     * @param  list<Field>  $fields
+     * @param  array<array-key, mixed>  $values
+     * @param  list<string>  $names
+     * @return array<array-key, mixed>
+     */
+    private static function storedValues(array $fields, array $values, object $item, array $names): array
+    {
         $byName = [];
         foreach ($fields as $field) {
             $byName[$field->name()] = $field;
         }
-        $conditions = [...array_map(fn (Field $field): ?Condition => $field->getVisibleWhen(), $fields), ...array_values($placed)];
-        foreach ($conditions as $condition) {
-            foreach ($condition?->fields() ?? [] as $name) {
-                if (! array_key_exists($name, $values) && isset($byName[$name])) {
-                    $values[$name] = $byName[$name]->resolve($item);
-                }
+        foreach ($names as $name) {
+            if (! array_key_exists($name, $values) && isset($byName[$name])) {
+                $values[$name] = $byName[$name]->resolve($item);
             }
         }
 
