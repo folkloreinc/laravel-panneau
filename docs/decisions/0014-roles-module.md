@@ -56,7 +56,7 @@ All three keep Policies as the place where the backend decides, and the roles as
     ```
 
 - **Users get roles and grants,** stored by a `RoleStore`. The default one has two tables, `panneau_role_user` and `panneau_permission_user`, with a morph to the user, so any user model works. A grant is a permission of `grantable` given to one user: "edit prizes when granted".
-- **Assignment** is a `Roles` field and a `Grants` field on the project's resource of users, which only users with the `roles.assign` permission can change, and `panneau:role {user} {role}` for the first admin. Invitations come with the auth of the app, later.
+- **Assignment** is a `Roles` field and a `Grants` field on the project's resource of users, which only users with the `roles.assign` permission can change, and `panneau:role {user} {role}` for the first admin (replaced by `panneau:user edit {user} --role={role}`, [decision 0036](0036-user-command.md)). Invitations come with the auth of the app, later.
 
 ### Permissions
 

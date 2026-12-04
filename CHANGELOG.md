@@ -6,6 +6,16 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
+**To upgrade:** `panneau:role` is removed: `php artisan panneau:role ada@example.com admin --grant=stats.view` becomes `php artisan panneau:user edit ada@example.com --role=admin --grant=stats.view`.
+
+### Added
+
+- `panneau:user`, one command for the users of an admin (decision 0036): `list`, `create`, `edit`, `delete`, and `reset`, which prints a link to the reset page of the app or emails it with `--send`. A menu without an action; every action runs without interaction when its arguments and options are given (`--generate` makes a password and shows it once). Users are read through the user provider of `panneau.auth.guard`, so a separate guard works, and saved by Fortify's actions: `update_profile_using`, `reset_password_using`, and the new `panneau.auth.create_user_using` (`CreatesNewUsers`), whose default `Panneau\Auth\CreateNewUser` creates an Eloquent user of the guard's provider, with a password that follows `Password::defaults()` and its address verified. A new password, from `edit` or from the reset of the app, renews the remember token, which logs out the browsers remembered with the old one (#409).
+
+### Breaking changes
+
+- `panneau:role` is removed: `--role` and `--grant` of `panneau:user create` and `panneau:user edit` do what it did, with the same checks (#409). **To upgrade:** replace `panneau:role {user} {roles*} --grant=…` with `panneau:user edit {user} --role=… --grant=…`, one `--role` per role.
+
 ## [5.0.0-alpha.38] - 2026-12-04
 
 Goes with `@panneau/*` `5.0.0-alpha.63` or later, whose protocol the tests now follow: earlier versions read `"open": "show"` as a value they don't know, and open the items in their form.

@@ -19,6 +19,22 @@ composer require folklore/laravel-panneau:^5.0@alpha
 php artisan panneau:install
 ```
 
+Then create the first user of the admin:
+
+```bash
+php artisan panneau:user create ada@example.com --name=Ada
+```
+
+### Commands
+
+| Command | What it does |
+|---|---|
+| `panneau:install` | Installs Panneau in a project, or upgrades a 1.x project (`--upgrade`, `--check`); `--agents` sets up the MCP server |
+| `panneau:user` | Lists, creates, edits and deletes the users of the admin, and makes a password reset link (`list`, `create`, `edit`, `delete`, `reset`; a menu without an action) |
+| `panneau:agent-token` | Creates a personal token of a user for the MCP server |
+| `panneau:prune-uploads` | Removes the direct uploads that expired, with their files |
+| `panneau:convert-phones`, `panneau:convert-money`, `panneau:convert-addresses` | Convert stored phone numbers to E.164, amounts to minor units, and address columns to address values |
+
 The alphas of `laravel-panneau` go with the alphas of `@panneau/*`: upgrade both together. An alpha can break the previous one; its [GitHub release](https://github.com/folkloreinc/laravel-panneau/releases) says how to upgrade.
 
 | `laravel-panneau` | `@panneau/*` |

@@ -4,6 +4,7 @@ namespace Panneau\Roles;
 
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Config\Repository as Config;
+use InvalidArgumentException;
 use LogicException;
 use Panneau\Panels\Panel;
 use Panneau\Panels\Panels;
@@ -165,6 +166,45 @@ final class RoleManager
     {
         $this->store->syncGrants($user, array_values(array_intersect($permissions, $this->grantable())));
         RequestCache::forgetInRequest($user);
+    }
+
+    /**
+     * The roles that config doesn't define, and the permissions that `grantable` doesn't list,
+     * among those given: what `assign()` refuses.
+     *
+     * @param  list<string>  $roles
+     * @param  list<string>  $grants
+     * @return list<string>
+     */
+    public function unknown(array $roles, array $grants = []): array
+    {
+        return [
+            ...array_values(array_diff($roles, array_keys($this->roles()))),
+            ...array_values(array_diff($grants, $this->grantable())),
+        ];
+    }
+
+    /**
+     * Replaces the roles of a user, and their grants, as `panneau:user` does: null leaves them as
+     * they are. Nothing is changed when a role or a permission is unknown.
+     *
+     * @param  list<string>|null  $roles
+     * @param  list<string>|null  $grants
+     *
+     * @throws InvalidArgumentException a role or a permission is unknown
+     */
+    public function assign(Authenticatable $user, ?array $roles, ?array $grants = null): void
+    {
+        $unknown = $this->unknown($roles ?? [], $grants ?? []);
+        if ($unknown !== []) {
+            throw new InvalidArgumentException(sprintf('Unknown roles or permissions: %s.', implode(', ', $unknown)));
+        }
+        if ($roles !== null) {
+            $this->syncRoles($user, $roles);
+        }
+        if ($grants !== null) {
+            $this->syncGrants($user, $grants);
+        }
     }
 
     /**

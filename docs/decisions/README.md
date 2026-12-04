@@ -39,3 +39,4 @@ Laravel-specific decision records for Panneau 5. Shared decisions (versioning, p
 | [0033](0033-several-panels.md) | Several panels per app, declared with `Panneau::panel()`, configured under `panneau.panels`, and read through the current panel | Proposed |
 | [0034](0034-one-traversal-of-nested-fields.md) | One traversal of nested fields, on the server and on the client: fields say what they hold, and every purpose is a visitor | Accepted |
 | [0035](0035-capped-upgrade-and-small-public-api.md) | The upgrade from 1.x is capped, and the public API of 5.0 is small | Proposed |
+| [0036](0036-user-command.md) | One command for the users of an admin, on the guard's user provider and Fortify's actions | Proposed |

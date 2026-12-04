@@ -6,6 +6,7 @@ use Panneau\Agents\Tools\GetItem;
 use Panneau\Agents\Tools\RunAction;
 use Panneau\Agents\Tools\SaveItem;
 use Panneau\Agents\Tools\UploadFile;
+use Panneau\Auth\CreateNewUser;
 use Panneau\Auth\ResetUserPassword;
 use Panneau\Auth\UpdateUserPassword;
 use Panneau\Auth\UpdateUserProfileInformation;
@@ -173,6 +174,13 @@ return [
         // with email_verification.
         'update_profile_using' => UpdateUserProfileInformation::class,
         'update_password_using' => UpdateUserPassword::class,
+
+        // The Fortify action that creates a user of the admin (Laravel\Fortify\Contracts\
+        // CreatesNewUsers), for `php artisan panneau:user create`, such as the site's
+        // App\Actions\Fortify\CreateNewUser. It gets a name, an email and a password. The default
+        // follows Password::defaults() and saves an Eloquent user of the guard's provider, with
+        // its address verified.
+        'create_user_using' => CreateNewUser::class,
 
         // Seconds that a confirmed password lasts, for the changes that need it (two-factor
         // authentication). Null: auth.password_timeout, 3 hours by default.
