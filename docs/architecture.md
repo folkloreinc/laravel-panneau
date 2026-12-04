@@ -11,12 +11,13 @@ composer require folklore/laravel-panneau
 php artisan panneau:install
 ```
 
-`panneau:install` asks a few questions (or takes them as options: `--guard`, `--login-url`, `--resource`, `--users`; `--no-js` skips the JS part):
+`panneau:install` asks a few questions (or takes them as options: `--guard`, `--login-url`, `--resource`, `--users`; `--no-js` skips the JS part; `--passkeys` alone turns the passkeys on):
 
 - **guard** of the admin users;
 - **login URL** where unauthenticated users are sent;
 - **a first resource:** an Eloquent model, whose columns give the first fields;
 - **a resource of the users** of the admin (`--users`, see [decisions/0039](decisions/0039-users-resource.md));
+- **passkeys**, in the `panneau` mode of a config already there, when they are off (see [decisions/0040](decisions/0040-install-passkeys.md));
 - later: the **auth mode** (Panneau's own login, or the site's existing auth) and **features** (roles, media, search), as they are built.
 
 It then writes, keeping existing files unless `--force`:
@@ -1058,6 +1059,7 @@ See [decisions/0005](decisions/0005-auth.md) and the [shared decision](https://g
 - **`panneau` mode.** The package registers its own auth routes, on the guard set in `config('panneau.auth.guard')`, which can be a separate `panneau` guard and user provider. It must be a session guard.
   - **Built:** the login page of the app ([panneau-js decision 0037](https://github.com/folkloreinc/panneau-js/blob/v5.x/docs/decisions/0037-login-page-token-and-logout.md)), served to guests at any path of the app; `POST /auth/login` with an email and a password (`remember` optional), throttled to 5 failed attempts a minute per email and IP address; `POST /auth/logout` (`204`), which invalidates the session. A user that the `viewPanneau` gate refuses can't log in, and gets the error of wrong credentials. Logout skips the gate, so that a refused user can still log out.
   - **Built**, each off by default (5.0.0-alpha.10): password reset and email verification, with Panneau's own emails to pages of the app ([decisions/0016](decisions/0016-password-reset-and-email-verification.md)); two-factor authentication on Fortify, with a password confirmation for its changes, required by config, ability or role ([decisions/0017](decisions/0017-two-factor-authentication.md)); the account of the current user ([decisions/0018](decisions/0018-account-endpoints.md)); passkeys on `laravel/passkeys` ([decisions/0019](decisions/0019-passkeys.md)); OAuth providers with Socialite ([decisions/0020](decisions/0020-oauth-providers.md)). The [CHANGELOG](../CHANGELOG.md) lists their routes and config.
+  - **Turning passkeys on:** `php artisan panneau:install --passkeys`, or yes to the question of the interactive install in the `panneau` mode ([decisions/0040](decisions/0040-install-passkeys.md)). It adds `Laravel\Passkeys\Contracts\PasskeyUser` and the `PasskeyAuthenticatable` trait to the user model of `panneau.auth.guard` (an Eloquent model of the project; otherwise it says what to add), publishes the migration of the `passkeys` table when the table doesn't exist, and sets `panneau.auth.passkeys` to `true` in `config/panneau.php`. It then shows `passkeys.relying_party_id` (the domain of the admin, without scheme or port) and `passkeys.allowed_origins` (its HTTPS origin), which default to `APP_URL`, and says when an origin isn't HTTPS. Run again, it changes nothing. Passkeys stay off by default.
   - **Not built yet:** the login with a token (`auth.token`).
 - **`external` mode.** The site keeps its own login. Panneau only checks the session on the site's guard and the `viewPanneau` gate.
   - Guests are sent to `panneau.auth.login_url`.
