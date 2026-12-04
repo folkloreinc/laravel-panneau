@@ -5,6 +5,7 @@ namespace Panneau\Fields;
 use Closure;
 use DateTimeInterface;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule as LaravelRule;
 use Panneau\Fields\Traversal\Traversal;
 use Panneau\Fields\Traversal\Visitors\ExtractValues;
@@ -566,6 +567,24 @@ abstract class Field
     }
 
     /**
+     * On or before a date (ISO 8601), or on or before the value of another field:
+     * `beforeOrEqual(field: 'end')`.
+     */
+    public function beforeOrEqual(?string $date = null, ?string $field = null, ?string $message = null, ?FormMode $mode = null): static
+    {
+        return $this->rule('beforeOrEqual', $field !== null ? ['field' => $field] : $date, $message, mode: $mode);
+    }
+
+    /**
+     * On or after a date (ISO 8601), or on or after the value of another field:
+     * `afterOrEqual(field: 'start')`.
+     */
+    public function afterOrEqual(?string $date = null, ?string $field = null, ?string $message = null, ?FormMode $mode = null): static
+    {
+        return $this->rule('afterOrEqual', $field !== null ? ['field' => $field] : $date, $message, mode: $mode);
+    }
+
+    /**
      * The other fields of the same object that the portable rules read: `after(field: 'start')`,
      * `postalCode(field: 'country')`.
      *
@@ -1007,9 +1026,9 @@ abstract class Field
                 is_array($value) && is_string($value['field'] ?? null) => ['postal_code', new PostalCode(countryPath: $prefix.$value['field'])],
                 default => ['postal_code', new PostalCode],
             },
-            'before', 'after' => match (true) {
-                is_string($value) => [$rule['rule'], $rule['rule'].':'.$value],
-                is_array($value) && is_string($value['field'] ?? null) => [$rule['rule'], $rule['rule'].':'.$prefix.$value['field']],
+            'before', 'after', 'beforeOrEqual', 'afterOrEqual' => match (true) {
+                is_string($value) => [Str::snake($rule['rule']), Str::snake($rule['rule']).':'.$value],
+                is_array($value) && is_string($value['field'] ?? null) => [Str::snake($rule['rule']), Str::snake($rule['rule']).':'.$prefix.$value['field']],
                 default => null,
             },
             default => null,

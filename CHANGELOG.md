@@ -6,6 +6,10 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
+### Added
+
+- `beforeOrEqual()` and `afterOrEqual()` on fields: portable date rules like `before()` and `after()`, against a date or another field (`afterOrEqual(field: 'closes')`), with a `message` and a `mode`. The definition sends `{ "rule": "afterOrEqual", "value": { "field": "closes" } }`; the server checks them with Laravel's `after_or_equal` and `before_or_equal`. They are new to the protocol: `@panneau/*` ignores them until it knows them, so only the server checks them for now (#403).
+
 ### Fixed
 
 - A partial update compares a date with the item's stored value of the field its rule names (`after(field: 'start')`) when the update doesn't send that field, as the protocol says for every partial update: an inline edit or a `PATCH` of one date could save it out of order. `postalCode(field: 'country')` reads the stored country the same way (#403).

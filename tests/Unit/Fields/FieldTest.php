@@ -32,6 +32,7 @@ use Panneau\Fields\Text;
 use Panneau\Fields\Textarea;
 use Panneau\Fields\Time;
 use Panneau\Forms\Condition;
+use Panneau\Forms\FormMode;
 use Panneau\Forms\ValidationContext;
 use Panneau\Lists\Filters\SelectFilter;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -91,6 +92,19 @@ class FieldTest extends TestCase
             'visibleWhen' => ['field' => 'type', 'equals' => 'page'],
             'settings' => ['rows' => 2],
         ], $field->toDefinition());
+    }
+
+    public function test_inclusive_date_rules_have_the_form_of_before_and_after(): void
+    {
+        $field = Date::make('archived')
+            ->afterOrEqual(field: 'closes', message: 'Not before the closing.')
+            ->beforeOrEqual('2030-01-01', mode: FormMode::Update);
+
+        $this->assertSame([
+            ['rule' => 'afterOrEqual', 'value' => ['field' => 'closes'], 'message' => 'Not before the closing.'],
+            ['rule' => 'beforeOrEqual', 'value' => '2030-01-01', 'mode' => 'update'],
+        ], $field->toDefinition()['rules']);
+        $this->assertSame(['closes'], $field->referencedFields());
     }
 
     public function test_rules_replace_the_same_rule(): void

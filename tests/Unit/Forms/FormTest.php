@@ -285,6 +285,31 @@ class FormTest extends TestCase
         );
     }
 
+    public function test_inclusive_date_rules(): void
+    {
+        $fields = [
+            Date::make('opens'),
+            Date::make('closes')->afterOrEqual(field: 'opens', message: 'Close on or after the opening.'),
+            Date::make('archived')->afterOrEqual(field: 'closes')->beforeOrEqual('2030-01-01'),
+        ];
+
+        $this->assertSame(
+            ['opens' => '2026-10-15', 'closes' => '2026-10-15', 'archived' => '2030-01-01'],
+            $this->validate($fields, ['opens' => '2026-10-15', 'closes' => '2026-10-15', 'archived' => '2030-01-01']),
+        );
+        $this->assertSame(
+            ['closes' => ['Close on or after the opening.'], 'archived' => ['The archived field must be a date before or equal to 2030-01-01.']],
+            $this->errors($fields, ['opens' => '2026-10-15', 'closes' => '2026-10-14', 'archived' => '2030-01-02']),
+        );
+        $this->assertArrayHasKey('archived', $this->errors($fields, ['opens' => '2026-10-15', 'closes' => '2026-10-20', 'archived' => '2026-10-19']));
+
+        // Sent alone, compared with the stored date
+        $context = new ValidationContext(FormMode::Update, partial: true, item: (object) ['opens' => '2026-10-15', 'closes' => '2026-10-20']);
+        $this->assertSame(['archived' => '2026-10-20'], $this->validate($fields, ['archived' => '2026-10-20'], $context));
+        $this->assertArrayHasKey('archived', $this->errors($fields, ['archived' => '2026-10-19'], $context));
+        $this->assertArrayHasKey('closes', $this->errors($fields, ['closes' => '2026-10-14'], $context));
+    }
+
     public function test_pattern_flags(): void
     {
         $fields = [Text::make('code')->pattern('^[a-z]+$', 'i')];
