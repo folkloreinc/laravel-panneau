@@ -10,7 +10,7 @@ namespace Panneau\Layout;
  *
  * ```php
  * Sidebar::panel('save');
- * Sidebar::panel('publication', 'Publication', [Field::make('published'), Field::make('published_at')]);
+ * Sidebar::panel('publication', 'Publication', [Field::make('published_at')]);
  * ```
  */
 final class Sidebar extends Container
