@@ -20,6 +20,11 @@ class PostPolicy
      */
     public static bool $hidesFeatured = false;
 
+    /**
+     * The same, with `?? false`, which Eloquent doesn't report for a column that wasn't loaded.
+     */
+    public static bool $hidesFeaturedLoosely = false;
+
     public function viewAny(Authenticatable $user): bool
     {
         return ! in_array('viewAny', self::$denied, true);
@@ -33,6 +38,9 @@ class PostPolicy
     public function view(Authenticatable $user, Post $post): bool
     {
         if (self::$hidesFeatured && $post->featured) {
+            return false;
+        }
+        if (self::$hidesFeaturedLoosely && ($post->featured ?? false)) {
             return false;
         }
 
@@ -52,5 +60,13 @@ class PostPolicy
     public function publishPosts(Authenticatable $user, Post $post): bool
     {
         return ! in_array('publishPosts', self::$denied, true) && $post->status !== 'archived';
+    }
+
+    /**
+     * The statistics of a post, as the ability of a widget of its page: not for drafts.
+     */
+    public function viewStats(Authenticatable $user, Post $post): bool
+    {
+        return $post->status !== 'draft';
     }
 }

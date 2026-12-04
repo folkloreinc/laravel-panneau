@@ -2,6 +2,7 @@
 
 namespace Panneau\Http\Controllers;
 
+use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -56,7 +57,7 @@ final class ItemWidgetController
         }
         $item = $this->items->find($user, $resource, $this->routeParameter($request, 'id'), $request);
         // The ability of a widget decides for the item too: strictly, on an item read lightly
-        $widget = $this->items->checking($resource, fn () => $this->dashboard->findInShow($user, $resource, $id, $item));
+        $widget = $this->dashboard->findInShow($user, $resource, $id, $item, fn (Closure $check): bool => $this->items->checking($resource, $check));
         if ($widget === null || $widget->readsResources()) {
             return Problem::response(404, detail: __('This widget is not on the page of this item.'));
         }

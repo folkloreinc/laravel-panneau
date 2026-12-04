@@ -10,8 +10,8 @@ use TestApp\Models\Post;
 
 /**
  * Posts whose `find()` stands for a costly read, with a light one for the page of an item
- * (panneau-js decision 0123), which selects some columns: it counts both, and fails like a source
- * that is down when asked.
+ * (panneau-js decision 0123), which leaves out the heavy columns: it counts both, and fails like
+ * a source that is down when asked.
  *
  * @extends EloquentRepository<Post>
  */
@@ -37,6 +37,13 @@ class HeaderPostsRepository extends EloquentRepository implements FindsItemHeade
 
     public static bool $unavailable = false;
 
+    /**
+     * The columns that `findHeader()` leaves out.
+     *
+     * @var list<string>
+     */
+    public static array $without = ['body', 'blocks'];
+
     public function __construct()
     {
         parent::__construct(Post::class);
@@ -49,6 +56,7 @@ class HeaderPostsRepository extends EloquentRepository implements FindsItemHeade
         self::$fields = [];
         self::$scope = [];
         self::$unavailable = false;
+        self::$without = ['body', 'blocks'];
     }
 
     public function find(string $id, array $scope): ?object
@@ -67,7 +75,7 @@ class HeaderPostsRepository extends EloquentRepository implements FindsItemHeade
             throw new SourceUnavailableException('The store of the posts is down.');
         }
 
-        // Only what the header and the policies read, within the scope
-        return $this->findWithColumns($id, $scope, ['title', 'slug', 'status', 'team_id']);
+        // Within the scope, without the long texts that neither the header nor the policies read
+        return $this->findWithout($id, $scope, self::$without);
     }
 }

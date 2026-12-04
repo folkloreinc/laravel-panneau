@@ -99,11 +99,18 @@ class EloquentRepository implements Aggregates, ChunkedQuery, CursorPaginated, D
     private const CURSOR_PAGE = '_page';
 
     /**
-     * The models read with only some columns (`findWithColumns()`), whose version is unknown.
+     * The models read without some columns (`findWithout()`), whose version is unknown.
      *
      * @var WeakMap<Model, true>|null
      */
     private ?WeakMap $partial = null;
+
+    /**
+     * The columns of tables, by connection and table (`findWithout()`).
+     *
+     * @var array<string, list<string>>
+     */
+    private array $columns = [];
 
     /**
      * @param  class-string<TModel>  $model
@@ -197,38 +204,66 @@ class EloquentRepository implements Aggregates, ChunkedQuery, CursorPaginated, D
     }
 
     /**
-     * Finds an item as `find()` does, within the scope, with only some columns: the light read of
-     * a subclass that implements `FindsItemHeaders` (panneau-js decision 0123), built on the
-     * scoped query so that the scope always applies. Name the columns of the fields of the header
-     * and those that the policies of the resource read; the key and the route key are always
-     * selected. While the header and the widgets of the page check such an item, a column that
-     * wasn't selected throws rather than reading as null. Its `version()` is null: a hash of some
-     * columns would not be the whole item's.
+     * Finds an item as `find()` does, within the scope, with every column but `$without`: the
+     * light read of a subclass that implements `FindsItemHeaders` (panneau-js decision 0123),
+     * built on the scoped query so that the scope always applies. Name the heavy columns that
+     * neither the header nor the policies read (long texts, large JSON); the rest is loaded, so
+     * a policy only misses a column that is named here. The key and the route key can't be left
+     * out, and a name that isn't a column throws a `LogicException`.
+     *
+     * While the header and the widgets of the page check such an item, reading a column left out
+     * (`$post->body`) throws, whatever handler the app gives Eloquent. `isset()`, `??`, `empty()`
+     * and `data_get()` on it, and accessors that read `$attributes` directly, see it as missing
+     * without throwing: leave out no column that a policy reads. Its `version()` is null: a hash
+     * of some columns would not be the whole item's.
      *
      * ```php
      * public function findHeader(string $id, array $scope, array $fields): ?object
      * {
-     *     return $this->findWithColumns($id, $scope, ['title', 'slug', 'owner_id', 'is_private']);
+     *     return $this->findWithout($id, $scope, ['body', 'blocks']);
      * }
      * ```
      *
      * @param  array<string, mixed>  $scope
-     * @param  list<string>  $columns
+     * @param  list<string>  $without
      * @return TModel|null
      */
-    protected function findWithColumns(string $id, array $scope, array $columns): ?Model
+    protected function findWithout(string $id, array $scope, array $without): ?Model
     {
         $query = $this->scoped($scope);
         $model = $query->getModel();
-        $columns = array_values(array_unique([$model->getKeyName(), $this->idColumn(), ...$columns]));
+        $columns = $this->columnsOf($model);
+        foreach ($without as $column) {
+            if ($column === $model->getKeyName() || $column === $this->idColumn()) {
+                throw new LogicException(sprintf('findWithout() can\'t leave out "%s" of %s: the key and the route key are always read.', $column, $model::class));
+            }
+            if (! in_array($column, $columns, true)) {
+                throw new LogicException(sprintf('findWithout() leaves out "%s", which isn\'t a column of the table "%s" of %s.', $column, $model->getTable(), $model::class));
+            }
+        }
 
-        $item = $query->select($model->qualifyColumns($columns))->where($model->qualifyColumn($this->idColumn()), $id)->first();
-        if ($item !== null) {
+        $item = $query
+            ->select($model->qualifyColumns(array_values(array_diff($columns, $without))))
+            ->where($model->qualifyColumn($this->idColumn()), $id)
+            ->first();
+        if ($item !== null && $without !== []) {
             $this->partial ??= new WeakMap;
             $this->partial[$item] = true;
         }
 
         return $item;
+    }
+
+    /**
+     * The columns of the table of a model, read once per repository.
+     *
+     * @return list<string>
+     */
+    private function columnsOf(Model $model): array
+    {
+        $key = ($model->getConnectionName() ?? '').'|'.$model->getTable();
+
+        return $this->columns[$key] ??= $model->getConnection()->getSchemaBuilder()->getColumnListing($model->getTable());
     }
 
     public function create(array $values, array $scope): object
@@ -268,7 +303,7 @@ class EloquentRepository implements Aggregates, ChunkedQuery, CursorPaginated, D
 
     public function version(object $item): ?string
     {
-        // A model read with some columns only: its hash would not be the whole item's
+        // A model read without some columns: its hash would not be the whole item's
         if ($item instanceof Model && isset($this->partial[$item])) {
             return null;
         }

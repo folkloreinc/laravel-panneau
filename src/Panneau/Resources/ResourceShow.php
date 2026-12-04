@@ -50,12 +50,15 @@ final class ResourceShow
     /**
      * The widgets of the page, in order, the same for every item: `Widget` builders, or a closure
      * called through the container with the user as `$user`, which returns them. Each user gets
-     * those whose ability they have (`Widget::can()`): on the page of an item, the ability also
-     * gets the item (`$item` for a closure, the argument of a Gate ability), so a widget can be
-     * refused for one item, which hides it. While the definition is built, the ability is checked
-     * without the item: make it optional and answer for null, `?Post $item` in a closure,
-     * `?Post $post = null` in a Gate ability. An ability that requires the item fails the
-     * definition with a `LogicException` that says so.
+     * those whose ability they have (`Widget::can()`), which also gets the item:
+     *
+     * - a method of the policy of the items (`->can('viewStats')`, with
+     *   `viewStats($user, Post $post)`) decides per item: the widget is in the definition, and its
+     *   data is a `404` for an item the method refuses, which hides it;
+     * - a Gate ability gets the item as its argument, a closure as `$item`. While the definition
+     *   is built they are checked without it: make it optional and answer for null,
+     *   `?Post $post = null` in a Gate ability, `?Post $item` in a closure. One that requires it
+     *   fails the definition with a `LogicException`, for every user.
      *
      * Widgets with data of their own (`using()`) get the item in their `WidgetRequest`. Widgets
      * on a resource (`resource()`, `sources()`, `rows()`) read it as on any page: the item
@@ -89,7 +92,7 @@ final class ResourceShow
      * Whether the page shows the item's fields under its widgets: yes by default. Without them
      * (`false`), the page reads the header of the item (`GET /resources/{resource}/{id}/header`)
      * instead of the whole item: give the repository `FindsItemHeaders` when its `find()` is
-     * costly (an `EloquentRepository` selects columns within its scope with `findWithColumns()`).
+     * costly (an `EloquentRepository` leaves out its heavy columns with `findWithout()`).
      */
     public function fields(bool $fields = true): self
     {

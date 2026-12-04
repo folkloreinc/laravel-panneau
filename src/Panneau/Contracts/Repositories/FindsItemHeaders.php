@@ -15,12 +15,16 @@ use Panneau\Fields\Field;
  * header are those the policies give it. So:
  *
  * - **Start from the scope**, as `find()` does: it is where tenants and owners are kept apart.
- *   An `EloquentRepository` calls `findWithColumns($id, $scope, [...])`, which builds on its
- *   scoped query and only needs the columns.
  * - **Load what the policies read** (an owner, a status, a flag), and the values of `$fields`.
- *   With Eloquent, an attribute that wasn't selected throws while the item is checked, instead
- *   of reading as null: the request fails rather than being authorized. Another kind of item
- *   must hold every value its policies read.
+ *   An `EloquentRepository` does both with `findWithout($id, $scope, ['body', ...])`: it builds
+ *   on its scoped query, and loads every column but the heavy ones it names, so a policy only
+ *   misses a column that is named there.
+ *
+ * While such an Eloquent item is checked, reading an attribute it didn't load (`$post->body`)
+ * throws, whatever handler the app gives Eloquent, and the request fails instead of being
+ * authorized. `isset()`, `??`, `empty()` and `data_get()` on it, and accessors that read
+ * `$attributes` directly, see it as missing without throwing: never leave out a column a policy
+ * reads. Another kind of item must hold every value its policies read.
  *
  * Without it, both routes use `find()`.
  */

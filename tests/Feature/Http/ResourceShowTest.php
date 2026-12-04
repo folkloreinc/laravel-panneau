@@ -2,6 +2,7 @@
 
 namespace Panneau\Tests\Feature\Http;
 
+use Closure;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
@@ -27,6 +28,7 @@ use TestApp\Panneau\Resources\EntriesResource;
 use TestApp\Panneau\Resources\PostsResource;
 use TestApp\Policies\PostPolicy;
 use TestApp\Repositories\HeaderPostsRepository;
+use TypeError;
 
 /**
  * The page of an item (panneau-js decision 0123): `"open": "show"` and `show` in the definition,
@@ -299,31 +301,37 @@ class ResourceShowTest extends HttpTestCase
         $this->assertSame(['title', 'slug'], HeaderPostsRepository::$fields);
         $this->assertSame(['team_id' => 1], HeaderPostsRepository::$scope);
 
-        // Out of the scope, and refused by the policy
+        // Out of the scope: another tenant's item, whose widgets never run
         $other = $this->createPost(['team_id' => 2]);
+        $calls = self::$calls;
         $this->getJson(self::API.'/resources/light-posts/'.$other->id.'/header')->assertNotFound();
         $this->getJson(self::API.'/resources/light-posts/'.$other->id.'/widgets/views')->assertNotFound();
+        $this->assertSame($calls, self::$calls);
+        // Refused by the policy
         PostPolicy::$denied = ['view'];
         $this->getJson(self::API.'/resources/light-posts/'.$post->id.'/header')->assertForbidden();
         $this->getJson(self::API.'/resources/light-posts/'.$post->id.'/widgets/views')->assertForbidden();
         $this->assertSame(0, HeaderPostsRepository::$finds);
     }
 
-    public function test_the_light_read_keeps_the_items_of_other_tenants_apart(): void
+    public function test_the_light_read_loads_what_a_policy_reads_even_loosely(): void
     {
-        $theirs = $this->createPost(['title' => 'Theirs', 'team_id' => 2]);
+        // Refused by a view() that reads `featured ?? false`, which Eloquent never reports missing
+        $post = $this->createPost(['title' => 'Spring', 'featured' => true]);
+        PostPolicy::$hidesFeaturedLoosely = true;
 
-        $this->getJson(self::API.'/resources/light-posts/'.$theirs->id.'/header')->assertNotFound();
-        $this->getJson(self::API.'/resources/light-posts/'.$theirs->id.'/widgets/views')->assertNotFound();
-        $this->assertSame(2, HeaderPostsRepository::$headers);
+        // findWithout() leaves out the long texts only: the policy reads the real value
+        $this->getJson(self::API.'/resources/light-posts/'.$post->id.'/header')->assertForbidden();
+        $this->getJson(self::API.'/resources/light-posts/'.$post->id.'/widgets/views')->assertForbidden();
         $this->assertSame(0, self::$calls);
+        $this->assertSame(0, HeaderPostsRepository::$finds);
     }
 
-    public function test_a_policy_that_reads_a_column_the_light_read_did_not_select_does_not_let_it_through(): void
+    public function test_a_policy_that_reads_a_column_the_light_read_left_out_does_not_let_it_through(): void
     {
-        // Featured, and refused by a view() that reads `featured`, which the light read doesn't select
         $post = $this->createPost(['title' => 'Spring', 'featured' => true]);
         PostPolicy::$hidesFeatured = true;
+        HeaderPostsRepository::$without = ['body', 'featured'];
 
         // Read as null, the column would let the item through: the request fails instead
         $this->getJson(self::API.'/resources/light-posts/'.$post->id.'/widgets/views')->assertStatus(500);
@@ -336,12 +344,77 @@ class ResourceShowTest extends HttpTestCase
         $this->withoutExceptionHandling()->getJson(self::API.'/resources/light-posts/'.$post->id.'/header');
     }
 
+    public function test_the_strict_check_does_not_use_the_handler_of_the_app_and_puts_everything_back(): void
+    {
+        $post = $this->createPost(['title' => 'Spring', 'featured' => true]);
+        PostPolicy::$hidesFeatured = true;
+        HeaderPostsRepository::$without = ['body', 'featured'];
+        // An app that only logs the attributes that weren't loaded, and reads them as null
+        $logged = [];
+        $handler = function (Model $model, string $key) use (&$logged): void {
+            $logged[] = $key;
+        };
+        Model::handleMissingAttributeViolationUsing($handler);
+        try {
+            $this->getJson(self::API.'/resources/light-posts/'.$post->id.'/widgets/views')->assertStatus(500);
+            try {
+                $this->withoutExceptionHandling()->getJson(self::API.'/resources/light-posts/'.$post->id.'/header');
+                $this->fail('The header should fail.');
+            } catch (LogicException $exception) {
+                $this->assertStringStartsWith('The light read of an item of "light-posts"', $exception->getMessage());
+            }
+            $this->assertSame(0, self::$calls);
+            $this->assertSame([], $logged);
+
+            // Both settings are put back after a check that throws, and after one that passes
+            $this->assertFalse(Model::preventsAccessingMissingAttributes());
+            $this->assertSame($handler, self::missingAttributeHandler());
+            PostPolicy::$hidesFeatured = false;
+            Model::preventAccessingMissingAttributes();
+            $this->getJson(self::API.'/resources/light-posts/'.$post->id.'/header')->assertOk();
+            $this->assertTrue(Model::preventsAccessingMissingAttributes());
+            $this->assertSame($handler, self::missingAttributeHandler());
+        } finally {
+            Model::preventAccessingMissingAttributes(false);
+            Model::handleMissingAttributeViolationUsing(null);
+        }
+    }
+
     public function test_the_strict_check_is_only_for_the_time_of_the_light_read(): void
     {
         $post = $this->createPost(['title' => 'Spring']);
 
         $this->getJson(self::API.'/resources/light-posts/'.$post->id.'/header')->assertOk();
         $this->assertFalse(Model::preventsAccessingMissingAttributes());
+        $this->assertNull(self::missingAttributeHandler());
+    }
+
+    public function test_the_light_read_leaves_out_only_columns_and_never_the_key(): void
+    {
+        $post = $this->createPost(['title' => 'Spring']);
+
+        HeaderPostsRepository::$without = ['id'];
+        $this->assertLightReadFails($post, 'findWithout() can\'t leave out "id" of TestApp\Models\Post: the key and the route key are always read.');
+        HeaderPostsRepository::$without = ['bodie'];
+        $this->assertLightReadFails($post, 'findWithout() leaves out "bodie", which isn\'t a column of the table "posts" of TestApp\Models\Post.');
+    }
+
+    private function assertLightReadFails(Post $post, string $message): void
+    {
+        try {
+            $this->withoutExceptionHandling()->getJson(self::API.'/resources/light-posts/'.$post->id.'/header');
+            $this->fail('The light read should fail.');
+        } catch (LogicException $exception) {
+            $this->assertSame($message, $exception->getMessage());
+        }
+    }
+
+    /**
+     * The handler of missing attributes that Eloquent has: it has no getter.
+     */
+    private static function missingAttributeHandler(): mixed
+    {
+        return Closure::bind(static fn (): mixed => Model::$missingAttributeViolationCallback, null, Model::class)();
     }
 
     public function test_the_header_of_a_light_read_has_no_version(): void
@@ -395,26 +468,55 @@ class ResourceShowTest extends HttpTestCase
     }
 
     /**
-     * @return iterable<string, array{class-string<PostsResource>}>
+     * @return iterable<string, array{class-string<PostsResource>, string}>
      */
     public static function abilitiesThatNeedTheItem(): iterable
     {
-        yield 'a Gate ability' => [GateNeedsItem::class];
-        yield 'a closure' => [ClosureNeedsItem::class];
+        yield 'a Gate ability' => [GateNeedsItem::class, 'post'];
+        yield 'a Gate ability with a class' => [GateMethodNeedsItem::class, 'post'];
+        yield 'a closure' => [ClosureNeedsItem::class, 'item'];
+        yield 'a closure that names the item otherwise' => [ClosureNamesItemOtherwise::class, 'post'];
     }
 
     /**
      * @param  class-string<PostsResource>  $resource
      */
     #[DataProvider('abilitiesThatNeedTheItem')]
-    public function test_an_ability_that_needs_the_item_fails_clearly_when_the_definition_is_built(string $resource): void
+    public function test_an_ability_that_needs_the_item_fails_clearly_when_the_definition_is_built(string $resource, string $parameter): void
     {
         Gate::define('stats.strict', fn (Authenticatable $user, Post $post): bool => $post->title !== 'Gated');
+        Gate::define('stats.method', StatsAbilities::class.'@check');
+        // Even for a user whom Gate::before() lets through everything, as a superadmin tests it
+        Gate::before(fn (): bool => true);
         $this->app->make(ResourceRegistry::class)->register([$resource]);
 
         $this->expectException(LogicException::class);
-        $this->expectExceptionMessage('The ability of the widget "strict" of the page of an item is checked without the item while the definition is built: make the item optional');
+        $this->expectExceptionMessage(sprintf(
+            'The ability of the widget "strict" of the page of an item of "%s" requires the item ($%s), which it doesn\'t get while the definition is built: make it optional',
+            (new $resource)->id(),
+            $parameter,
+        ));
         $this->withoutExceptionHandling()->getJson(self::API.'/definition');
+    }
+
+    public function test_an_ability_that_fails_for_another_reason_is_not_taken_for_one_that_needs_the_item(): void
+    {
+        $this->app->make(ResourceRegistry::class)->register([BuggyAbility::class]);
+
+        $this->expectException(TypeError::class);
+        $this->withoutExceptionHandling()->getJson(self::API.'/definition');
+    }
+
+    public function test_a_method_of_the_policy_decides_for_each_item(): void
+    {
+        $this->app->make(ResourceRegistry::class)->register([PolicyStatsPosts::class]);
+        $draft = $this->createPost(['title' => 'Draft', 'status' => 'draft']);
+        $published = $this->createPost(['title' => 'Out', 'status' => 'published']);
+
+        // Listed for the user: the item decides
+        $this->assertSame(['stats'], array_column($this->definitionOf('policy-stats-posts')['show']['widgets'], 'id'));
+        $this->getJson(self::API.'/resources/policy-stats-posts/'.$published->id.'/widgets/stats')->assertOk()->assertJsonPath('value', 1);
+        $this->getJson(self::API.'/resources/policy-stats-posts/'.$draft->id.'/widgets/stats')->assertNotFound();
     }
 
     public function test_the_whole_item_is_still_read_with_find(): void
@@ -700,5 +802,73 @@ class ClosureNeedsItem extends PlainShownPosts
     public function show(ResourceShow $show): ResourceShow
     {
         return $show->widgets([Widget::stat('strict')->can(fn (?Authenticatable $user, Post $item): bool => $item->title !== 'Gated')->using(fn (): array => ['value' => 1])]);
+    }
+}
+
+class GateMethodNeedsItem extends GateNeedsItem
+{
+    public function id(): string
+    {
+        return 'gate-method-needs-item';
+    }
+
+    public function show(ResourceShow $show): ResourceShow
+    {
+        return $show->widgets([Widget::stat('strict')->can('stats.method')->using(fn (): array => ['value' => 1])]);
+    }
+}
+
+/**
+ * A Gate ability written as a class and a method.
+ */
+class StatsAbilities
+{
+    public function check(Authenticatable $user, Post $post): bool
+    {
+        return $post->title !== 'Gated';
+    }
+}
+
+class ClosureNamesItemOtherwise extends PlainShownPosts
+{
+    public function id(): string
+    {
+        return 'closure-names-item';
+    }
+
+    public function show(ResourceShow $show): ResourceShow
+    {
+        // The container would build an empty post for $post
+        return $show->widgets([Widget::stat('strict')->can(fn (?Authenticatable $user, Post $post): bool => $post->title !== 'Gated')->using(fn (): array => ['value' => 1])]);
+    }
+}
+
+class BuggyAbility extends PlainShownPosts
+{
+    public function id(): string
+    {
+        return 'buggy-ability';
+    }
+
+    public function show(ResourceShow $show): ResourceShow
+    {
+        $title = fn (string $title): bool => $title !== '';
+
+        // Optional item, but a bug in its body: a TypeError of its own
+        return $show->widgets([Widget::stat('buggy')->can(fn (?Post $item): bool => $title($item?->title))->using(fn (): array => ['value' => 1])]);
+    }
+}
+
+class PolicyStatsPosts extends PlainShownPosts
+{
+    public function id(): string
+    {
+        return 'policy-stats-posts';
+    }
+
+    public function show(ResourceShow $show): ResourceShow
+    {
+        // PostPolicy::viewStats(Authenticatable $user, Post $post): not for drafts
+        return $show->widgets([Widget::stat('stats')->can('viewStats')->using(fn (): array => ['value' => 1])]);
     }
 }
