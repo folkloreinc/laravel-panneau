@@ -2,8 +2,10 @@
 
 namespace Panneau\Tests\Feature\Console;
 
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Schema;
 use Panneau\Support\Facade;
 use Panneau\Tests\TestCase;
 
@@ -121,6 +123,112 @@ class InstallCommandTest extends TestCase
         $this->assertValidDefinition(Facade::definition());
     }
 
+    public function test_it_creates_the_resource_of_users_and_its_policy(): void
+    {
+        $this->app['config']->set('auth.providers.users.model', 'TestApp\\Models\\User');
+        Schema::create('users', function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->string('email');
+            $table->timestamp('email_verified_at')->nullable();
+            $table->string('password');
+            $table->timestamp('last_login_at')->nullable();
+        });
+
+        $this->artisan('panneau:install', [...self::OPTIONS, '--users' => true])->assertSuccessful();
+
+        $resource = $this->read('app/Panneau/Resources/UsersResource.php');
+        $this->assertStringContainsString('class UsersResource extends Resource', $resource);
+        $this->assertStringContainsString('return User::class;', $resource);
+        $this->assertStringContainsString("Rule::unique(User::class, 'email')->ignore(\$context->item)", $resource);
+        $this->assertStringContainsString("DateTime::make('email_verified_at')->label('Verified')->readOnly()", $resource);
+        $this->assertStringContainsString("DateTime::make('last_login_at')->label('Last login')->readOnly()", $resource);
+        $this->assertStringContainsString("->columns(['name', 'email', 'email_verified_at', 'last_login_at'])", $resource);
+        $this->assertStringContainsString('return [InviteUser::class, ResendInvitation::class, SendPasswordResetLink::class];', $resource);
+        // Neither roles nor a password
+        $this->assertStringNotContainsString('Roles', $resource);
+        $this->assertStringNotContainsString("'password'", $resource);
+
+        $policy = $this->read('app/Policies/UserPolicy.php');
+        $this->assertStringContainsString('class UserPolicy', $policy);
+        $this->assertStringContainsString("public function create(Authenticatable \$user): bool\n    {\n        return false;", $policy);
+        $this->assertStringContainsString('public function delete(Authenticatable $user, User $item): bool', $policy);
+
+        $this->assertStringContainsString('\\App\\Panneau\\Resources\\UsersResource::class,', $this->read('app/Providers/PanneauServiceProvider.php'));
+        $this->assertPhpFilesAreValid();
+
+        require_once $this->project.'/app/Panneau/Resources/UsersResource.php';
+        Facade::resources(['App\\Panneau\\Resources\\UsersResource']);
+        $this->assertValidDefinition(Facade::definition());
+    }
+
+    public function test_with_the_roles_module_the_resource_of_users_has_their_roles(): void
+    {
+        $this->app['config']->set('auth.providers.users.model', 'TestApp\\Models\\User');
+        $this->app['config']->set('panneau.roles.enabled', true);
+
+        $this->artisan('panneau:install', [...self::OPTIONS, '--users' => true])->assertSuccessful();
+
+        $resource = $this->read('app/Panneau/Resources/UsersResource.php');
+        $this->assertStringContainsString("            Roles::make(),\n            Grants::make(),\n", $resource);
+        $this->assertStringContainsString("->columns(['name', 'email', 'roles', 'email_verified_at'])", $resource);
+        $this->assertStringContainsString('app(RoleManager::class)->forget($item);', $resource);
+        $this->assertStringNotContainsString('last_login_at', $resource);
+
+        $policy = $this->read('app/Policies/UserPolicy.php');
+        $this->assertStringContainsString('class UserPolicy extends ResourcePolicy', $policy);
+        $this->assertStringContainsString("protected string \$resource = 'users';", $policy);
+        $this->assertStringContainsString("in_array(\$action, ['invite', 'resend-invitation'], true)", $policy);
+        $this->assertPhpFilesAreValid();
+    }
+
+    public function test_the_users_get_the_resource_of_users(): void
+    {
+        $this->app['config']->set('auth.providers.users.model', 'TestApp\\Models\\User');
+
+        $this->artisan('panneau:install', [...self::OPTIONS, '--resource' => 'TestApp\\Models\\User', '--users' => true])->assertSuccessful();
+
+        $this->assertStringContainsString('InviteUser::class', $this->read('app/Panneau/Resources/UsersResource.php'));
+        $this->assertSame(1, substr_count($this->read('app/Providers/PanneauServiceProvider.php'), 'UsersResource'));
+    }
+
+    public function test_the_resource_of_users_needs_an_eloquent_provider(): void
+    {
+        $this->app['config']->set('auth.providers.users', ['driver' => 'database', 'table' => 'users']);
+
+        $this->artisan('panneau:install', [...self::OPTIONS, '--users' => true])
+            ->expectsOutputToContain('an Eloquent user provider')
+            ->assertFailed();
+
+        $this->assertFileDoesNotExist($this->project.'/app/Panneau/Resources/UsersResource.php');
+    }
+
+    public function test_a_policy_of_the_users_is_kept(): void
+    {
+        $this->app['config']->set('auth.providers.users.model', 'TestApp\\Models\\User');
+        (new Filesystem)->ensureDirectoryExists($this->project.'/app/Policies');
+        file_put_contents($this->project.'/app/Policies/UserPolicy.php', '<?php // mine');
+
+        $this->artisan('panneau:install', [...self::OPTIONS, '--users' => true])
+            ->expectsOutputToContain('The policy of the users was kept')
+            ->assertSuccessful();
+
+        $this->assertSame('<?php // mine', $this->read('app/Policies/UserPolicy.php'));
+    }
+
+    public function test_the_conformance_app_serves_the_resource_of_users_of_the_stub(): void
+    {
+        // The app of the protocol's conformance kit registers what the command writes, as is
+        $this->app['config']->set('auth.providers.users.model', 'TestApp\\Models\\User');
+        file_put_contents($this->project.'/composer.json', json_encode(['autoload' => ['psr-4' => ['TestApp\\Conformance\\' => 'app/']]]));
+
+        $this->artisan('panneau:install', [...self::OPTIONS, '--users' => true])->assertSuccessful();
+
+        $fixture = __DIR__.'/../../fixture/Conformance';
+        $this->assertSame((string) file_get_contents($fixture.'/Panneau/Resources/UsersResource.php'), $this->read('app/Panneau/Resources/UsersResource.php'));
+        $this->assertSame((string) file_get_contents($fixture.'/Policies/UserPolicy.php'), $this->read('app/Policies/UserPolicy.php'));
+    }
+
     public function test_it_refuses_a_class_that_is_not_a_model(): void
     {
         $this->artisan('panneau:install', ['--guard' => 'web', '--login-url' => '/login', '--resource' => 'stdClass'])
@@ -133,9 +241,11 @@ class InstallCommandTest extends TestCase
             ->expectsQuestion('Guard of the admin users', 'web')
             ->expectsQuestion('Where are unauthenticated users sent?', '/login')
             ->expectsQuestion('Create a first resource for a model? (class name, empty to skip)', '')
+            ->expectsConfirmation('Create a resource for the users of the admin, to invite them and send them reset links?', 'no')
             ->assertSuccessful();
 
         $this->assertFileExists($this->project.'/config/panneau.php');
+        $this->assertFileDoesNotExist($this->project.'/app/Panneau');
     }
 
     public function test_existing_files_are_kept_without_force(): void

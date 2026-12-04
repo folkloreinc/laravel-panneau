@@ -175,6 +175,18 @@ final class RoleManager
     }
 
     /**
+     * Removes the roles and the grants of a user that is deleted: the resource of users of
+     * `panneau:install --users` calls it from its `deleted()` hook, and `panneau:user delete`
+     * through `AdminUsers`. A new user with the same id would otherwise get them.
+     */
+    public function forget(Authenticatable $user): void
+    {
+        $this->store->syncRoles($user, []);
+        $this->store->syncGrants($user, []);
+        RequestCache::forgetInRequest($user);
+    }
+
+    /**
      * The roles that config doesn't define, and the permissions that `grantable` doesn't list,
      * among those given: what `assign()` refuses.
      *

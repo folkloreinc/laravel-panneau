@@ -7,12 +7,16 @@ use Illuminate\Support\Str;
 use TestApp\Models\Author;
 use TestApp\Models\Post;
 use TestApp\Models\Run;
+use TestApp\Models\User;
 
 class ConformanceSeeder extends Seeder
 {
     public function run(): void
     {
         $author = Author::query()->create(['name' => 'Ada']);
+        // The users of the resource of `panneau:install --users`: one who accepted, one invited
+        User::query()->create(['name' => 'Grace', 'email' => 'grace@example.com', 'password' => Str::password(), 'email_verified_at' => now()]);
+        User::query()->create(['name' => 'Linus', 'email' => 'linus@example.com', 'password' => Str::password()]);
         foreach (['First post', 'Second post', 'Third post'] as $index => $title) {
             Post::query()->create([
                 'team_id' => 1,

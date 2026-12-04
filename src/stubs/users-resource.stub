@@ -1,0 +1,44 @@
+<?php
+
+namespace {{ namespace }}Panneau\Resources;
+
+{{ imports }}
+
+/**
+ * The users of the admin. They are invited (the Invite action) or created with
+ * `php artisan panneau:user`: the resource never shows nor sets a password. Nobody deletes
+ * themselves ({{ policy }}){{ ownRoles }}.
+ */
+class UsersResource extends Resource
+{
+    public function model(): string
+    {
+        return {{ model }}::class;
+    }
+
+    public function fields(): array
+    {
+        return [
+            Text::make('name')->required()->max(255),
+            Email::make('email')->required()->max(255)
+                ->rules(fn (ValidationContext $context): array => [Rule::unique({{ model }}::class, 'email')->ignore($context->item)]),
+{{ fields }}        ];
+    }
+
+    public function list(ResourceList $list): ResourceList
+    {
+        return $list
+            ->columns([{{ columns }}])
+            ->sorts(['name', 'email'])
+            ->search(['name', 'email']);
+    }
+
+    /**
+     * Each is offered only when its feature is on: the invitations (panneau.auth.invitations),
+     * the password reset (panneau.auth.password_reset).
+     */
+    public function actions(): array
+    {
+        return [InviteUser::class, ResendInvitation::class, SendPasswordResetLink::class];
+    }
+{{ hooks }}}

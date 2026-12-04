@@ -1,0 +1,41 @@
+<?php
+
+namespace {{ namespace }}Policies;
+
+{{ imports }}
+
+/**
+ * Who can manage the users of the admin: the permissions of their roles in config/panneau.php
+ * (`users.viewAny`, `users.update`, `users.send-password-reset-link`, `users.*`…). Inviting
+ * needs the invitePanneauUsers permission, and changing roles roles.assign.
+ */
+class {{ class }} extends ResourcePolicy
+{
+    protected string $resource = 'users';
+
+    /**
+     * Users are invited (the Invite action) or created with php artisan panneau:user: the
+     * resource sets no password.
+     */
+    public function create(Authenticatable $user): bool
+    {
+        return false;
+    }
+
+    /**
+     * Nobody deletes themselves.
+     */
+    public function delete(Authenticatable $user, object $item): bool
+    {
+        return ! ($user instanceof {{ model }} && $item instanceof {{ model }} && (string) $user->getAuthIdentifier() === (string) $item->getAuthIdentifier())
+            && parent::delete($user, $item);
+    }
+
+    /**
+     * The invitations check the invitePanneauUsers permission themselves.
+     */
+    public function runAction(Authenticatable $user, ?object $item, string $action): bool
+    {
+        return in_array($action, ['invite', 'resend-invitation'], true) || parent::runAction($user, $item, $action);
+    }
+}
