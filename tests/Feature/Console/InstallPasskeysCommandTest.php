@@ -4,7 +4,6 @@ namespace Panneau\Tests\Feature\Console;
 
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Laravel\Passkeys\PasskeysServiceProvider;
 use Panneau\Tests\TestCase;
 
 /**
@@ -38,7 +37,6 @@ class InstallPasskeysCommandTest extends TestCase
         $this->app->useConfigPath($this->project.'/config');
         $this->app->useBootstrapPath($this->project.'/bootstrap');
         $this->app->useDatabasePath($this->project.'/database');
-        $this->app->register(PasskeysServiceProvider::class);
 
         $this->artisan('panneau:install', ['--guard' => 'web', '--login-url' => '/login', '--resource' => '', '--no-js' => true])->assertSuccessful();
         $this->setConfig('auth.mode', "'panneau'");

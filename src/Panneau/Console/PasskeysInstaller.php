@@ -12,6 +12,7 @@ use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Str;
 use Laravel\Passkeys\Contracts\PasskeyUser;
 use Laravel\Passkeys\PasskeyAuthenticatable;
+use Laravel\Passkeys\Passkeys;
 use Panneau\Panels\Panels;
 use ReflectionClass;
 use Throwable;
@@ -138,7 +139,13 @@ final class PasskeysInstaller
             return false;
         }
         if ($this->files->glob($this->app->databasePath('migrations/*_create_passkeys_table.php')) === []) {
-            $this->command->call('vendor:publish', ['--tag' => 'passkeys-migrations']);
+            // As `vendor:publish --tag=passkeys-migrations` does, dated now
+            foreach ($this->files->glob(Passkeys::migrationPath().'/*.php') as $source) {
+                $name = date('Y_m_d_His_').preg_replace('/^\d{4}_\d{2}_\d{2}_\d{6}_/', '', basename($source));
+                $this->files->ensureDirectoryExists($this->app->databasePath('migrations'));
+                $this->files->copy($source, $this->app->databasePath('migrations/'.$name));
+                $this->components->twoColumnDetail('database/migrations/'.$name, '<fg=green>WRITTEN</>');
+            }
         }
 
         return true;
