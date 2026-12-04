@@ -7,7 +7,8 @@ use Panneau\Roles\RoleManager;
 
 /**
  * The permissions given to one user on top of their roles (decision 0014): a multiple select of
- * `panneau.roles.grantable`, kept by the role store. Only users with `roles.assign` can change it.
+ * `panneau.roles.grantable`, kept by the role store. Only users with `roles.assign` can change
+ * it, and nobody changes their own.
  */
 class Grants extends Roles
 {
@@ -29,6 +30,11 @@ class Grants extends Roles
         }
 
         return $choices;
+    }
+
+    protected function current(RoleManager $manager, Authenticatable $user): array
+    {
+        return $manager->grantsOf($user);
     }
 
     protected function save(RoleManager $manager, Authenticatable $user, array $names): void

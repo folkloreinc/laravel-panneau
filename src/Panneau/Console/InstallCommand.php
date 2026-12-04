@@ -3,6 +3,7 @@
 namespace Panneau\Console;
 
 use Illuminate\Console\Command;
+use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\ServiceProvider;
@@ -17,8 +18,8 @@ use Throwable;
 
 /**
  * Writes what belongs to the project: the config, a service provider with the resources and
- * the `viewPanneau` gate, the routes file, optionally a first resource and its policy, and the
- * JS entry of the app with its Vite input and npm packages. With `--upgrade`, migrates a 1.3 or
+ * the `viewPanneau` gate, the routes file, optionally a first resource and its policy, a resource
+ * of the users of the admin and its policy (`--users`, decision 0039), and the JS entry of the app with its Vite input and npm packages. With `--upgrade`, migrates a 1.3 or
  * 1.4 project instead (see Upgrader); with `--agents`, sets up the MCP server (see AgentsInstaller).
  *
  * @internal
@@ -29,6 +30,7 @@ final class InstallCommand extends Command
         {--guard= : The guard of the admin users}
         {--login-url= : Where unauthenticated users are sent}
         {--resource= : An Eloquent model to create a first resource and its policy for}
+        {--users : Create a resource for the users of the admin, with the invitations and the reset links}
         {--no-js : Skip the JS entry, the Vite config and the npm packages}
         {--agents : Set up the MCP server of the agents in a project that runs Panneau}
         {--oauth : With --agents, OAuth with laravel/passport when the users\' model has no HasApiTokens yet}
@@ -65,7 +67,18 @@ final class InstallCommand extends Command
         $namespace = $this->laravel->getNamespace();
         $guard = $this->option('guard') ?? $this->ask('Guard of the admin users', $this->defaultGuard());
         $loginUrl = $this->option('login-url') ?? $this->ask('Where are unauthenticated users sent?', '/login');
+        $asking = $this->option('resource') === null && $this->input->isInteractive();
         $model = $this->option('resource') ?? $this->ask('Create a first resource for a model? (class name, empty to skip)');
+        // Asked with the first resource: the other options don't ask
+        $users = $this->option('users') || ($asking && $this->confirm('Create a resource for the users of the admin, to invite them and send them reset links?', true));
+
+        $usersModel = null;
+        if ($users) {
+            $usersModel = $this->usersModel(is_string($guard) && $guard !== '' ? $guard : $this->defaultGuard());
+            if ($usersModel === null) {
+                return self::FAILURE;
+            }
+        }
 
         $resources = [];
         if (is_string($model) && trim($model) !== '') {
@@ -75,8 +88,16 @@ final class InstallCommand extends Command
 
                 return self::FAILURE;
             }
-            $resources[] = $this->writeResource($modelClass, $namespace);
-            $this->writePolicy($modelClass, $namespace);
+            // The users get the resource of users
+            if ($modelClass !== $usersModel) {
+                $resources[] = $this->writeResource($modelClass, $namespace);
+                $this->writePolicy($modelClass, $namespace);
+            }
+        }
+        $keptUsersPolicy = false;
+        if ($usersModel !== null) {
+            $resources[] = $this->writeUsersResource($usersModel, $namespace);
+            $keptUsersPolicy = ! $this->writeUsersPolicy($usersModel, $namespace);
         }
 
         $this->writeConfig(is_string($guard) && $guard !== '' ? $guard : null, is_string($loginUrl) ? $loginUrl : '/login');
@@ -100,6 +121,7 @@ final class InstallCommand extends Command
         $this->components->bulletList(array_values(array_filter([
             'Decide who can use the admin in the viewPanneau gate of app/Providers/PanneauServiceProvider.php: nobody can until then.',
             'Add resources in app/Panneau/Resources, and a policy for each of them: resources without a policy are denied.',
+            $keptUsersPolicy ? 'The policy of the users was kept: make sure it refuses create() (users are invited) and the deletion of oneself.' : null,
             $this->option('no-js') ? null : 'Run npm install, then npm run dev, and open '.$path.'.',
             'The admin API is at '.rtrim($path, '/').'/api.',
         ])));
@@ -168,6 +190,125 @@ final class InstallCommand extends Command
         ]));
 
         return $namespace.'Panneau\\Resources\\'.$class;
+    }
+
+    /**
+     * The model of the users of a guard, or null when its provider isn't Eloquent.
+     *
+     * @return class-string<Model>|null
+     */
+    private function usersModel(string $guard): ?string
+    {
+        $config = $this->laravel['config'];
+        $provider = $config->get('auth.guards.'.$guard.'.provider');
+        $model = is_string($provider) && $config->get('auth.providers.'.$provider.'.driver') === 'eloquent'
+            ? $config->get('auth.providers.'.$provider.'.model')
+            : null;
+        if (! is_string($model) || ! is_subclass_of($model, Model::class)) {
+            $this->components->error(sprintf('The resource of users needs a guard with an Eloquent user provider, and the guard "%s" has none.', $guard));
+
+            return null;
+        }
+
+        return $model;
+    }
+
+    /**
+     * The resource of the users (decision 0039): their name and email, their roles and grants
+     * with the roles module, when they verified their address and last logged in when the model
+     * has it, and the actions of the invitations and of the password reset.
+     *
+     * @param  class-string<Model>  $modelClass
+     * @return string The resource class.
+     */
+    private function writeUsersResource(string $modelClass, string $namespace): string
+    {
+        $model = new $modelClass;
+        $basename = class_basename($modelClass);
+        $roles = $this->laravel['config']->get('panneau.roles.enabled') === true;
+        try {
+            $lastLogin = $model->getConnection()->getSchemaBuilder()->hasColumn($model->getTable(), 'last_login_at');
+        } catch (Throwable) {
+            $lastLogin = false;
+        }
+        $verifies = $model instanceof MustVerifyEmail;
+
+        $imports = [
+            $modelClass,
+            'Illuminate\\Validation\\Rule',
+            'Panneau\\Auth\\Actions\\InviteUser',
+            'Panneau\\Auth\\Actions\\ResendInvitation',
+            'Panneau\\Auth\\Actions\\SendPasswordResetLink',
+            'Panneau\\Fields\\Email',
+            'Panneau\\Fields\\Text',
+            'Panneau\\Forms\\ValidationContext',
+            'Panneau\\Lists\\ResourceList',
+            'Panneau\\Resources\\Resource',
+        ];
+        $fields = [];
+        $columns = ['name', 'email'];
+        $hooks = '';
+        if ($roles) {
+            array_push($imports, 'Illuminate\\Contracts\\Auth\\Authenticatable', 'Panneau\\Roles\\Fields\\Grants', 'Panneau\\Roles\\Fields\\Roles', 'Panneau\\Roles\\RoleManager');
+            array_push($fields, 'Roles::make()', 'Grants::make()');
+            $columns[] = 'roles';
+            $hooks = "\n    /**\n     * Their roles and grants go with them.\n     */\n    public function deleted(object \$item): void\n    {\n"
+                ."        if (\$item instanceof Authenticatable) {\n            app(RoleManager::class)->forget(\$item);\n        }\n    }\n";
+        }
+        if ($verifies || $lastLogin) {
+            $imports[] = 'Panneau\\Fields\\DateTime';
+        }
+        if ($verifies) {
+            $fields[] = "DateTime::make('email_verified_at')->label('Verified')->readOnly()";
+            $columns[] = 'email_verified_at';
+        }
+        if ($lastLogin) {
+            $fields[] = "DateTime::make('last_login_at')->label('Last login')->readOnly()";
+            $columns[] = 'last_login_at';
+        }
+        $imports = array_values(array_unique($imports));
+        sort($imports);
+
+        $this->write(app_path('Panneau/Resources/UsersResource.php'), $this->stub('users-resource', [
+            'namespace' => $namespace,
+            'imports' => implode("\n", array_map(fn (string $import): string => 'use '.$import.';', $imports)),
+            'model' => $basename,
+            'policy' => $basename.'Policy',
+            'ownRoles' => $roles ? ' or changes their own roles (the Roles and Grants fields)' : '',
+            'fields' => implode('', array_map(fn (string $field): string => '            '.$field.",\n", $fields)),
+            'columns' => implode(', ', array_map(fn (string $name): string => var_export($name, true), $columns)),
+            'hooks' => $hooks,
+        ]));
+
+        return $namespace.'Panneau\\Resources\\UsersResource';
+    }
+
+    /**
+     * The policy of the users: nobody creates them from the resource, nor deletes themselves.
+     *
+     * @param  class-string<Model>  $modelClass
+     * @return bool Whether it was written, rather than kept.
+     */
+    private function writeUsersPolicy(string $modelClass, string $namespace): bool
+    {
+        $basename = class_basename($modelClass);
+        $path = app_path('Policies/'.$basename.'Policy.php');
+        if ($this->files->exists($path) && ! $this->option('force')) {
+            $this->components->twoColumnDetail('app/Policies/'.$basename.'Policy.php', '<fg=yellow>KEPT</>');
+
+            return false;
+        }
+        $roles = $this->laravel['config']->get('panneau.roles.enabled') === true;
+        $imports = [$modelClass, 'Illuminate\\Contracts\\Auth\\Authenticatable', ...($roles ? ['Panneau\\Roles\\ResourcePolicy'] : [])];
+        sort($imports);
+        $this->write($path, $this->stub($roles ? 'users-roles-policy' : 'users-policy', [
+            'namespace' => $namespace,
+            'imports' => implode("\n", array_map(fn (string $import): string => 'use '.$import.';', $imports)),
+            'class' => $basename.'Policy',
+            'model' => $basename,
+        ]));
+
+        return true;
     }
 
     /**

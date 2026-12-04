@@ -14,8 +14,8 @@ use Panneau\Panels\Panels;
 /**
  * The links of the password reset of the `panneau` mode (decision 0016): a token of the broker
  * of `panneau.auth.passwords`, in a link to the page of the app (`{path}/auth/reset-password`),
- * and Panneau's own email that sends it. The "Forgot your password?" page uses it, and so does
- * `panneau:user reset`.
+ * and Panneau's own email that sends it. The "Forgot your password?" page uses it, and so do
+ * `panneau:user reset` and the `SendPasswordResetLink` action.
  *
  * @internal
  */

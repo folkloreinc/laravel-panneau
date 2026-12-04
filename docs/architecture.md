@@ -11,11 +11,12 @@ composer require folklore/laravel-panneau
 php artisan panneau:install
 ```
 
-`panneau:install` asks a few questions (or takes them as options: `--guard`, `--login-url`, `--resource`; `--no-js` skips the JS part):
+`panneau:install` asks a few questions (or takes them as options: `--guard`, `--login-url`, `--resource`, `--users`; `--no-js` skips the JS part):
 
 - **guard** of the admin users;
 - **login URL** where unauthenticated users are sent;
 - **a first resource:** an Eloquent model, whose columns give the first fields;
+- **a resource of the users** of the admin (`--users`, see [decisions/0039](decisions/0039-users-resource.md));
 - later: the **auth mode** (Panneau's own login, or the site's existing auth) and **features** (roles, media, search), as they are built.
 
 It then writes, keeping existing files unless `--force`:
@@ -24,6 +25,7 @@ It then writes, keeping existing files unless `--force`:
 - `app/Providers/PanneauServiceProvider.php`, which registers the resources, defines the `viewPanneau` gate (closed until the project opens it) and loads the routes file; it is added to `bootstrap/providers.php`;
 - `routes/panneau.php`, which mounts the routes with their middleware;
 - a first resource and its policy, if asked (the model's hidden attributes never become fields);
+- `app/Panneau/Resources/UsersResource.php` and the policy of the users, if asked;
 - `resources/js/panneau.tsx`, the JS entry that mounts `@panneau/app` (`createPanneauApp()`), where the project adds its plugins.
 
 It also edits two project files, keeping their formatting and what they already have:
@@ -1106,9 +1108,30 @@ See [decisions/0005](decisions/0005-auth.md) and the [shared decision](https://g
   - `--password` asks for the password, hidden; `--generate` makes one and shows it once, and is the way without interaction. `--role` and `--grant` replace the roles and grants of the user, with the roles module, and are checked before anything is saved.
   - `reset` needs the `panneau` mode with `password_reset`: its link opens `{path}/auth/reset-password` with a token of the broker of `panneau.auth.passwords`, and replaces the user's earlier links. It is the way in when the site's email is broken. In the `external` mode, set a password with `edit --password`. With invitations, `reset --send` on a user that hasn't accepted sends a new invitation.
   - `create --invite` needs `panneau.auth.invitations`, and says when the `viewPanneau` gate refuses the invited user: they can accept once it allows them.
+- **Users from the admin:** `php artisan panneau:install --users` (or yes to its question) writes a resource of the users of `panneau.auth.guard`, which needs an Eloquent user provider ([decisions/0039](decisions/0039-users-resource.md)). It is the site's file afterwards.
+  - Its list has the name, the email, the roles with the roles module, when the address was verified (a `MustVerifyEmail` model) and the last login (a `last_login_at` column); its form the name, the email (unique), and the `Roles` and `Grants` fields with the roles module. No password is shown or set: users are invited, or created with `panneau:user`. Deleting a user forgets their roles and grants (`RoleManager::forget()`, from its `deleted()` hook).
+  - Its policy, `app/Policies/UserPolicy.php` (kept when it exists), refuses `create()`, and the deletion of oneself. With the roles module it extends `ResourcePolicy` (`users.viewAny`, `users.update`, `users.send-password-reset-link`, `users.*`…), and leaves the invitations to their own permission.
+  - **Nobody changes their own roles or grants:** the `Roles` and `Grants` fields refuse it with a `422`, on any resource; saving the ones they have is accepted.
+  - **The actions are classes of the package,** which a site with its own resource of users lists in `actions()`:
+
+    ```php
+    use Panneau\Auth\Actions\InviteUser;
+    use Panneau\Auth\Actions\ResendInvitation;
+    use Panneau\Auth\Actions\SendPasswordResetLink;
+
+    public function actions(): array
+    {
+        return [InviteUser::class, ResendInvitation::class, SendPasswordResetLink::class];
+    }
+    ```
+
+    - `InviteUser` (`invite`, on the resource): a name, an email and, with the roles module, roles, and `Invitations::invite()`, as `panneau:user create --invite`. Offered to the users the `invitePanneauUsers` gate allows, with `panneau.auth.invitations`; choosing roles also needs `roles.assign`. An address that has accepted is a `422` on `email`.
+    - `ResendInvitation` (`resend-invitation`, on a user who hasn't accepted): a new link, by `Invitations::send()`. Same gate.
+    - `SendPasswordResetLink` (`send-password-reset-link`, on a user): Panneau's reset email, by `PasswordResetLinks::send()`, with `panneau.auth.password_reset`, as `panneau:user reset --send`. Not on a user who hasn't accepted while invitations are on; a user the `viewPanneau` gate refuses fails.
+    - On each user, the policy answers as for any action: the method named after the action, `runAction()`, or `update()`. Off features keep the action in the definition with `"abilities": { "run": false }`.
 - **Roles module (optional).** See [decisions/0014](decisions/0014-roles-module.md). Off by default (`panneau.roles.enabled`): projects with their own policies or roles leave it off.
   - **Roles are config.** `panneau.roles.roles` defines each role: a `label`, `permissions`, and `owned` for a role that reaches only the items its users own. A permission is `{resource}.{ability}` (`contests.viewAny`, `contests.update`, `contests.export` for an action), `{resource}.*`, `*`, or a name listed in `panneau.roles.permissions` (`stats.view`), for pages, fields and the project's own checks. `panneau.roles.grantable` lists the permissions that can be given to one user on top of their roles.
-  - **Users get roles and grants** from a `RoleStore`: `DatabaseRoleStore` by default, on `panneau_role_user` and `panneau_permission_user` (a morph type and an id, so any user model works; the migrations load when the module is on, and publish with the `panneau-roles-migrations` tag). The `Roles` and `Grants` fields (`Panneau\Roles\Fields`) assign them on the project's resource of users: they are kept by the store, not on the item, and only users with `roles.assign` can change them. `php artisan panneau:user edit {user} --role=… --grant=…` sets them from the command line, for the first admin.
+  - **Users get roles and grants** from a `RoleStore`: `DatabaseRoleStore` by default, on `panneau_role_user` and `panneau_permission_user` (a morph type and an id, so any user model works; the migrations load when the module is on, and publish with the `panneau-roles-migrations` tag). The `Roles` and `Grants` fields (`Panneau\Roles\Fields`) assign them on the project's resource of users: they are kept by the store, not on the item, only users with `roles.assign` can change them, and nobody changes their own. `php artisan panneau:user edit {user} --role=… --grant=…` sets them from the command line, for the first admin.
   - **The Gate answers the permissions of Panneau.** A `Gate::before()` allows a permission the user has through a role or a grant, and answers nothing otherwise, nor for abilities that aren't Panneau's: `$user->can('contests.export')` works anywhere, and the project's own gates still apply. Without a `viewPanneau` gate of the project, users with a role can open the admin.
   - **`ResourcePolicy`** is the base of the policy of a resource that uses roles: it names its resource (`protected string $resource = 'contests'`) and checks `viewAny`, `view`, `create`, `update`, `delete`, `deleteAny` and `runAction()` against the permissions. `panneau:install` generates such a policy when the module is on.
   - **Ownership.** A user whose roles are all `owned` reaches only the items they own. A resource says which with `OwnedResource::ownerScope($user)`, a scope (`['client_id' => $user->client_id]`, or a list of accepted values), which joins `repositoryScope()`, so lists, items, updates, deletes, duplicates, actions, checks and the search stay within it: an item outside it is a `404`. `ResourcePolicy` checks it again on the item, and refuses an owned user on a resource that doesn't implement `OwnedResource` (one owned users see in full returns `[]`).
@@ -1666,6 +1689,7 @@ A field type of a plugin or a site extends `Field`, or a built-in type:
 - **`Filter`:** the builders, `make()`, `label()`, `default()` and `primary()`, with those of each built-in filter. Its properties, `id()`, `type()`, `normalize()`, `toDefinition()` and `typeDefinition()` are `@internal`: a filter type of a site isn't supported yet.
 - **`ResourcePolicy`:** a policy sets `$resource`, and overrides its abilities or falls back on `permits()`. `$roles` and `$resources` are `@internal`.
 - **The page of an item:** `Resource::show()` and the builders of `ResourceShow` (`widgets()`, `period()`, `fields()`), the contract `FindsItemHeaders`, `EloquentRepository::findWithout()`, `SourceUnavailableException`, and `WidgetRequest::$item` and `$itemId`. The getters of `ResourceShow`, `ShowItemHeader`, `ItemWidgetController` and `ResourceRoutes` are `@internal`.
+- **The actions of the users:** `Panneau\Auth\Actions\InviteUser`, `ResendInvitation` and `SendPasswordResetLink`, listed by class in `actions()`. They are `final`: their ids, parameters and gates are the API. `RoleManager::forget()`, which the resource of users of `panneau:install --users` calls, is public; the rest of `RoleManager`, and `Invitations`, `PasswordResetLinks` and `AdminUsers`, stay `@internal`.
 - **Helpers** are `@internal`: `Media::idOf()`, `Select::normalizeOptions()`, `Slug::copyValue()` and `Field::regex()`.
 
 ## laravel-folklore

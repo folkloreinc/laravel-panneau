@@ -246,6 +246,39 @@ class RolesModuleTest extends TestCase
         $this->assertSame('Grace Hopper', $user->fresh()?->name);
     }
 
+    public function test_nobody_changes_their_own_roles_or_grants(): void
+    {
+        $admin = new User;
+        $admin->forceFill(['name' => 'Ada', 'email' => 'ada@example.com', 'password' => 'secret'])->save();
+        $manager = $this->app->make(RoleManager::class);
+        $manager->syncRoles($admin, ['admin']);
+        $path = self::API.'/resources/users/'.$admin->getKey();
+
+        $this->actingAs($admin);
+        $this->patchJson($path, ['roles' => ['client']])->assertUnprocessable()->assertJsonValidationErrors(['roles']);
+        $this->patchJson($path, ['grants' => ['prizes.update']])->assertUnprocessable()->assertJsonValidationErrors(['grants']);
+        $this->assertSame(['admin'], $manager->rolesOf($admin->fresh()));
+        $this->assertSame([], $manager->grantsOf($admin->fresh()));
+        // The form sends the roles they have along with the rest
+        $this->patchJson($path, ['name' => 'Ada Lovelace', 'roles' => ['admin'], 'grants' => []])->assertOk();
+        $this->assertSame('Ada Lovelace', $admin->fresh()?->name);
+        // Another user with the same id, of another class, is not them
+        $this->actingAs($this->user((int) $admin->getKey(), ['admin']));
+        $this->patchJson($path, ['roles' => ['manager']])->assertOk();
+        $this->assertSame(['manager'], $manager->rolesOf($admin->fresh()));
+    }
+
+    public function test_the_roles_and_grants_of_a_deleted_user_are_forgotten(): void
+    {
+        $user = $this->user(7, ['manager'], ['prizes.update']);
+        $manager = $this->app->make(RoleManager::class);
+
+        $manager->forget($user);
+
+        $this->assertSame([], $manager->rolesOf($user));
+        $this->assertSame([], $manager->grantsOf($user));
+    }
+
     public function test_the_user_command_sets_the_roles_of_a_user(): void
     {
         $user = new User;

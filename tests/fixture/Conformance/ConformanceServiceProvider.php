@@ -16,6 +16,8 @@ use Panneau\Dashboard\WidgetRequest;
 use Panneau\Navigation\MenuItem;
 use Panneau\Navigation\Page;
 use Panneau\Support\Facade as Panneau;
+use TestApp\Conformance\Panneau\Resources\UsersResource;
+use TestApp\Conformance\Policies\UserPolicy;
 use TestApp\Dashboard\OverdueWidget;
 use TestApp\Models\Asset;
 use TestApp\Models\Author;
@@ -34,7 +36,7 @@ use TestApp\Policies\RunPolicy;
 /**
  * The app served to the protocol's conformance kit in CI: the fixture resources, a media library,
  * direct uploads, types that share their blocks, pages and a main menu, a dashboard and a dashboard page, the page of an item, a context with an optional param, the password reset
- * and the email verification of the `panneau` auth mode, the MCP server of the agents, behind a bearer token (`Authorization:
+ * and the email verification of the `panneau` auth mode, the resource of users of `panneau:install --users` with its actions, the MCP server of the agents, behind a bearer token (`Authorization:
  * Bearer conformance`).
  */
 class ConformanceServiceProvider extends ServiceProvider
@@ -102,6 +104,9 @@ class ConformanceServiceProvider extends ServiceProvider
         Gate::policy(Author::class, AuthorPolicy::class);
         Gate::policy(Asset::class, AssetPolicy::class);
         Gate::policy(Run::class, RunPolicy::class);
+        // The resource of users of `panneau:install --users`, as the command writes it
+        Gate::policy(User::class, UserPolicy::class);
+        Gate::define('invitePanneauUsers', fn ($user): bool => true);
 
         // The same panel twice: the default one at /panneau, and another one at /second
         // (decision 0033), so that the kit can check both
@@ -119,7 +124,7 @@ class ConformanceServiceProvider extends ServiceProvider
         // sent once in `blockTypeSets`
         // The post statistics: the page of an item, with widgets and no fields (panneau-js
         // decision 0123), whose data and header the kit asks for
-        $panneau->resources([ConformancePostsResource::class, AuthorsResource::class, TagsResource::class, ImagesResource::class, RunsResource::class, ConformanceLandingsResource::class, ConformancePostStatsResource::class]);
+        $panneau->resources([ConformancePostsResource::class, AuthorsResource::class, TagsResource::class, ImagesResource::class, RunsResource::class, ConformanceLandingsResource::class, ConformancePostStatsResource::class, UsersResource::class]);
         $panneau->pages([
             // Parents (panneau-js decision 0093): a page in a dashboard page, and a page with
             // params in the list of a resource

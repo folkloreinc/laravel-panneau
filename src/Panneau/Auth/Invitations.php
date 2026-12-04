@@ -31,8 +31,8 @@ use Panneau\Roles\RoleManager;
  * address isn't verified may have one already, on a site without email verification, and the
  * earlier links work until they expire or one of them is accepted.
  *
- * `panneau:user create --invite` and `reset --send` use it, and so will the action of the
- * resource of users.
+ * `panneau:user create --invite` and `reset --send` use it, and so do the actions of the
+ * resource of users (`Panneau\Auth\Actions`, decision 0039).
  *
  * @internal
  */

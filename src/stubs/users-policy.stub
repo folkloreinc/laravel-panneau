@@ -1,0 +1,44 @@
+<?php
+
+namespace {{ namespace }}Policies;
+
+{{ imports }}
+
+/**
+ * Who can manage the users of the admin. Users already passed the viewPanneau gate: decide here
+ * who among them manages the others.
+ */
+class {{ class }}
+{
+    public function viewAny(Authenticatable $user): bool
+    {
+        return true;
+    }
+
+    public function view(Authenticatable $user, {{ model }} $item): bool
+    {
+        return true;
+    }
+
+    /**
+     * Users are invited (the Invite action) or created with php artisan panneau:user: the
+     * resource sets no password.
+     */
+    public function create(Authenticatable $user): bool
+    {
+        return false;
+    }
+
+    public function update(Authenticatable $user, {{ model }} $item): bool
+    {
+        return true;
+    }
+
+    /**
+     * Nobody deletes themselves.
+     */
+    public function delete(Authenticatable $user, {{ model }} $item): bool
+    {
+        return ! ($user instanceof {{ model }} && (string) $user->getAuthIdentifier() === (string) $item->getAuthIdentifier());
+    }
+}

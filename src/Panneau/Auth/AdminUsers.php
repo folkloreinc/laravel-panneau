@@ -24,8 +24,7 @@ use ReflectionMethod;
  * The users of the admin (decision 0036), read through the user provider of
  * `panneau.auth.guard` (a separate guard with its own model works), and saved by the actions of
  * config: created by `panneau.auth.create_user_using`, renamed by `update_profile_using`, given
- * a new password by `reset_password_using`. `panneau:user` uses it, and so will the invitations
- * and the resource of users.
+ * a new password by `reset_password_using`. `panneau:user` uses it, and so do the invitations.
  *
  * Listing and deleting need an Eloquent user provider: a `UserProvider` can do neither.
  *
@@ -149,8 +148,7 @@ final class AdminUsers
             throw new LogicException(sprintf('Deleting a user needs an Eloquent model, and %s is not one.', $user::class));
         }
         if ($this->config->get('panneau.roles.enabled') === true) {
-            $this->roles->syncRoles($user, []);
-            $this->roles->syncGrants($user, []);
+            $this->roles->forget($user);
         }
         $user->delete();
     }
