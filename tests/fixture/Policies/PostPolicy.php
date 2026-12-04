@@ -14,6 +14,12 @@ class PostPolicy
      */
     public static array $denied = [];
 
+    /**
+     * Whether `view()` refuses the featured posts: it reads a column that a light read may not
+     * select.
+     */
+    public static bool $hidesFeatured = false;
+
     public function viewAny(Authenticatable $user): bool
     {
         return ! in_array('viewAny', self::$denied, true);
@@ -26,6 +32,10 @@ class PostPolicy
 
     public function view(Authenticatable $user, Post $post): bool
     {
+        if (self::$hidesFeatured && $post->featured) {
+            return false;
+        }
+
         return ! in_array('view', self::$denied, true);
     }
 

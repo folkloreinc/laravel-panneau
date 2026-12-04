@@ -2,6 +2,7 @@
 
 namespace Panneau\Operations;
 
+use Closure;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\Request;
@@ -10,6 +11,7 @@ use Panneau\Contracts\Repositories\FindsItemHeaders;
 use Panneau\Exceptions\SourceUnavailableException;
 use Panneau\Fields\Field;
 use Panneau\Media\MediaReferences;
+use Panneau\Repositories\PartialItems;
 use Panneau\Resources\ItemSerializer;
 use Panneau\Resources\Resource;
 use Panneau\Resources\ResourceRegistry;
@@ -55,14 +57,14 @@ final class ShowItemHeader
         $resource = $this->resource($resource);
         $item = $this->find($user, $resource, $id, $request);
         $names = array_map(fn (Field $field): string => $field->name(), $this->fields($resource));
-        $data = $this->serializer->serialize(
+        $data = $this->checking($resource, fn (): array => $this->serializer->serialize(
             $resource,
             $item,
             $names,
             $this->authorizer->itemAbilities($user, $resource, $item),
             new MediaReferences($this->resources, $request),
             $this->authorizer->hiddenFields($user, $resource, $resource->typeOf($item)),
-        );
+        ));
 
         // The title and the image come with any field asked for: only the keys of the header
         return array_intersect_key($data, array_flip(['id', 'version', 'abilities', Resource::ITEM_TYPE, ...$names]));
@@ -85,7 +87,7 @@ final class ShowItemHeader
         if ($item === null) {
             throw new NotFoundHttpException;
         }
-        if (! $this->authorizer->allowsItem($user, $resource, 'view', $item)) {
+        if (! $this->checking($resource, fn (): bool => $this->authorizer->allowsItem($user, $resource, 'view', $item))) {
             // A user who can't view the resource at all: a 404, as for an item that doesn't exist
             if (! $this->authorizer->allowsResource($user, $resource, 'viewAny')) {
                 throw new NotFoundHttpException;
@@ -94,6 +96,23 @@ final class ShowItemHeader
         }
 
         return $item;
+    }
+
+    /**
+     * Runs checks on the item of the page of an item: the policies, the abilities, the values of
+     * the header, the ability of a widget. On an item of the light read (`FindsItemHeaders`), an
+     * attribute that it didn't load throws rather than reading as null (`PartialItems`).
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $check
+     * @return T
+     */
+    public function checking(Resource $resource, Closure $check): mixed
+    {
+        return $this->resources->repository($resource) instanceof FindsItemHeaders
+            ? PartialItems::strictly($resource->id(), $check)
+            : $check();
     }
 
     /**

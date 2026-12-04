@@ -10,7 +10,8 @@ use TestApp\Models\Post;
 
 /**
  * Posts whose `find()` stands for a costly read, with a light one for the page of an item
- * (panneau-js decision 0123): it counts both, and fails like a source that is down when asked.
+ * (panneau-js decision 0123), which selects some columns: it counts both, and fails like a source
+ * that is down when asked.
  *
  * @extends EloquentRepository<Post>
  */
@@ -66,6 +67,7 @@ class HeaderPostsRepository extends EloquentRepository implements FindsItemHeade
             throw new SourceUnavailableException('The store of the posts is down.');
         }
 
-        return parent::find($id, $scope);
+        // Only what the header and the policies read, within the scope
+        return $this->findWithColumns($id, $scope, ['title', 'slug', 'status', 'team_id']);
     }
 }

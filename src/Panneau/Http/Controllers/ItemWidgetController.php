@@ -55,7 +55,8 @@ final class ItemWidgetController
             return Problem::response(404, detail: __('This widget is not on the page of this item.'));
         }
         $item = $this->items->find($user, $resource, $this->routeParameter($request, 'id'), $request);
-        $widget = $this->dashboard->findInShow($user, $resource, $id, $item);
+        // The ability of a widget decides for the item too: strictly, on an item read lightly
+        $widget = $this->items->checking($resource, fn () => $this->dashboard->findInShow($user, $resource, $id, $item));
         if ($widget === null || $widget->readsResources()) {
             return Problem::response(404, detail: __('This widget is not on the page of this item.'));
         }

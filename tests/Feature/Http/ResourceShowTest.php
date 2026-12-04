@@ -4,11 +4,13 @@ namespace Panneau\Tests\Feature\Http;
 
 use Illuminate\Auth\GenericUser;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\Gate;
 use InvalidArgumentException;
 use LogicException;
 use Panneau\Actions\LinkAction;
+use Panneau\Context\ContextParam;
 use Panneau\Dashboard\Widget;
 use Panneau\Dashboard\WidgetRequest;
 use Panneau\Exceptions\SourceUnavailableException;
@@ -19,7 +21,9 @@ use Panneau\Resources\ResourceRegistry;
 use Panneau\Resources\ResourceShow;
 use Panneau\Support\Facade as Panneau;
 use PHPUnit\Framework\Attributes\DataProvider;
+use TestApp\Models\Entry;
 use TestApp\Models\Post;
+use TestApp\Panneau\Resources\EntriesResource;
 use TestApp\Panneau\Resources\PostsResource;
 use TestApp\Policies\PostPolicy;
 use TestApp\Repositories\HeaderPostsRepository;
@@ -240,7 +244,7 @@ class ResourceShowTest extends HttpTestCase
         $response = $this->getJson(self::API.'/resources/shown-posts/'.$post->id.'/widgets/down')
             ->assertStatus(503)
             ->assertHeader('Content-Type', Problem::CONTENT_TYPE)
-            ->assertJsonPath('title', 'The numbers are unavailable for now.');
+            ->assertJsonPath('title', 'A source of data is unavailable for now.');
         // Its message stays on the server, outside debug mode
         $this->assertStringNotContainsString('analytics', (string) $response->getContent());
     }
@@ -303,6 +307,114 @@ class ResourceShowTest extends HttpTestCase
         $this->getJson(self::API.'/resources/light-posts/'.$post->id.'/header')->assertForbidden();
         $this->getJson(self::API.'/resources/light-posts/'.$post->id.'/widgets/views')->assertForbidden();
         $this->assertSame(0, HeaderPostsRepository::$finds);
+    }
+
+    public function test_the_light_read_keeps_the_items_of_other_tenants_apart(): void
+    {
+        $theirs = $this->createPost(['title' => 'Theirs', 'team_id' => 2]);
+
+        $this->getJson(self::API.'/resources/light-posts/'.$theirs->id.'/header')->assertNotFound();
+        $this->getJson(self::API.'/resources/light-posts/'.$theirs->id.'/widgets/views')->assertNotFound();
+        $this->assertSame(2, HeaderPostsRepository::$headers);
+        $this->assertSame(0, self::$calls);
+    }
+
+    public function test_a_policy_that_reads_a_column_the_light_read_did_not_select_does_not_let_it_through(): void
+    {
+        // Featured, and refused by a view() that reads `featured`, which the light read doesn't select
+        $post = $this->createPost(['title' => 'Spring', 'featured' => true]);
+        PostPolicy::$hidesFeatured = true;
+
+        // Read as null, the column would let the item through: the request fails instead
+        $this->getJson(self::API.'/resources/light-posts/'.$post->id.'/widgets/views')->assertStatus(500);
+        $this->assertSame(0, self::$calls);
+        // From the whole item, the policy refuses it
+        $this->getJson(self::API.'/resources/shown-posts/'.$post->id.'/widgets/views')->assertForbidden();
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('The light read of an item of "light-posts" (findHeader()) didn\'t load what a check reads');
+        $this->withoutExceptionHandling()->getJson(self::API.'/resources/light-posts/'.$post->id.'/header');
+    }
+
+    public function test_the_strict_check_is_only_for_the_time_of_the_light_read(): void
+    {
+        $post = $this->createPost(['title' => 'Spring']);
+
+        $this->getJson(self::API.'/resources/light-posts/'.$post->id.'/header')->assertOk();
+        $this->assertFalse(Model::preventsAccessingMissingAttributes());
+    }
+
+    public function test_the_header_of_a_light_read_has_no_version(): void
+    {
+        $post = $this->createPost(['title' => 'Spring']);
+
+        $this->assertNull($this->getJson(self::API.'/resources/light-posts/'.$post->id.'/header')->assertOk()->json('data.version'));
+        // That of the whole item, from find()
+        $this->assertSame(
+            $this->getJson(self::API.'/resources/shown-posts/'.$post->id)->json('data.version'),
+            $this->getJson(self::API.'/resources/shown-posts/'.$post->id.'/header')->json('data.version'),
+        );
+    }
+
+    public function test_a_source_that_fails_while_the_header_is_read_is_a_source_problem(): void
+    {
+        $post = $this->createPost();
+        HeaderPostsRepository::$unavailable = true;
+
+        // The protocol lists no 503 for the header: the exception, which RenderProblems renders as a 503
+        $this->expectException(SourceUnavailableException::class);
+        $this->withoutExceptionHandling()->getJson(self::API.'/resources/light-posts/'.$post->id.'/header');
+    }
+
+    public function test_the_header_of_an_item_with_a_type_says_its_type(): void
+    {
+        Panneau::allowWithoutPolicies();
+        $this->app->make(ResourceRegistry::class)->register([EntriesResource::class]);
+        $entry = Entry::query()->create(['type' => 'event', 'title' => 'Launch', 'location' => 'Montréal', 'starts_on' => '2026-01-01']);
+
+        $data = $this->getJson(self::API.'/resources/entries/'.$entry->id.'/header')->assertOk()->json('data');
+
+        $this->assertSame(['id', 'version', 'abilities', 'title', 'type'], array_keys($data));
+        $this->assertSame('event', $data['type']);
+    }
+
+    public function test_the_data_of_a_widget_of_an_item_is_cached_per_user_and_context(): void
+    {
+        Panneau::context(fn (): array => [ContextParam::make('season')->options(['2025' => 'Season 2025', '2026' => 'Season 2026'])]);
+        $post = $this->createPost(['title' => 'Spring']);
+        $path = self::API.'/resources/shown-posts/'.$post->id.'/widgets/views';
+
+        $this->getJson($path, ['Panneau-Context' => 'season=2025'])->assertOk();
+        $this->getJson($path, ['Panneau-Context' => 'season=2025'])->assertOk();
+        $this->assertSame(1, self::$calls);
+        $this->getJson($path, ['Panneau-Context' => 'season=2026'])->assertOk();
+        $this->assertSame(2, self::$calls);
+        $this->actingAs(new GenericUser(['id' => 3, 'name' => 'Grace']));
+        $this->getJson($path, ['Panneau-Context' => 'season=2025'])->assertOk();
+        $this->assertSame(3, self::$calls);
+    }
+
+    /**
+     * @return iterable<string, array{class-string<PostsResource>}>
+     */
+    public static function abilitiesThatNeedTheItem(): iterable
+    {
+        yield 'a Gate ability' => [GateNeedsItem::class];
+        yield 'a closure' => [ClosureNeedsItem::class];
+    }
+
+    /**
+     * @param  class-string<PostsResource>  $resource
+     */
+    #[DataProvider('abilitiesThatNeedTheItem')]
+    public function test_an_ability_that_needs_the_item_fails_clearly_when_the_definition_is_built(string $resource): void
+    {
+        Gate::define('stats.strict', fn (Authenticatable $user, Post $post): bool => $post->title !== 'Gated');
+        $this->app->make(ResourceRegistry::class)->register([$resource]);
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('The ability of the widget "strict" of the page of an item is checked without the item while the definition is built: make the item optional');
+        $this->withoutExceptionHandling()->getJson(self::API.'/definition');
     }
 
     public function test_the_whole_item_is_still_read_with_find(): void
@@ -562,5 +674,31 @@ class TwiceTheSameWidget extends PlainShownPosts
     public function show(ResourceShow $show): ResourceShow
     {
         return $show->widgets([Widget::stat('views')->using(fn (): array => ['value' => 1]), Widget::stat('views')->using(fn (): array => ['value' => 2])]);
+    }
+}
+
+class GateNeedsItem extends PlainShownPosts
+{
+    public function id(): string
+    {
+        return 'gate-needs-item';
+    }
+
+    public function show(ResourceShow $show): ResourceShow
+    {
+        return $show->widgets([Widget::stat('strict')->can('stats.strict')->using(fn (): array => ['value' => 1])]);
+    }
+}
+
+class ClosureNeedsItem extends PlainShownPosts
+{
+    public function id(): string
+    {
+        return 'closure-needs-item';
+    }
+
+    public function show(ResourceShow $show): ResourceShow
+    {
+        return $show->widgets([Widget::stat('strict')->can(fn (?Authenticatable $user, Post $item): bool => $item->title !== 'Gated')->using(fn (): array => ['value' => 1])]);
     }
 }

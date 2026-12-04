@@ -143,7 +143,7 @@ final class Problem
             ),
             $exception instanceof SourceUnavailableException => self::response(
                 503,
-                __('The numbers are unavailable for now.'),
+                __('A source of data is unavailable for now.'),
                 detail: $debug ? $exception->getMessage() : null,
             ),
             $exception instanceof AuthenticationException => self::response(401),

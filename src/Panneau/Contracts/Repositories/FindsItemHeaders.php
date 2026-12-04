@@ -11,10 +11,18 @@ use Panneau\Fields\Field;
  *
  * `GET /resources/{resource}/{id}/header` and `GET /resources/{resource}/{id}/widgets/{widget}`
  * use it in place of `find()`. What it returns goes through the same checks as the whole item:
- * the policy's `view` decides whether the user sees it, and the abilities of the header are
- * those the policy gives it. So the item it returns must have what the policies of the resource
- * read (an owner, a status), and the values of the fields it is given. Without it, both routes
- * use `find()`.
+ * the policy's `view` decides whether the user sees it and its widgets, and the abilities of the
+ * header are those the policies give it. So:
+ *
+ * - **Start from the scope**, as `find()` does: it is where tenants and owners are kept apart.
+ *   An `EloquentRepository` calls `findWithColumns($id, $scope, [...])`, which builds on its
+ *   scoped query and only needs the columns.
+ * - **Load what the policies read** (an owner, a status, a flag), and the values of `$fields`.
+ *   With Eloquent, an attribute that wasn't selected throws while the item is checked, instead
+ *   of reading as null: the request fails rather than being authorized. Another kind of item
+ *   must hold every value its policies read.
+ *
+ * Without it, both routes use `find()`.
  */
 interface FindsItemHeaders
 {

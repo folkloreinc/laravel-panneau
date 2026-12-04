@@ -2,6 +2,7 @@
 
 namespace Panneau\Dashboard;
 
+use ArgumentCountError;
 use Closure;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Auth\Access\Gate;
@@ -28,6 +29,7 @@ use Panneau\Resources\RequestCache;
 use Panneau\Resources\Resource;
 use Panneau\Resources\ResourceRegistry;
 use Panneau\Resources\ResourceShow;
+use TypeError;
 
 /**
  * The widgets of the dashboards and the summaries, and their data (panneau-js decisions 0064 and
@@ -265,7 +267,7 @@ final class Dashboard
         $widgets = $resource->open() === 'show' ? $this->showOf($resource)->getWidgets() : null;
 
         return $widgets !== null
-            ? $this->filter($user, $widgets, sprintf('The page of an item of "%s"', $resource->id()), item: $item)
+            ? $this->filter($user, $widgets, sprintf('The page of an item of "%s"', $resource->id()), item: $item, itemPage: true)
             : [];
     }
 
@@ -695,7 +697,7 @@ final class Dashboard
      * @param  list<Widget>|Closure  $declaration
      * @return list<Widget>
      */
-    private function filter(?Authenticatable $user, array|Closure $declaration, string $place, ?PageParams $params = null, ?object $item = null): array
+    private function filter(?Authenticatable $user, array|Closure $declaration, string $place, ?PageParams $params = null, ?object $item = null, bool $itemPage = false): array
     {
         $widgets = $declaration instanceof Closure
             ? $this->container->call($declaration, ['user' => $user])
@@ -711,7 +713,7 @@ final class Dashboard
             if (isset($result[$widget->id()])) {
                 throw new LogicException(sprintf('%s has two widgets "%s": ids are unique.', $place, $widget->id()));
             }
-            if ($this->allows($user, $widget->ability(), $params, $item)) {
+            if ($this->allowsWidget($user, $widget, $params, $item, $itemPage)) {
                 $result[$widget->id()] = $widget;
             }
         }
@@ -902,6 +904,28 @@ final class Dashboard
             if (! in_array($group->field, $aggregates['groupBy'], true)) {
                 throw new LogicException(sprintf('The breakdown "%s" groups "%s" by "%s", which isn\'t in the groupBy of the aggregates of its list.', $widget->id(), $resource->id(), $group->field));
             }
+        }
+    }
+
+    /**
+     * Whether the user has the ability of a widget. On the page of an item, the ability is also
+     * checked without the item, while the definition is built: one that can't take null (a Gate
+     * ability or a closure typed `Post $post`) throws a `LogicException` that says how to write
+     * it, rather than an `ArgumentCountError` or a `TypeError` that breaks the definition.
+     */
+    private function allowsWidget(?Authenticatable $user, Widget $widget, ?PageParams $params, ?object $item, bool $itemPage): bool
+    {
+        if (! $itemPage || $item !== null) {
+            return $this->allows($user, $widget->ability(), $params, $item);
+        }
+        try {
+            return $this->allows($user, $widget->ability(), $params, $item);
+        } catch (ArgumentCountError|TypeError $error) {
+            throw new LogicException(sprintf(
+                'The ability of the widget "%s" of the page of an item is checked without the item while the definition is built: make the item optional, `?Post $post = null` in a Gate ability, `?Post $item` in a closure, and answer for null (%s).',
+                $widget->id(),
+                $error->getMessage(),
+            ), 0, $error);
         }
     }
 

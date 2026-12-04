@@ -24,6 +24,14 @@ final class ResourceRoutes
      */
     private array $found = [];
 
+    /**
+     * Whether the panel has any route of `ResourceController`, with the collection and the number
+     * of routes it was found with.
+     *
+     * @var array{string, bool}|null
+     */
+    private ?array $any = null;
+
     public function __construct(
         private readonly ?Router $router,
         private readonly ?Panel $panel,
@@ -68,13 +76,23 @@ final class ResourceRoutes
         if ($this->router === null) {
             return false;
         }
-        foreach ($this->router->getRoutes()->getRoutes() as $route) {
+        $collection = $this->router->getRoutes();
+        $routes = $collection->getRoutes();
+        $state = spl_object_id($collection).'|'.count($routes);
+        if ($this->any !== null && $this->any[0] === $state) {
+            return $this->any[1];
+        }
+        $any = false;
+        foreach ($routes as $route) {
             if (str_starts_with($route->getActionName(), ResourceController::class.'@') && $this->owned($route)) {
-                return true;
+                $any = true;
+
+                break;
             }
         }
+        $this->any = [$state, $any];
 
-        return false;
+        return $any;
     }
 
     private function runs(Route $route, string $method): bool

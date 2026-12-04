@@ -50,6 +50,7 @@ use Panneau\Resources\Duplication;
 use ReflectionMethod;
 use ReflectionNamedType;
 use UnexpectedValueException;
+use WeakMap;
 
 /**
  * A repository for an Eloquent model. The only part of Panneau that knows Eloquent.
@@ -96,6 +97,13 @@ class EloquentRepository implements Aggregates, ChunkedQuery, CursorPaginated, D
      * The parameter of a cursor with the number of its page, which no column can be named.
      */
     private const CURSOR_PAGE = '_page';
+
+    /**
+     * The models read with only some columns (`findWithColumns()`), whose version is unknown.
+     *
+     * @var WeakMap<Model, true>|null
+     */
+    private ?WeakMap $partial = null;
 
     /**
      * @param  class-string<TModel>  $model
@@ -188,6 +196,41 @@ class EloquentRepository implements Aggregates, ChunkedQuery, CursorPaginated, D
         return $this->scoped($scope)->where($this->idColumn(), $id)->first();
     }
 
+    /**
+     * Finds an item as `find()` does, within the scope, with only some columns: the light read of
+     * a subclass that implements `FindsItemHeaders` (panneau-js decision 0123), built on the
+     * scoped query so that the scope always applies. Name the columns of the fields of the header
+     * and those that the policies of the resource read; the key and the route key are always
+     * selected. While the header and the widgets of the page check such an item, a column that
+     * wasn't selected throws rather than reading as null. Its `version()` is null: a hash of some
+     * columns would not be the whole item's.
+     *
+     * ```php
+     * public function findHeader(string $id, array $scope, array $fields): ?object
+     * {
+     *     return $this->findWithColumns($id, $scope, ['title', 'slug', 'owner_id', 'is_private']);
+     * }
+     * ```
+     *
+     * @param  array<string, mixed>  $scope
+     * @param  list<string>  $columns
+     * @return TModel|null
+     */
+    protected function findWithColumns(string $id, array $scope, array $columns): ?Model
+    {
+        $query = $this->scoped($scope);
+        $model = $query->getModel();
+        $columns = array_values(array_unique([$model->getKeyName(), $this->idColumn(), ...$columns]));
+
+        $item = $query->select($model->qualifyColumns($columns))->where($model->qualifyColumn($this->idColumn()), $id)->first();
+        if ($item !== null) {
+            $this->partial ??= new WeakMap;
+            $this->partial[$item] = true;
+        }
+
+        return $item;
+    }
+
     public function create(array $values, array $scope): object
     {
         $model = $this->newModel();
@@ -225,6 +268,10 @@ class EloquentRepository implements Aggregates, ChunkedQuery, CursorPaginated, D
 
     public function version(object $item): ?string
     {
+        // A model read with some columns only: its hash would not be the whole item's
+        if ($item instanceof Model && isset($this->partial[$item])) {
+            return null;
+        }
         $attributes = $this->ensureModel($item)->getAttributes();
         ksort($attributes);
 

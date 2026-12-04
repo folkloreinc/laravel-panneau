@@ -29,6 +29,7 @@ abstract class HttpTestCase extends TestCase
         parent::setUp();
 
         PostPolicy::$denied = [];
+        PostPolicy::$hidesFeatured = false;
         $this->app['config']->set('panneau.locales', ['fr', 'en']);
         Gate::define('viewPanneau', fn ($user): bool => $user->getAuthIdentifier() !== 99);
         Gate::policy(Post::class, PostPolicy::class);
@@ -43,6 +44,7 @@ abstract class HttpTestCase extends TestCase
     protected function tearDown(): void
     {
         PostPolicy::$denied = [];
+        PostPolicy::$hidesFeatured = false;
 
         parent::tearDown();
     }
