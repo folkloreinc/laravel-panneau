@@ -15,12 +15,14 @@ use Panneau\Operations\DeleteItem;
 use Panneau\Operations\DuplicateItem;
 use Panneau\Operations\ListItems;
 use Panneau\Operations\ShowItem;
+use Panneau\Operations\ShowItemHeader;
 use Panneau\Operations\UpdateItem;
 use Panneau\Resources\ItemSerializer;
 use Panneau\Resources\ResourceRegistry;
 
 /**
- * The resource endpoints: list, show, create, update, duplicate and delete.
+ * The resource endpoints: list, show, the header of an item, create, update, duplicate and
+ * delete.
  *
  * @internal
  */
@@ -36,6 +38,7 @@ final class ResourceController
         private readonly ItemSerializer $serializer,
         private readonly ListItems $listItems,
         private readonly ShowItem $showItem,
+        private readonly ShowItemHeader $showItemHeader,
         private readonly CreateItem $createItem,
         private readonly UpdateItem $updateItem,
         private readonly DuplicateItem $duplicateItem,
@@ -63,6 +66,20 @@ final class ResourceController
         $headers = $item['version'] !== null ? ['ETag' => '"'.$item['version'].'"'] : [];
 
         return new JsonResponse(['data' => $item['data']], 200, $headers);
+    }
+
+    /**
+     * `GET /resources/{resource}/{id}/header`: the header of an item, the light read of its page
+     * without its fields (panneau-js decision 0123).
+     */
+    public function header(Request $request): JsonResponse
+    {
+        return new JsonResponse(['data' => $this->showItemHeader->handle(
+            $request->user(),
+            $this->routeParameter($request, 'resource'),
+            $this->routeParameter($request, 'id'),
+            $request,
+        )]);
     }
 
     public function store(Request $request): JsonResponse

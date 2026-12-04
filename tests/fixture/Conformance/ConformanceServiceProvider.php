@@ -33,7 +33,7 @@ use TestApp\Policies\RunPolicy;
 
 /**
  * The app served to the protocol's conformance kit in CI: the fixture resources, a media library,
- * direct uploads, types that share their blocks, pages and a main menu, a dashboard and a dashboard page, a context with an optional param, the password reset
+ * direct uploads, types that share their blocks, pages and a main menu, a dashboard and a dashboard page, the page of an item, a context with an optional param, the password reset
  * and the email verification of the `panneau` auth mode, the MCP server of the agents, behind a bearer token (`Authorization:
  * Bearer conformance`).
  */
@@ -115,7 +115,9 @@ class ConformanceServiceProvider extends ServiceProvider
         // The runs: a log with aggregates (panneau-js decision 0084), which the kit counts, sums
         // and groups. The landing pages: types that share their blocks (panneau-js decision 0094),
         // sent once in `blockTypeSets`
-        $panneau->resources([ConformancePostsResource::class, AuthorsResource::class, TagsResource::class, ImagesResource::class, RunsResource::class, ConformanceLandingsResource::class]);
+        // The post statistics: the page of an item, with widgets and no fields (panneau-js
+        // decision 0123), whose data and header the kit asks for
+        $panneau->resources([ConformancePostsResource::class, AuthorsResource::class, TagsResource::class, ImagesResource::class, RunsResource::class, ConformanceLandingsResource::class, ConformancePostStatsResource::class]);
         $panneau->pages([
             // Parents (panneau-js decision 0093): a page in a dashboard page, and a page with
             // params in the list of a resource

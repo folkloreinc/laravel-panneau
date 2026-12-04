@@ -12,6 +12,7 @@ use Panneau\Exceptions\ContextRefusedException;
 use Panneau\Exceptions\EmailUnverifiedException;
 use Panneau\Exceptions\ItemInUseException;
 use Panneau\Exceptions\PasswordConfirmationRequiredException;
+use Panneau\Exceptions\SourceUnavailableException;
 use Panneau\Exceptions\TwoFactorRequiredException;
 use Panneau\Exceptions\VersionConflictException;
 use Symfony\Component\HttpFoundation\Response;
@@ -139,6 +140,11 @@ final class Problem
                 423,
                 __('Password confirmation required.'),
                 self::PASSWORD_CONFIRMATION,
+            ),
+            $exception instanceof SourceUnavailableException => self::response(
+                503,
+                __('A source of data is unavailable for now.'),
+                detail: $debug ? $exception->getMessage() : null,
             ),
             $exception instanceof AuthenticationException => self::response(401),
             $exception instanceof AuthorizationException => self::response(

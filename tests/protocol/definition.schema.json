@@ -260,7 +260,8 @@
                             "type": "string",
                             "enum": [
                                 "panel",
-                                "edit"
+                                "edit",
+                                "show"
                             ]
                         },
                         {
@@ -317,6 +318,9 @@
                     "items": {
                         "$ref": "#/$defs/ResourceType"
                     }
+                },
+                "show": {
+                    "$ref": "#/$defs/ResourceShow"
                 },
                 "summary": {
                     "$ref": "#/$defs/ResourceSummary"
@@ -1638,7 +1642,7 @@
             ],
             "additionalProperties": {}
         },
-        "ResourceSummary": {
+        "ResourceShow": {
             "type": "object",
             "properties": {
                 "widgets": {
@@ -1647,19 +1651,13 @@
                         "$ref": "#/$defs/Widget"
                     }
                 },
-                "list": {
-                    "type": "string",
-                    "enum": [
-                        "collapsed"
-                    ]
-                },
                 "period": {
-                    "$ref": "#/$defs/SummaryPeriod"
+                    "$ref": "#/$defs/OverviewPeriod"
+                },
+                "fields": {
+                    "type": "boolean"
                 }
             },
-            "required": [
-                "widgets"
-            ],
             "additionalProperties": {}
         },
         "Widget": {
@@ -2217,6 +2215,63 @@
             ],
             "additionalProperties": {}
         },
+        "OverviewPeriod": {
+            "type": "object",
+            "properties": {
+                "options": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "enum": [
+                            "7d",
+                            "30d",
+                            "90d",
+                            "month",
+                            "year"
+                        ]
+                    }
+                },
+                "default": {
+                    "type": "string",
+                    "enum": [
+                        "7d",
+                        "30d",
+                        "90d",
+                        "month",
+                        "year"
+                    ]
+                }
+            },
+            "required": [
+                "options"
+            ],
+            "additionalProperties": {}
+        },
+        "ResourceSummary": {
+            "type": "object",
+            "properties": {
+                "widgets": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/Widget"
+                    }
+                },
+                "list": {
+                    "type": "string",
+                    "enum": [
+                        "collapsed"
+                    ]
+                },
+                "period": {
+                    "$ref": "#/$defs/SummaryPeriod"
+                }
+            },
+            "required": [
+                "widgets"
+            ],
+            "additionalProperties": {}
+        },
         "SummaryPeriod": {
             "type": "object",
             "properties": {
@@ -2317,39 +2372,6 @@
             },
             "required": [
                 "component"
-            ],
-            "additionalProperties": {}
-        },
-        "OverviewPeriod": {
-            "type": "object",
-            "properties": {
-                "options": {
-                    "minItems": 1,
-                    "type": "array",
-                    "items": {
-                        "type": "string",
-                        "enum": [
-                            "7d",
-                            "30d",
-                            "90d",
-                            "month",
-                            "year"
-                        ]
-                    }
-                },
-                "default": {
-                    "type": "string",
-                    "enum": [
-                        "7d",
-                        "30d",
-                        "90d",
-                        "month",
-                        "year"
-                    ]
-                }
-            },
-            "required": [
-                "options"
             ],
             "additionalProperties": {}
         },

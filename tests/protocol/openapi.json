@@ -782,6 +782,248 @@
                 }
             }
         },
+        "/resources/{resource}/{id}/header": {
+            "parameters": [
+                {
+                    "name": "resource",
+                    "in": "path",
+                    "required": true,
+                    "description": "Resource id.",
+                    "schema": {
+                        "type": "string"
+                    }
+                },
+                {
+                    "name": "id",
+                    "in": "path",
+                    "required": true,
+                    "description": "Item id.",
+                    "schema": {
+                        "type": "string"
+                    }
+                },
+                {
+                    "$ref": "#/components/parameters/Context"
+                }
+            ],
+            "get": {
+                "operationId": "getItemHeader",
+                "description": "The header of an item (decision 0123): the light read of the page of an item for a resource with `\"open\": \"show\"` and `\"show\": { \"fields\": false }`, for an item that is costly to read whole. The item with only `id`, `version`, `abilities`, its type, the field of `itemTitle`, and the fields that the `url` of the resource's `link` actions name (`getItemHeaderKeys()`). Found and authorized as for `GET /resources/{resource}/{id}`, with the same `404` and `403`.",
+                "responses": {
+                    "200": {
+                        "description": "The header of the item.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ItemResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not allowed. A value of `Panneau-Context` that the user can't use is a problem of type `urn:panneau:problem:context`, with its `param`. With `auth.emailVerification`, a user whose email address isn't verified gets a problem of type `urn:panneau:problem:email-unverified` on every operation but those of the auth. A user who must have two-factor authentication and hasn't set it up gets a problem of type `urn:panneau:problem:two-factor-required` on every operation but those of the auth and of `/account/two-factor`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/resources/{resource}/{id}/widgets/{widget}": {
+            "parameters": [
+                {
+                    "name": "resource",
+                    "in": "path",
+                    "required": true,
+                    "description": "Resource id.",
+                    "schema": {
+                        "type": "string"
+                    }
+                },
+                {
+                    "name": "id",
+                    "in": "path",
+                    "required": true,
+                    "description": "Item id.",
+                    "schema": {
+                        "type": "string"
+                    }
+                },
+                {
+                    "name": "widget",
+                    "in": "path",
+                    "required": true,
+                    "description": "Widget id, in `show.widgets` of the resource.",
+                    "schema": {
+                        "type": "string"
+                    }
+                },
+                {
+                    "$ref": "#/components/parameters/Context"
+                }
+            ],
+            "get": {
+                "operationId": "getItemWidgetData",
+                "description": "The data of a widget of the page of an item, for a resource with `\"open\": \"show\"` (decision 0123), read as the user. The backend finds and authorizes the item as for `GET /resources/{resource}/{id}`, then the widget. A `404` for an item that does not exist, a widget that is not in `show.widgets` for the user, or a widget refused for this item (the app hides it); a `403` for an item of the resource the user can not view. A user who can not view the resource at all gets a `404` for any id, never a `403`, so that the answer does not tell whether an item exists. A source that fails is a `503`: the app says the numbers are unavailable for now.",
+                "parameters": [
+                    {
+                        "name": "period",
+                        "in": "query",
+                        "required": false,
+                        "style": "deepObject",
+                        "explode": true,
+                        "description": "The period chosen in the overview of the widget (decision 0084), unless the widget has `settings.period: false`: `period[option]=30d&period[from]=2026-10-19&period[to]=2026-11-17`. `from` and `to` are its first and last days, both inclusive, in the time zone of the browser. A wrong period is a `422` keyed by `period`.",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "option": {
+                                    "type": "string",
+                                    "enum": [
+                                        "7d",
+                                        "30d",
+                                        "90d",
+                                        "month",
+                                        "year"
+                                    ]
+                                },
+                                "from": {
+                                    "type": "string",
+                                    "format": "date"
+                                },
+                                "to": {
+                                    "type": "string",
+                                    "format": "date"
+                                }
+                            },
+                            "required": [
+                                "option",
+                                "from",
+                                "to"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The widget's data, in the shape of its type, as from `GET /dashboard/widgets/{widget}`.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/StatWidgetData"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/SeriesWidgetData"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/ListWidgetData"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/BreakdownWidgetData"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/MetricWidgetData"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/TableWidgetData"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "additionalProperties": true
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not allowed. A value of `Panneau-Context` that the user can't use is a problem of type `urn:panneau:problem:context`, with its `param`. With `auth.emailVerification`, a user whose email address isn't verified gets a problem of type `urn:panneau:problem:email-unverified` on every operation but those of the auth. A user who must have two-factor authentication and hasn't set it up gets a problem of type `urn:panneau:problem:two-factor-required` on every operation but those of the auth and of `/account/two-factor`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid values: messages are in `errors`, keyed by dot path.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Server error, such as a widget whose data does not have the shape of its type.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "A source of the data is unavailable for now, such as an analytics store that does not answer (decision 0123).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/resources/{resource}/{id}/duplicate": {
             "parameters": [
                 {
@@ -5666,6 +5908,28 @@
                 "additionalProperties": {},
                 "description": "Widgets above the list of a resource, which follow its filters and its search (decision 0084)."
             },
+            "ResourceShow": {
+                "type": "object",
+                "properties": {
+                    "widgets": {
+                        "description": "The widgets of the page of an item, for the user, in order, in the grid of a dashboard (decision 0123). The same for every item: one that does not apply to an item is hidden for it (`hideEmpty`, or refused with a `404`). Widgets with data of their own are fed by `GET /resources/{resource}/{id}/widgets/{widget}`, with the period of the page; widgets on a resource (`settings.resource`) read it as on any page, not filtered by the item.",
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Widget"
+                        }
+                    },
+                    "period": {
+                        "description": "The period of the page of an item, chosen in its header and kept in the URL (`?period=30d`), as on a dashboard page (decision 0084). Without it, no period.",
+                        "$ref": "#/components/schemas/OverviewPeriod"
+                    },
+                    "fields": {
+                        "description": "`false` leaves the item's fields out of its page. Without it, the page shows them under its widgets, as the panel of the item does.",
+                        "type": "boolean"
+                    }
+                },
+                "additionalProperties": {},
+                "description": "What the page of an item draws, at the show route, for a resource with `\"open\": \"show\"` (decision 0123): its widgets, its period and its fields. Every property is optional: without widgets, it is the read-only page of the item's fields. Clients read it only with `\"open\": \"show\"`."
+            },
             "Resource": {
                 "type": "object",
                 "properties": {
@@ -5723,13 +5987,14 @@
                         "type": "string"
                     },
                     "open": {
-                        "description": "Where an item's title goes, in its list and wherever the app links to the item (decision 0082). `edit`, the default: its edit form, and the show route redirects there. An item the user can't update still opens in the panel. `panel`: the show route, with the item's details in a panel next to the list, for items read more than edited, or shown with their preview. `page:{page}` (decision 0120): a page of `pages` with one param, which gets the id of the item, with the period of the list; without that page for the user, or with `abilities.view: false`, clients open the item as with `edit`; a backend that knows the user has no such page sends `edit` or `panel` instead. Clients treat a value they don't know as `edit`, so an older client opens the form.",
+                        "description": "Where an item's title goes, in its list and wherever the app links to the item (decision 0082). `edit`, the default: its edit form, and the show route redirects there. An item the user can't update still opens in the panel. `panel`: the show route, with the item's details in a panel next to the list, for items read more than edited, or shown with their preview. `page:{page}` (decision 0120): a page of `pages` with one param, which gets the id of the item, with the period of the list; without that page for the user, or with `abilities.view: false`, clients open the item as with `edit`; a backend that knows the user has no such page sends `edit` or `panel` instead. `show` (decision 0123): the show route is the page of the item, full width, with the widgets, the period and the fields of `show`, and every link to the item goes there; the panel is not used. Clients treat a value they don't know as `edit`, so an older client opens the form.",
                         "anyOf": [
                             {
                                 "type": "string",
                                 "enum": [
                                     "panel",
-                                    "edit"
+                                    "edit",
+                                    "show"
                                 ]
                             },
                             {
@@ -5789,6 +6054,9 @@
                         "items": {
                             "$ref": "#/components/schemas/ResourceType"
                         }
+                    },
+                    "show": {
+                        "$ref": "#/components/schemas/ResourceShow"
                     },
                     "summary": {
                         "description": "Widgets above the list, which follow its filters and its search (decision 0084).",

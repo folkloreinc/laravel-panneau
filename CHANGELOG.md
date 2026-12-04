@@ -6,6 +6,18 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
+The page of an item (panneau-js decision 0123) needs `@panneau/*` `5.0.0-alpha.63` or later, whose protocol the tests now follow: earlier versions read `"open": "show"` as a value they don't know, and open the items in their form.
+
+**To upgrade:** nothing to change. A project that opens the items of a resource on a dashboard page with one param (`Open::page()`) only to show that item's statistics can move to `show()`: see "The page of an item" in `docs/architecture.md`.
+
+### Added
+
+- The page of an item (panneau-js decision 0123): `Resource::open()` can return `'show'`, and `Resource::show(ResourceShow $show)` describes the page, as `list()` describes the list: `widgets()` (an array or a closure, per user), `period()` and `fields(false)`. The definition writes `"open": "show"` and the `show` of the user; untouched, it is the read-only page of the item's fields. Mistakes are reported when the definition is built: a `show()` on a resource whose items don't open their page, its widgets checked as those of a dashboard, and items that open their page without a `show` route. `Open::page()` stays, for pages that aren't the item's own (#406).
+- `GET {api}/resources/{resource}/{id}/widgets/{widget}`: the data of a widget of the page of an item, with its period. The item is found and authorized as `GET {api}/resources/{resource}/{id}` finds it, and given to the widget (`WidgetRequest::$item`, `$itemId`) and to its ability, so a widget can be refused for one item (a `404`). A user who can't view the resource at all gets a `404` for any id, never a `403`. The cache of a widget is kept per item and period (#406).
+- `GET {api}/resources/{resource}/{id}/header`: the header of an item, which the page reads with `fields(false)`: its `id`, `version`, `abilities`, type, title and the fields that the URLs of its link actions name, found and authorized as the item. The `show` resource route registers both new routes (#406).
+- `Panneau\Contracts\Repositories\FindsItemHeaders`: a repository whose `find()` is costly gives a light `findHeader($id, $scope, $fields)`, which the header and the widgets of the page of an item use instead; its item goes through the same scope and policies. An `EloquentRepository` builds it with `findWithout($id, $scope, $columns)`, on its scoped query, which loads every column but the heavy ones it names. While the item is checked, a plain read of a column left out (`$post->body`, `$post['body']`) throws, whatever handler the app gives Eloquent, instead of reading as null; any other read (`isset()`, `??`, `toArray()`, a class cast…) may see it as missing, and the data of the widgets gets the item outside the check, so leave out no column that a policy, an ability or the data of a widget reads. The header of such an item has no `version` (#406).
+- `Panneau\Exceptions\SourceUnavailableException`: a source that fails, thrown from the data of a widget or from a repository, is a `503` problem, "A source of data is unavailable for now." (#406).
+
 ## [5.0.0-alpha.37] - 2026-12-04
 
 Goes with `@panneau/*` `5.0.0-alpha.57` or later, as 5.0.0-alpha.36 does: the protocol's schemas don't change. The two new rules are rules a client doesn't know yet, which the protocol lets it ignore: until `@panneau/*` adds them, only the server checks them.

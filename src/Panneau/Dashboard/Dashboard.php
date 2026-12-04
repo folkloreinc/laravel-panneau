@@ -27,6 +27,12 @@ use Panneau\Resources\Open;
 use Panneau\Resources\RequestCache;
 use Panneau\Resources\Resource;
 use Panneau\Resources\ResourceRegistry;
+use Panneau\Resources\ResourceShow;
+use ReflectionFunction;
+use ReflectionFunctionAbstract;
+use ReflectionMethod;
+use ReflectionNamedType;
+use ReflectionParameter;
 
 /**
  * The widgets of the dashboards and the summaries, and their data (panneau-js decisions 0064 and
@@ -253,6 +259,85 @@ final class Dashboard
     }
 
     /**
+     * The widgets of the page of an item of a resource for a user, in order (panneau-js decision
+     * 0123): those whose ability they have, with the item once it is found (null while the
+     * definition is built). Empty for a resource whose items don't open their page.
+     *
+     * @param  (Closure(Closure(): bool): bool)|null  $guard  Runs each check of an ability on the item,
+     *                                                        such as the strict checks of an item read
+     *                                                        partly.
+     * @return list<Widget>
+     */
+    public function showWidgets(?Authenticatable $user, Resource $resource, ?object $item = null, ?Closure $guard = null): array
+    {
+        $widgets = $resource->open() === 'show' ? $this->showOf($resource)->getWidgets() : null;
+
+        return $widgets !== null
+            ? $this->filter($user, $widgets, sprintf('The page of an item of "%s"', $resource->id()), item: $item, show: $resource, guard: $guard)
+            : [];
+    }
+
+    /**
+     * The `show` of a resource in the definition, for a user, its widgets checked as those of the
+     * dashboards: null when it has nothing to say, which is the read-only page of the item's
+     * fields, and for a resource whose items don't open their page.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function showDefinition(?Authenticatable $user, Resource $resource): ?array
+    {
+        if ($resource->open() !== 'show') {
+            return null;
+        }
+        $show = $this->showOf($resource);
+        $period = $show->getPeriod();
+        $definition = [];
+        if ($show->getWidgets() !== null) {
+            $definition['widgets'] = $this->definitionOf($user, $this->showWidgets($user, $resource), period: $period, overview: 'page of an item');
+        }
+        if ($period !== null) {
+            $definition['period'] = $period->toDefinition();
+        }
+        if (! $show->hasFields()) {
+            $definition['fields'] = false;
+        }
+
+        return $definition !== [] ? $definition : null;
+    }
+
+    /**
+     * The period of the page of an item of a resource: null without one.
+     */
+    public function showPeriod(Resource $resource): ?Period
+    {
+        return $this->showOf($resource)->getPeriod();
+    }
+
+    /**
+     * A widget of the page of an item for the user, by id, with the item for its ability.
+     *
+     * @param  (Closure(Closure(): bool): bool)|null  $guard
+     */
+    public function findInShow(?Authenticatable $user, Resource $resource, string $id, object $item, ?Closure $guard = null): ?Widget
+    {
+        foreach ($this->showWidgets($user, $resource, $item, $guard) as $widget) {
+            if ($widget->id() === $id) {
+                return $widget;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The page of an item of a resource: what `show()` returns.
+     */
+    public function showOf(Resource $resource): ResourceShow
+    {
+        return $resource->show(new ResourceShow);
+    }
+
+    /**
      * The summary of a resource: what `summary()` returns, as a `Summary`. Null for none.
      */
     private function summaryOf(Resource $resource): ?Summary
@@ -277,9 +362,11 @@ final class Dashboard
      * @param  \Panneau\Resources\Resource|null  $summary  The resource of a summary, or null for a
      *                                                     dashboard.
      * @param  Period|null  $period  The period of the dashboard or the summary.
+     * @param  string  $overview  What holds the widgets, in messages: `dashboard`, or `page of an
+     *                            item`.
      * @return list<array<string, mixed>>
      */
-    private function definitionOf(?Authenticatable $user, array $widgets, ?Resource $summary = null, ?Period $period = null): array
+    private function definitionOf(?Authenticatable $user, array $widgets, ?Resource $summary = null, ?Period $period = null, string $overview = 'dashboard'): array
     {
         $definitions = [];
         foreach ($widgets as $widget) {
@@ -288,7 +375,7 @@ final class Dashboard
                 throw new LogicException(sprintf('The widget "%s" follows a list (followsList()): only the widgets of the summary of a resource do.', $widget->id()));
             }
             if ($widget->getPeriod() !== null && $period === null) {
-                throw new LogicException(sprintf('The widget "%s" follows a period (period()), but its %s has none.', $widget->id(), $summary !== null ? 'summary' : 'dashboard'));
+                throw new LogicException(sprintf('The widget "%s" follows a period (period()), but its %s has none.', $widget->id(), $summary !== null ? 'summary' : $overview));
             }
             if ($name === null && $widget->getSources() !== []) {
                 $sources = $this->checkedSources($user, $widget, $period);
@@ -616,9 +703,11 @@ final class Dashboard
      * The widgets of a declaration for a user, in order: those whose ability they have.
      *
      * @param  list<Widget>|Closure  $declaration
+     * @param  \Panneau\Resources\Resource|null  $show  The resource of the page of an item.
+     * @param  (Closure(Closure(): bool): bool)|null  $guard
      * @return list<Widget>
      */
-    private function filter(?Authenticatable $user, array|Closure $declaration, string $place, ?PageParams $params = null): array
+    private function filter(?Authenticatable $user, array|Closure $declaration, string $place, ?PageParams $params = null, ?object $item = null, ?Resource $show = null, ?Closure $guard = null): array
     {
         $widgets = $declaration instanceof Closure
             ? $this->container->call($declaration, ['user' => $user])
@@ -634,7 +723,10 @@ final class Dashboard
             if (isset($result[$widget->id()])) {
                 throw new LogicException(sprintf('%s has two widgets "%s": ids are unique.', $place, $widget->id()));
             }
-            if ($this->allows($user, $widget->ability(), $params)) {
+            $allowed = $show !== null
+                ? $this->allowsOnItemPage($user, $widget, $show, $item, $guard)
+                : $this->allows($user, $widget->ability(), $params);
+            if ($allowed) {
                 $result[$widget->id()] = $widget;
             }
         }
@@ -724,7 +816,8 @@ final class Dashboard
 
     /**
      * The key of the data of a widget for a user and a request, in the current locale and
-     * context: the same id on two pages is two widgets.
+     * context: the same id on two pages is two widgets, and on the page of an item, one per item
+     * (its resource is in the request). The keys of the other widgets are as they were.
      */
     private function cacheKey(Widget $widget, ?Authenticatable $user, WidgetRequest $request): string
     {
@@ -748,6 +841,7 @@ final class Dashboard
             $request->period?->from,
             $request->period?->to,
             $request->params?->all(),
+            ...($request->itemId !== null ? [$request->itemId] : []),
         ]));
     }
 
@@ -827,21 +921,140 @@ final class Dashboard
     }
 
     /**
+     * Whether the user has the ability of a widget of the page of an item, given the item, or
+     * without it while the definition is built.
+     *
+     * - A method of the policy of the resource's items (`->can('viewStats')`, with
+     *   `viewStats($user, Post $post)`) decides per item: the definition lists the widget, and its
+     *   data is a `404` for an item the method refuses.
+     * - A Gate ability or a closure is also checked without the item, so the item must be
+     *   optional. One that requires it throws a `LogicException` while the definition is built,
+     *   for every user, whatever `Gate::before()` answers for them.
+     *
+     * @param  (Closure(Closure(): bool): bool)|null  $guard
+     */
+    private function allowsOnItemPage(?Authenticatable $user, Widget $widget, Resource $show, ?object $item, ?Closure $guard): bool
+    {
+        $ability = $widget->ability();
+        $policy = is_string($ability) && $this->policyHas($show, $ability);
+        if (! $policy) {
+            $this->checkItemOptional($widget, $show, $ability);
+        }
+        if ($item === null) {
+            return $policy || $this->allows($user, $ability);
+        }
+        $check = $policy
+            ? fn (): bool => $this->container->make(Gate::class)->forUser($user)->allows((string) $ability, [$item])
+            : fn (): bool => $this->allows($user, $ability, null, $item);
+
+        return $guard !== null ? $guard($check) : $check();
+    }
+
+    /**
+     * Whether the policy of the items of a resource has a method named after an ability.
+     */
+    private function policyHas(Resource $resource, string $ability): bool
+    {
+        $class = $resource->itemClass();
+        $policy = $class !== null ? $this->container->make(Gate::class)->getPolicyFor($class) : null;
+
+        return is_object($policy) && method_exists($policy, $ability);
+    }
+
+    /**
+     * Throws a `LogicException` when the ability of a widget of the page of an item requires the
+     * item, which it doesn't get while the definition is built: a closure whose `$item` can't be
+     * null, or that takes the item under another name (the container would build an empty one),
+     * or a Gate ability whose argument isn't optional.
+     *
+     * @param  string|(Closure(?Authenticatable): bool)|null  $ability
+     */
+    private function checkItemOptional(Widget $widget, Resource $show, string|Closure|null $ability): void
+    {
+        $required = null;
+        if ($ability instanceof Closure) {
+            foreach ((new ReflectionFunction($ability))->getParameters() as $parameter) {
+                if ($parameter->getName() === 'item' ? ! $parameter->allowsNull() : $this->namesTheItem($parameter, $show)) {
+                    $required = $parameter;
+                }
+            }
+        } elseif (is_string($ability)) {
+            $parameter = $this->gateCallback($ability)?->getParameters()[1] ?? null;
+            if ($parameter !== null && ! $parameter->isOptional()) {
+                $required = $parameter;
+            }
+        }
+        if ($required !== null) {
+            throw new LogicException(sprintf(
+                'The ability of the widget "%s" of the page of an item of "%s" requires the item ($%s), which it doesn\'t get while the definition is built: make it optional and answer for null, `?Post $post = null` in a Gate ability, `?Post $item` in a closure (named $item), or name a method of the policy of the items.',
+                $widget->id(),
+                $show->id(),
+                $required->getName(),
+            ));
+        }
+    }
+
+    /**
+     * Whether a parameter of a closure, other than those given by name, is typed with the class
+     * of the items.
+     */
+    private function namesTheItem(ReflectionParameter $parameter, Resource $show): bool
+    {
+        $type = $parameter->getType();
+        $class = $show->itemClass();
+
+        // `$user` and `$params` are given by name: a resource of users types `$user` as its items
+        return ! in_array($parameter->getName(), ['item', 'user', 'params'], true)
+            && $class !== null
+            && $type instanceof ReflectionNamedType
+            && ! $type->isBuiltin()
+            && is_a($class, $type->getName(), true);
+    }
+
+    /**
+     * The callback of a Gate ability, to read its parameters: a callable, a `Class@method`
+     * string, or an invokable class. Null for one the Gate doesn't define.
+     */
+    private function gateCallback(string $ability): ?ReflectionFunctionAbstract
+    {
+        $callback = $this->container->make(Gate::class)->abilities()[$ability] ?? null;
+        if (! is_callable($callback)) {
+            return null;
+        }
+        $function = new ReflectionFunction(Closure::fromCallable($callback));
+        // A `Class@method` string, or an invokable class, which the Gate wraps in a closure
+        // without parameters
+        $string = $function->getClosureUsedVariables()['callback'] ?? null;
+        if ($function->getNumberOfParameters() === 0 && is_string($string)) {
+            [$class, $method] = str_contains($string, '@') ? explode('@', $string, 2) : [$string, '__invoke'];
+
+            return method_exists($class, $method) ? new ReflectionMethod($class, $method) : null;
+        }
+
+        return $function;
+    }
+
+    /**
      * Whether the user has the ability of a widget: a Gate ability, or a closure. Without one,
      * every user.
      *
      * @param  string|(Closure(?Authenticatable): bool)|null  $ability
      */
-    private function allows(?Authenticatable $user, string|Closure|null $ability, ?PageParams $params = null): bool
+    private function allows(?Authenticatable $user, string|Closure|null $ability, ?PageParams $params = null, ?object $item = null): bool
     {
         if ($ability === null) {
             return true;
         }
         if ($ability instanceof Closure) {
             // Always given, null too: the container would otherwise try to build a `PageParams`
-            return $this->container->call($ability, ['user' => $user, 'params' => $params]) === true;
+            return $this->container->call($ability, ['user' => $user, 'params' => $params, 'item' => $item]) === true;
         }
+        $arguments = match (true) {
+            $params !== null => [$params],
+            $item !== null => [$item],
+            default => [],
+        };
 
-        return $this->container->make(Gate::class)->forUser($user)->allows($ability, $params !== null ? [$params] : []);
+        return $this->container->make(Gate::class)->forUser($user)->allows($ability, $arguments);
     }
 }

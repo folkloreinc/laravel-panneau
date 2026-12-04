@@ -12,12 +12,11 @@ use Panneau\Actions\ClientAction;
 use Panneau\Actions\DeleteAction;
 use Panneau\Actions\RestoreAction;
 use Panneau\Fields\Field;
-use Panneau\Http\Controllers\ResourceController;
-use Panneau\Panels\Panel;
 use Panneau\Panels\Panels;
 use Panneau\Resources\RequestCache;
 use Panneau\Resources\Resource;
 use Panneau\Resources\ResourceRegistry;
+use Panneau\Resources\ResourceRoutes;
 use WeakMap;
 
 /**
@@ -40,26 +39,28 @@ final class Authorizer
     private bool $allowWithoutPolicies = false;
 
     /**
-     * Whether each resource has a duplicate route, with the number of routes it was found with:
-     * kept for the life of the process, since it only depends on the routes.
-     *
-     * @var array<string, array{int, bool}>
+     * The routes of the resources in their panel, which duplicate their items.
      */
-    private array $duplicateRoutes = [];
-
-    /**
-     * The panel of the resources, whose routes duplicate their items.
-     */
-    private readonly ?Panel $panel;
+    private readonly ResourceRoutes $routes;
 
     public function __construct(
         private readonly Gate $gate,
         private readonly ResourceRegistry $resources,
-        private readonly ?Router $router = null,
+        ?Router $router = null,
         ?Panels $panels = null,
     ) {
         // Built in its panel (decision 0033)
-        $this->panel = $panels?->current();
+        $this->routes = new ResourceRoutes($router, $panels?->current());
+    }
+
+    /**
+     * The routes of the resources in the panel of this authorizer.
+     *
+     * @internal Read by `DefinitionBuilder`.
+     */
+    public function resourceRoutes(): ResourceRoutes
+    {
+        return $this->routes;
     }
 
     /**
@@ -369,33 +370,12 @@ final class Authorizer
     }
 
     /**
-     * Whether a route of the panel duplicates the items of the resource, once per state of the
-     * routes. Without a router (outside HTTP), it is assumed.
+     * Whether a route of the panel duplicates the items of the resource. Without a router
+     * (outside HTTP), it is assumed.
      */
     private function duplicateRouted(Resource $resource): bool
     {
-        if ($this->router === null) {
-            return true;
-        }
-        $routes = $this->router->getRoutes()->getRoutes();
-        [$count, $routed] = $this->duplicateRoutes[$resource->id()] ?? [-1, false];
-        if ($count === count($routes)) {
-            return $routed;
-        }
-        $routed = false;
-        foreach ($routes as $route) {
-            $pattern = $route->wheres['resource'] ?? null;
-            if ($route->getActionName() === ResourceController::class.'@duplicate'
-                && ($this->panel === null || $this->panel->owns($route))
-                && ($pattern === null || preg_match('#^(?:'.$pattern.')$#', $resource->id()) === 1)) {
-                $routed = true;
-
-                break;
-            }
-        }
-        $this->duplicateRoutes[$resource->id()] = [count($routes), $routed];
-
-        return $routed;
+        return $this->routes->has($resource, 'duplicate');
     }
 
     private function hasPolicy(Resource $resource, object $item): bool
