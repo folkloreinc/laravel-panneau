@@ -6,6 +6,14 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
+## [5.0.0-alpha.37] - 2026-12-04
+
+Goes with `@panneau/*` `5.0.0-alpha.57` or later, as 5.0.0-alpha.36 does: the protocol's schemas don't change. The two new rules are rules a client doesn't know yet, which the protocol lets it ignore: until `@panneau/*` adds them, only the server checks them.
+
+Date rules: `beforeOrEqual()` and `afterOrEqual()`, and a partial update that checks a rule naming another field (`after(field: 'start')`, `postalCode(field: 'country')`) against the item's stored value of that field.
+
+**To upgrade:** nothing to change. A partial update (an inline edit, a `PATCH` of one field) that puts a date out of order with the stored value of the field its rule names, or a postal code that doesn't match the stored country, is now refused with a `422`, as the full form refuses it.
+
 ### Added
 
 - `beforeOrEqual()` and `afterOrEqual()` on fields: portable date rules like `before()` and `after()`, against a date or another field (`afterOrEqual(field: 'closes')`), with a `message` and a `mode`. The definition sends `{ "rule": "afterOrEqual", "value": { "field": "closes" } }`; the server checks them with Laravel's `after_or_equal` and `before_or_equal`. They are new to the protocol: `@panneau/*` ignores them until it knows them, so only the server checks them for now (#403).
@@ -690,7 +698,8 @@ Goes with `@panneau/*` `5.0.0-alpha.1`. A rewrite: the reference implementation 
 - Contract tests against the protocol's OpenAPI document, and its conformance kit in CI (#67, #68).
 - `php artisan panneau:install`, and the admin page with its JS entry (#69, #70, #71, #72).
 
-[Unreleased]: https://github.com/folkloreinc/laravel-panneau/compare/v5.0.0-alpha.36...v5.x
+[Unreleased]: https://github.com/folkloreinc/laravel-panneau/compare/v5.0.0-alpha.37...v5.x
+[5.0.0-alpha.37]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.37
 [5.0.0-alpha.36]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.36
 [5.0.0-alpha.20]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.20
 [5.0.0-alpha.19]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.19
