@@ -179,6 +179,22 @@ class UserCommandTest extends TestCase
             ->assertFailed();
     }
 
+    public function test_a_new_password_logs_out_remembered_browsers(): void
+    {
+        $user = $this->user('ada@example.com');
+        $user->forceFill(['remember_token' => 'remembered'])->save();
+
+        $this->artisan('panneau:user', ['action' => 'edit', 'user' => 'ada@example.com', '--password' => true])
+            ->expectsQuestion('Password', 'a new passphrase')
+            ->assertSuccessful();
+        $token = $user->fresh()?->getRememberToken();
+        $this->assertNotSame('remembered', $token);
+        $this->assertSame(60, strlen((string) $token));
+
+        $this->artisan('panneau:user', ['action' => 'edit', 'user' => 'ada@example.com', '--generate' => true, '--no-interaction' => true])->assertSuccessful();
+        $this->assertNotSame($token, $user->fresh()?->getRememberToken());
+    }
+
     public function test_editing_asks_for_each_value(): void
     {
         $user = $this->user('ada@example.com');

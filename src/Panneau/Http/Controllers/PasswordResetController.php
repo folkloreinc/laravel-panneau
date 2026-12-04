@@ -7,17 +7,12 @@ use Illuminate\Contracts\Auth\Access\Gate;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\CanResetPassword;
 use Illuminate\Contracts\Auth\PasswordBroker;
-use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Events\Dispatcher as Events;
-use Illuminate\Foundation\Auth\User;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
-use Laravel\Fortify\Contracts\ResetsUserPasswords;
-use LogicException;
+use Panneau\Auth\AdminUsers;
 use Panneau\Auth\PasswordResetLinks;
-use Panneau\Auth\ResetUserPassword;
 use Panneau\Panels\Panels;
 
 /**
@@ -42,9 +37,9 @@ final class PasswordResetController
     public function __construct(
         private readonly Gate $gate,
         private readonly Panels $panels,
-        private readonly Container $container,
         private readonly Events $events,
         private readonly PasswordResetLinks $links,
+        private readonly AdminUsers $users,
     ) {}
 
     public function forgot(Request $request): Response
@@ -80,20 +75,8 @@ final class PasswordResetController
             if (! $user instanceof Authenticatable || $this->gate->forUser($user)->denies($this->panels->current()->gate())) {
                 throw ValidationException::withMessages(['email' => trans(PasswordBroker::INVALID_TOKEN)]);
             }
-            // The app checked the confirmation: the rules of Fortify's actions ask for it
-            $input = ['password' => $password, 'password_confirmation' => $password];
-            $action = $this->action();
-            if ($action instanceof ResetUserPassword) {
-                $action->reset($user, $input);
-            } elseif ($user instanceof User) {
-                $action->reset($user, $input);
-            } else {
-                throw new LogicException(sprintf('Fortify\'s %s actions reset users of %s: use Panneau\'s default, or an action for your users.', ResetsUserPasswords::class, User::class));
-            }
-            if (method_exists($user, 'setRememberToken') && method_exists($user, 'save')) {
-                $user->setRememberToken(Str::random(60));
-                $user->save();
-            }
+            // The app checked the confirmation; remembered browsers are logged out
+            $this->users->setPassword($user, $password);
             $this->events->dispatch(new PasswordReset($user));
         });
         if ($status !== PasswordBroker::PASSWORD_RESET) {
@@ -101,16 +84,5 @@ final class PasswordResetController
         }
 
         return new Response(status: 204);
-    }
-
-    private function action(): ResetsUserPasswords
-    {
-        $class = $this->panels->config('auth.reset_password_using', ResetUserPassword::class);
-        $action = $this->container->make(is_string($class) ? $class : ResetUserPassword::class);
-        if (! $action instanceof ResetsUserPasswords) {
-            throw new LogicException(sprintf('panneau.auth.reset_password_using must implement %s.', ResetsUserPasswords::class));
-        }
-
-        return $action;
     }
 }

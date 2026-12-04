@@ -124,14 +124,20 @@ final class AdminUsers
     }
 
     /**
-     * Sets a new password with the action of `panneau.auth.reset_password_using`, as a reset
-     * does: it follows the rules of that action, and the current one isn't asked for.
+     * Sets a new password with the action of `panneau.auth.reset_password_using`: it follows the
+     * rules of that action, and the current one isn't asked for. The remember token is renewed,
+     * so browsers remembered with the old password are logged out. The reset of the app and
+     * `panneau:user edit` both set passwords here.
      */
     public function setPassword(Authenticatable $user, #[\SensitiveParameter] string $password): void
     {
         $action = $this->action('reset_password_using', ResetUserPassword::class, ResetsUserPasswords::class);
         $input = ['password' => $password, 'password_confirmation' => $password];
         $action instanceof ResetUserPassword ? $action->reset($user, $input) : $action->reset($this->fortifyUser($user), $input);
+        if ($user->getRememberTokenName() !== '' && method_exists($user, 'save')) {
+            $user->setRememberToken(Str::random(60));
+            $user->save();
+        }
     }
 
     /**
