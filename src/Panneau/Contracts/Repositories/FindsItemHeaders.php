@@ -20,11 +20,15 @@ use Panneau\Fields\Field;
  *   on its scoped query, and loads every column but the heavy ones it names, so a policy only
  *   misses a column that is named there.
  *
- * While such an Eloquent item is checked, reading an attribute it didn't load (`$post->body`)
- * throws, whatever handler the app gives Eloquent, and the request fails instead of being
- * authorized. `isset()`, `??`, `empty()` and `data_get()` on it, and accessors that read
- * `$attributes` directly, see it as missing without throwing: never leave out a column a policy
- * reads. Another kind of item must hold every value its policies read.
+ * While such an Eloquent item is checked (the policies, the abilities, the values of the header),
+ * only a plain read of an attribute it didn't load throws, `$post->body` or `$post['body']` (a
+ * raw column, a primitive or enum cast, a relation through its foreign key), whatever handler
+ * the app gives Eloquent, and the request fails instead of being authorized. Any other read may
+ * see it as missing, without throwing: `isset()`, `??`, `empty()`, `data_get()`,
+ * `getAttributes()`, `toArray()`, `getOriginal()`, a class cast (`AsMoney` with `price_cents`
+ * left out), an accessor that reads `$attributes`. The data of the widgets (`using()`) gets the
+ * item as it is, outside these checks. So never leave out a column that a policy, an ability or
+ * the data of a widget reads. Another kind of item must hold every value its policies read.
  *
  * Without it, both routes use `find()`.
  */

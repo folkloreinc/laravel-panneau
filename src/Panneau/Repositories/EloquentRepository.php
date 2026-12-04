@@ -211,11 +211,15 @@ class EloquentRepository implements Aggregates, ChunkedQuery, CursorPaginated, D
      * a policy only misses a column that is named here. The key and the route key can't be left
      * out, and a name that isn't a column throws a `LogicException`.
      *
-     * While the header and the widgets of the page check such an item, reading a column left out
-     * (`$post->body`) throws, whatever handler the app gives Eloquent. `isset()`, `??`, `empty()`
-     * and `data_get()` on it, and accessors that read `$attributes` directly, see it as missing
-     * without throwing: leave out no column that a policy reads. Its `version()` is null: a hash
-     * of some columns would not be the whole item's.
+     * While the header and the abilities of the widgets of the page check such an item, only a
+     * plain read of a column left out throws, `$post->body` or `$post['body']` (a raw column, a
+     * primitive or enum cast, a relation through its foreign key), whatever handler the app
+     * gives Eloquent. Any other read may see it as missing, without throwing: `isset()`, `??`,
+     * `empty()`, `data_get()`, `getAttributes()`, `toArray()`, `getOriginal()`, a class cast
+     * (`AsMoney` with `price_cents` left out), an accessor that reads `$attributes`. And the data
+     * of the widgets (`using()`) gets the partial item outside these checks. So leave out no
+     * column that a policy, an ability or the data of a widget reads. Its `version()` is null: a
+     * hash of some columns would not be the whole item's.
      *
      * ```php
      * public function findHeader(string $id, array $scope, array $fields): ?object

@@ -380,6 +380,17 @@ class ResourceShowTest extends HttpTestCase
         }
     }
 
+    public function test_the_ability_of_a_widget_is_checked_strictly_on_a_light_read(): void
+    {
+        // view() reads nothing left out: only the ability of the widget reads `body`
+        $post = $this->createPost(['title' => 'Spring', 'body' => 'Long text']);
+        $this->app->make(ResourceRegistry::class)->register([LightBodyStatsPosts::class]);
+
+        $this->getJson(self::API.'/resources/light-body-stats/'.$post->id.'/header')->assertOk();
+        // Read as null, `body` would show the widget: the request fails instead
+        $this->getJson(self::API.'/resources/light-body-stats/'.$post->id.'/widgets/by-body')->assertStatus(500);
+    }
+
     public function test_the_strict_check_is_only_for_the_time_of_the_light_read(): void
     {
         $post = $this->createPost(['title' => 'Spring']);
@@ -474,6 +485,7 @@ class ResourceShowTest extends HttpTestCase
     {
         yield 'a Gate ability' => [GateNeedsItem::class, 'post'];
         yield 'a Gate ability with a class' => [GateMethodNeedsItem::class, 'post'];
+        yield 'a Gate ability with an invokable class' => [GateInvokableNeedsItem::class, 'post'];
         yield 'a closure' => [ClosureNeedsItem::class, 'item'];
         yield 'a closure that names the item otherwise' => [ClosureNamesItemOtherwise::class, 'post'];
     }
@@ -486,6 +498,7 @@ class ResourceShowTest extends HttpTestCase
     {
         Gate::define('stats.strict', fn (Authenticatable $user, Post $post): bool => $post->title !== 'Gated');
         Gate::define('stats.method', StatsAbilities::class.'@check');
+        Gate::define('stats.invokable', StatsAbility::class);
         // Even for a user whom Gate::before() lets through everything, as a superadmin tests it
         Gate::before(fn (): bool => true);
         $this->app->make(ResourceRegistry::class)->register([$resource]);
@@ -870,5 +883,52 @@ class PolicyStatsPosts extends PlainShownPosts
     {
         // PostPolicy::viewStats(Authenticatable $user, Post $post): not for drafts
         return $show->widgets([Widget::stat('stats')->can('viewStats')->using(fn (): array => ['value' => 1])]);
+    }
+}
+
+class GateInvokableNeedsItem extends GateNeedsItem
+{
+    public function id(): string
+    {
+        return 'gate-invokable-needs-item';
+    }
+
+    public function show(ResourceShow $show): ResourceShow
+    {
+        return $show->widgets([Widget::stat('strict')->can('stats.invokable')->using(fn (): array => ['value' => 1])]);
+    }
+}
+
+/**
+ * A Gate ability written as an invokable class.
+ */
+class StatsAbility
+{
+    public function __invoke(Authenticatable $user, Post $post): bool
+    {
+        return $post->title !== 'Gated';
+    }
+}
+
+/**
+ * Light posts with a widget whose ability reads `body`, which the light read leaves out: read as
+ * null, it would show the widget.
+ */
+class LightBodyStatsPosts extends LightPosts
+{
+    public function id(): string
+    {
+        return 'light-body-stats';
+    }
+
+    public function show(ResourceShow $show): ResourceShow
+    {
+        return $show
+            ->widgets([
+                Widget::stat('by-body')
+                    ->can(fn (?Post $item): bool => $item === null || $item->body === null)
+                    ->using(fn (): array => ['value' => 1]),
+            ])
+            ->fields(false);
     }
 }

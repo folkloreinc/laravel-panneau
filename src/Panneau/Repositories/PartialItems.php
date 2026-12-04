@@ -14,15 +14,15 @@ use LogicException;
  *
  * For Eloquent models, it turns on `Model::preventAccessingMissingAttributes()` for the time of
  * the checks, without the handler the app may give Eloquent (`handleMissingAttributeViolationUsing()`,
- * which may only log), and puts both back after, also when a check throws. Reading an attribute
- * that wasn't loaded throws, and the request fails with a `LogicException` that names it, rather
- * than being authorized.
+ * which may only log), and puts both back after, also when a check throws. A plain read of an
+ * attribute that wasn't loaded (`$item->body`, `$item['body']`) throws, and the request fails
+ * with a `LogicException` that names it, rather than being authorized.
  *
- * Eloquent doesn't throw for `isset()`, `??`, `empty()` or `data_get()` on such an attribute, nor
- * for an accessor that reads `$attributes` directly: those see it as missing. A light read must
- * load every column that a policy reads, which `EloquentRepository::findWithout()` does unless
- * the column is named. Other items are checked as they are: their repository makes sure they
- * hold what the policies read.
+ * Any other read may see it as missing, without throwing: `isset()`, `??`, `empty()`,
+ * `data_get()`, `getAttributes()`, `toArray()`, `getOriginal()`, a class cast, an accessor that
+ * reads `$attributes`. A light read must load every column that a check reads, which
+ * `EloquentRepository::findWithout()` does unless the column is named. Other items are checked
+ * as they are: their repository makes sure they hold what the policies read.
  *
  * @internal
  */

@@ -1012,8 +1012,8 @@ final class Dashboard
     }
 
     /**
-     * The callback of a Gate ability, to read its parameters: a callable, or a `Class@method`
-     * string. Null for one the Gate doesn't define.
+     * The callback of a Gate ability, to read its parameters: a callable, a `Class@method`
+     * string, or an invokable class. Null for one the Gate doesn't define.
      */
     private function gateCallback(string $ability): ?ReflectionFunctionAbstract
     {
@@ -1022,10 +1022,11 @@ final class Dashboard
             return null;
         }
         $function = new ReflectionFunction(Closure::fromCallable($callback));
-        // A `Class@method` string, which the Gate wraps in a closure without parameters
+        // A `Class@method` string, or an invokable class, which the Gate wraps in a closure
+        // without parameters
         $string = $function->getClosureUsedVariables()['callback'] ?? null;
-        if ($function->getNumberOfParameters() === 0 && is_string($string) && str_contains($string, '@')) {
-            [$class, $method] = explode('@', $string, 2);
+        if ($function->getNumberOfParameters() === 0 && is_string($string)) {
+            [$class, $method] = str_contains($string, '@') ? explode('@', $string, 2) : [$string, '__invoke'];
 
             return method_exists($class, $method) ? new ReflectionMethod($class, $method) : null;
         }
