@@ -6,6 +6,12 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
+## [5.0.0-alpha.40] - 2026-12-05
+
+Goes with `@panneau/*` `5.0.0-alpha.64` or later, as 5.0.0-alpha.39 does: the protocol doesn't change.
+
+The users of an admin that aren't Eloquent models: 5.0.0-alpha.39 refused them, so `panneau:user`, the reset of the app, the account page and the invitations failed on a site whose users are the entities of a repository.
+
 **To upgrade:** nothing changes for users that are Eloquent models. A site whose users are something else (entities of a repository) sets its own Fortify actions and `panneau.auth.user_store` (see below).
 
 ### Added
@@ -747,7 +753,8 @@ Goes with `@panneau/*` `5.0.0-alpha.1`. A rewrite: the reference implementation 
 - Contract tests against the protocol's OpenAPI document, and its conformance kit in CI (#67, #68).
 - `php artisan panneau:install`, and the admin page with its JS entry (#69, #70, #71, #72).
 
-[Unreleased]: https://github.com/folkloreinc/laravel-panneau/compare/v5.0.0-alpha.39...v5.x
+[Unreleased]: https://github.com/folkloreinc/laravel-panneau/compare/v5.0.0-alpha.40...v5.x
+[5.0.0-alpha.40]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.40
 [5.0.0-alpha.39]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.39
 [5.0.0-alpha.38]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.38
 [5.0.0-alpha.37]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.37
