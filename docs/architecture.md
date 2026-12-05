@@ -1105,11 +1105,67 @@ See [decisions/0005](decisions/0005-auth.md) and the [shared decision](https://g
   php artisan panneau:user reset ada@example.com --send   # emails it: a test of the site's email
   ```
 
-  - `{user}` is an id, or an email. Users are read through the user provider of `panneau.auth.guard`, so a separate guard with its own model works; `list` and `delete` need an Eloquent provider.
-  - Users are saved by Fortify's actions: `panneau.auth.create_user_using` (`CreatesNewUsers`) creates them, with a `name`, an `email`, a `password` and its `password_confirmation`; `update_profile_using` saves a new name or email; `reset_password_using` sets a new password. The defaults save Eloquent users, follow `Password::defaults()`, and create users with their address verified. A site whose users have more to fill points `create_user_using` to its own action.
+  - `{user}` is an id, or an email. Users are read through the user provider of `panneau.auth.guard`, so a separate guard with its own model works; `list` and `delete` go through the `UserStore` of `panneau.auth.user_store`, whose default needs an Eloquent provider.
+  - Users are saved by Fortify's actions: `panneau.auth.create_user_using` (`CreatesNewUsers`) creates them, with a `name`, an `email`, a `password` and its `password_confirmation`; `update_profile_using` saves a new name or email; `reset_password_using` sets a new password. The defaults save Eloquent users, follow `Password::defaults()`, and create users with their address verified. A site whose users have more to fill points `create_user_using` to its own action, and a site whose users aren't Eloquent models points all four to its own (see below).
   - `--password` asks for the password, hidden; `--generate` makes one and shows it once, and is the way without interaction. `--role` and `--grant` replace the roles and grants of the user, with the roles module, and are checked before anything is saved.
   - `reset` needs the `panneau` mode with `password_reset`: its link opens `{path}/auth/reset-password` with a token of the broker of `panneau.auth.passwords`, and replaces the user's earlier links. It is the way in when the site's email is broken. In the `external` mode, set a password with `edit --password`. With invitations, `reset --send` on a user that hasn't accepted sends a new invitation.
   - `create --invite` needs `panneau.auth.invitations`, and says when the `viewPanneau` gate refuses the invited user: they can accept once it allows them.
+- **Users that aren't Eloquent models** ([decisions/0041](decisions/0041-users-that-are-not-eloquent-models.md)): a guard whose user provider returns entities of a repository, or any other `Authenticatable`, works with the `panneau` mode, `panneau:user`, the reset, the account page and the invitations, once the site gives what Panneau's defaults do on Eloquent models:
+  - **Its Fortify actions,** in `panneau.auth.create_user_using`, `update_profile_using`, `update_password_using` and `reset_password_using`. Panneau gives them the user of the provider as it is, whatever its class, and reads it again from the provider (`retrieveById()`) after they saved it. The remember token is renewed by the provider's `updateRememberToken()`.
+  - **A `Panneau\Contracts\Auth\UserStore`,** in `panneau.auth.user_store`, for what a `UserProvider` can't do: list the users (`panneau:user list`), delete one (`panneau:user delete`; the roles module forgets their roles afterwards), and read their name and their email (the app, the command and the invitations show them). The default, `Panneau\Auth\EloquentUserStore`, lists and deletes Eloquent models, and reads `name` and `email` as an attribute or a public method without parameters.
+  - **For invitations,** users that implement `MustVerifyEmail` with `markEmailAsUnverified()` (in the contract from Laravel 13, in Laravel's trait from 12.x): an invitation unmarks the address of the user it creates, and accepting marks it.
+
+  For users that are entities of a repository, as laravel-folklore's `repository` user provider returns them:
+
+  ```php
+  namespace App\Panneau;
+
+  use App\Contracts\Repositories\Users;
+  use Illuminate\Contracts\Auth\Authenticatable;
+  use Illuminate\Contracts\Auth\UserProvider;
+  use Panneau\Contracts\Auth\UserStore;
+
+  class UsersStore implements UserStore
+  {
+      public function all(UserProvider $provider): iterable
+      {
+          // The provider of the guard is the repository, a page at a time
+          $users = $provider instanceof Users ? $provider : app(Users::class);
+          for ($page = 1; count($items = $users->get([], $page, 100)) > 0; $page++) {
+              yield from $items;
+          }
+      }
+
+      public function delete(UserProvider $provider, Authenticatable $user): void
+      {
+          app(Users::class)->destroy((string) $user->getAuthIdentifier());
+      }
+
+      public function name(Authenticatable $user): ?string
+      {
+          return $user->name();
+      }
+
+      public function email(Authenticatable $user): ?string
+      {
+          return $user->email();
+      }
+  }
+  ```
+
+  ```php
+  // config/panneau.php
+  'auth' => [
+      'mode' => 'panneau',
+      'user_store' => App\Panneau\UsersStore::class,
+      'create_user_using' => App\Actions\Fortify\CreateNewUser::class,
+      'update_profile_using' => App\Actions\Fortify\UpdateUserProfileInformation::class,
+      'update_password_using' => App\Actions\Fortify\UpdateUserPassword::class,
+      'reset_password_using' => App\Actions\Fortify\ResetUserPassword::class,
+  ],
+  ```
+
+  Each action saves through the repository, as `$users->update($user->id(), ['password' => $input['password']])`. The resource of users reads and saves them through its own repository. Two-factor authentication still needs Eloquent users.
 - **Users from the admin:** `php artisan panneau:install --users` (or yes to its question) writes a resource of the users of `panneau.auth.guard`, which needs an Eloquent user provider ([decisions/0039](decisions/0039-users-resource.md)). It is the site's file afterwards.
   - Its list has the name, the email, the roles with the roles module, when the address was verified (a `MustVerifyEmail` model) and the last login (a `last_login_at` column); its form the name, the email (unique), and the `Roles` and `Grants` fields with the roles module. No password is shown or set: users are invited, or created with `panneau:user`. Deleting a user forgets their roles and grants (`RoleManager::forget()`, from its `deleted()` hook).
   - Its policy, `app/Policies/UserPolicy.php` (kept when it exists), refuses `create()`, and the deletion of oneself. With the roles module it extends `ResourcePolicy` (`users.viewAny`, `users.update`, `users.send-password-reset-link`, `users.*`…), and leaves the invitations to their own permission.

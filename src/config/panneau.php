@@ -7,6 +7,7 @@ use Panneau\Agents\Tools\RunAction;
 use Panneau\Agents\Tools\SaveItem;
 use Panneau\Agents\Tools\UploadFile;
 use Panneau\Auth\CreateNewUser;
+use Panneau\Auth\EloquentUserStore;
 use Panneau\Auth\ResetUserPassword;
 use Panneau\Auth\UpdateUserPassword;
 use Panneau\Auth\UpdateUserProfileInformation;
@@ -204,6 +205,14 @@ return [
         // follows Password::defaults() and saves an Eloquent user of the guard's provider, with
         // its address verified.
         'create_user_using' => CreateNewUser::class,
+
+        // What Panneau does itself on the users of the admin, beyond the user provider and the
+        // actions above (Panneau\Contracts\Auth\UserStore): list them (`panneau:user list`),
+        // delete them (`panneau:user delete`), and read their name and email. The default
+        // lists and deletes the Eloquent models of an `eloquent` user provider, and reads the
+        // name and the email of any user. Users that aren't Eloquent models (entities of a
+        // repository) need a store of their own, and the actions above of their own.
+        'user_store' => EloquentUserStore::class,
 
         // Seconds that a confirmed password lasts, for the changes that need it (two-factor
         // authentication). Null: auth.password_timeout, 3 hours by default.

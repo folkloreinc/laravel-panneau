@@ -11,3 +11,4 @@ parameters:
     # Corrected types of the vendors
     stubFiles:
         - tests/phpstan/HashManager.stub
+        - tests/phpstan/FortifyContracts.stub

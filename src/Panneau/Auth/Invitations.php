@@ -2,7 +2,6 @@
 
 namespace Panneau\Auth;
 
-use Illuminate\Auth\EloquentUserProvider;
 use Illuminate\Contracts\Auth\Access\Gate;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
@@ -27,7 +26,10 @@ use Panneau\Roles\RoleManager;
  * invitation unmarks it, accepting marks it, as the link proved it. A link is a token like the
  * email verification's, encrypted with the key of the app: the id of the user, a hash of their
  * address and of their password, and an expiry (`panneau.auth.invitation_expire`). Accepting sets
- * the password, so a link works once. A new invitation leaves the password alone: a user whose
+ * the password, so a link works once. The address is unmarked and marked by the user's own
+ * `markEmailAsUnverified()` and `markEmailAsVerified()`, and the user is created by the action
+ * of `panneau.auth.create_user_using`, so users that aren't Eloquent models can be invited
+ * (decision 0041). A new invitation leaves the password alone: a user whose
  * address isn't verified may have one already, on a site without email verification, and the
  * earlier links work until they expire or one of them is accepted.
  *
@@ -108,18 +110,18 @@ final class Invitations
             return $user;
         }
 
-        $provider = $this->users->provider();
-        if ($provider instanceof EloquentUserProvider) {
-            $this->ensureVerifiable($provider->createModel());
-        }
         $user = $this->users->create(['name' => $name, 'email' => $email, 'password' => $this->users->generatePassword()]);
-        $this->ensureVerifiable($user);
+        if (! $user instanceof MustVerifyEmail) {
+            // Without a way to tell whether they accepted, nobody could accept: undone
+            try {
+                $this->users->delete($user);
+            } finally {
+                $this->ensureVerifiable($user);
+            }
+        }
         // Whoever creates a user typed the address: an invitation proves it once accepted
         if ($user->hasVerifiedEmail()) {
-            if (! $user instanceof Model) {
-                throw new LogicException(sprintf('An invitation unmarks the address of a new user as verified, which needs an Eloquent model, and %s is not one.', $user::class));
-            }
-            $user->forceFill(['email_verified_at' => null])->save();
+            $this->markEmailAsUnverified($user);
         }
         $this->assign($user, $roles, $grants);
         $this->notify($user, $inviter);
@@ -259,6 +261,22 @@ final class Invitations
     private function passwordHash(Authenticatable $user): string
     {
         return hash('sha256', $user->getAuthPassword());
+    }
+
+    /**
+     * With the user's own `markEmailAsUnverified()`: Laravel's `MustVerifyEmail` contract has it
+     * from Laravel 13, and its trait from 12.x. An Eloquent model of an earlier 12 has its column
+     * cleared.
+     */
+    private function markEmailAsUnverified(MustVerifyEmail&Authenticatable $user): void
+    {
+        if (method_exists($user, 'markEmailAsUnverified')) {
+            $user->markEmailAsUnverified();
+        } elseif ($user instanceof Model) {
+            $user->forceFill(['email_verified_at' => null])->save();
+        } else {
+            throw new LogicException(sprintf('An invitation unmarks the address of the user it creates as verified: %s needs a markEmailAsUnverified() method, as the MustVerifyEmail contract of Laravel 13 has.', $user::class));
+        }
     }
 
     private function ensureAvailable(): void

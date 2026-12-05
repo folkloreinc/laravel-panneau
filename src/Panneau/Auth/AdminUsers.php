@@ -3,30 +3,28 @@
 namespace Panneau\Auth;
 
 use Illuminate\Auth\AuthManager;
-use Illuminate\Auth\EloquentUserProvider;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\UserProvider;
 use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Contracts\Container\Container;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Foundation\Auth\User;
 use Illuminate\Support\Str;
 use Laravel\Fortify\Contracts\CreatesNewUsers;
 use Laravel\Fortify\Contracts\ResetsUserPasswords;
 use Laravel\Fortify\Contracts\UpdatesUserProfileInformation;
 use LogicException;
+use Panneau\Contracts\Auth\UserStore;
 use Panneau\Panels\Panels;
 use Panneau\Roles\RoleManager;
-use ReflectionMethod;
 
 /**
  * The users of the admin (decision 0036), read through the user provider of
  * `panneau.auth.guard` (a separate guard with its own model works), and saved by the actions of
  * config: created by `panneau.auth.create_user_using`, renamed by `update_profile_using`, given
- * a new password by `reset_password_using`. `panneau:user` uses it, and so do the invitations.
- *
- * Listing and deleting need an Eloquent user provider: a `UserProvider` can do neither.
+ * a new password by `reset_password_using`. Those actions get the user of the provider as it is,
+ * whatever its class. What a `UserProvider` can't do (listing, deleting, reading a name and an
+ * email) goes through the `UserStore` of `panneau.auth.user_store`
+ * (decision 0041). `panneau:user` uses it, and so do the invitations.
  *
  * @internal
  */
@@ -74,19 +72,27 @@ final class AdminUsers
     }
 
     /**
-     * The query of the users, ordered by key.
-     *
-     * @return Builder<Authenticatable&Model>
+     * The store of `panneau.auth.user_store`.
      */
-    public function query(): Builder
+    public function store(): UserStore
     {
-        $provider = $this->provider();
-        if (! $provider instanceof EloquentUserProvider) {
-            throw new LogicException(sprintf('Listing the users needs an Eloquent user provider, and the guard "%s" has another one.', $this->guard()));
+        $class = $this->panels->config('auth.user_store', EloquentUserStore::class);
+        $store = $this->container->make(is_string($class) ? $class : EloquentUserStore::class);
+        if (! $store instanceof UserStore) {
+            throw new LogicException(sprintf('panneau.auth.user_store must implement %s.', UserStore::class));
         }
-        $model = $provider->createModel();
 
-        return $model->newQuery()->orderBy($model->getKeyName());
+        return $store;
+    }
+
+    /**
+     * Every user, ordered by id.
+     *
+     * @return iterable<Authenticatable>
+     */
+    public function all(): iterable
+    {
+        return $this->store()->all($this->provider());
     }
 
     /**
@@ -110,33 +116,46 @@ final class AdminUsers
 
     /**
      * Saves the name and the email of a user with the action of
-     * `panneau.auth.update_profile_using`, as the account page does.
+     * `panneau.auth.update_profile_using`, as the account page does, and returns the user as
+     * saved.
      */
-    public function update(Authenticatable $user, string $name, string $email): void
+    public function update(Authenticatable $user, string $name, string $email): Authenticatable
     {
-        $action = $this->action('update_profile_using', UpdateUserProfileInformation::class, UpdatesUserProfileInformation::class);
-        $input = ['name' => $name, 'email' => $email];
-        $action instanceof UpdateUserProfileInformation ? $action->update($user, $input) : $action->update($this->fortifyUser($user), $input);
-        if ($user instanceof Model) {
-            $user->refresh();
-        }
+        $this->action('update_profile_using', UpdateUserProfileInformation::class, UpdatesUserProfileInformation::class)
+            ->update($user, ['name' => $name, 'email' => $email]);
+
+        return $this->fresh($user);
     }
 
     /**
      * Sets a new password with the action of `panneau.auth.reset_password_using`: it follows the
-     * rules of that action, and the current one isn't asked for. The remember token is renewed,
-     * so browsers remembered with the old password are logged out. The reset of the app and
-     * `panneau:user edit` both set passwords here.
+     * rules of that action, and the current one isn't asked for. The remember token is renewed
+     * through the user provider, so browsers remembered with the old password are logged out.
+     * The reset of the app, `panneau:user edit` and the invitations set passwords here.
      */
     public function setPassword(Authenticatable $user, #[\SensitiveParameter] string $password): void
     {
-        $action = $this->action('reset_password_using', ResetUserPassword::class, ResetsUserPasswords::class);
-        $input = ['password' => $password, 'password_confirmation' => $password];
-        $action instanceof ResetUserPassword ? $action->reset($user, $input) : $action->reset($this->fortifyUser($user), $input);
-        if ($user->getRememberTokenName() !== '' && method_exists($user, 'save')) {
-            $user->setRememberToken(Str::random(60));
-            $user->save();
+        $this->action('reset_password_using', ResetUserPassword::class, ResetsUserPasswords::class)
+            ->reset($user, ['password' => $password, 'password_confirmation' => $password]);
+        if ($user->getRememberTokenName() !== '') {
+            $this->provider()->updateRememberToken($user, Str::random(60));
         }
+    }
+
+    /**
+     * The user as saved, after an action saved it: an Eloquent model is refreshed, any other
+     * user is retrieved again from the provider, since the action may have saved another object
+     * of it (entities of a repository).
+     */
+    public function fresh(Authenticatable $user): Authenticatable
+    {
+        if ($user instanceof Model) {
+            $user->refresh();
+
+            return $user;
+        }
+
+        return $this->provider()->retrieveById($user->getAuthIdentifier()) ?? $user;
     }
 
     /**
@@ -144,13 +163,10 @@ final class AdminUsers
      */
     public function delete(Authenticatable $user): void
     {
-        if (! $user instanceof Model) {
-            throw new LogicException(sprintf('Deleting a user needs an Eloquent model, and %s is not one.', $user::class));
-        }
+        $this->store()->delete($this->provider(), $user);
         if ($this->config->get('panneau.roles.enabled') === true) {
             $this->roles->forget($user);
         }
-        $user->delete();
     }
 
     /**
@@ -164,37 +180,12 @@ final class AdminUsers
 
     public function nameOf(Authenticatable $user): ?string
     {
-        return $this->property($user, 'name');
+        return $this->store()->name($user);
     }
 
     public function emailOf(Authenticatable $user): ?string
     {
-        return $this->property($user, 'email');
-    }
-
-    /**
-     * An attribute of the user, or its public method without parameters (entities).
-     */
-    private function property(Authenticatable $user, string $property): ?string
-    {
-        $value = data_get($user, $property);
-        if (! is_string($value) && method_exists($user, $property)) {
-            $method = new ReflectionMethod($user, $property);
-            if ($method->isPublic() && ! $method->isStatic() && $method->getNumberOfRequiredParameters() === 0) {
-                $value = $method->invoke($user);
-            }
-        }
-
-        return is_string($value) ? $value : null;
-    }
-
-    private function fortifyUser(Authenticatable $user): User
-    {
-        if (! $user instanceof User) {
-            throw new LogicException(sprintf('Fortify\'s actions save users of %s: use Panneau\'s default, or an action for your users.', User::class));
-        }
-
-        return $user;
+        return $this->store()->email($user);
     }
 
     /**
