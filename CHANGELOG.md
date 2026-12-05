@@ -6,6 +6,12 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
+## [5.0.0-alpha.39] - 2026-12-05
+
+Goes with `@panneau/*` `5.0.0-alpha.64` or later, which has the page of an invitation and the `acceptInvitation` operation of the protocol: with an earlier version, the link of an invitation opens no page.
+
+The users of an admin: one command for them, `panneau:user`, a mailer for Panneau's emails, invitations, a resource of users from `panneau:install`, and passkeys turned on in one command. Everything but the command is off until a project turns it on.
+
 **To upgrade:** `panneau:role` is removed: `php artisan panneau:role ada@example.com admin --grant=stats.view` becomes `php artisan panneau:user edit ada@example.com --role=admin --grant=stats.view`.
 
 ### Added
@@ -731,7 +737,8 @@ Goes with `@panneau/*` `5.0.0-alpha.1`. A rewrite: the reference implementation 
 - Contract tests against the protocol's OpenAPI document, and its conformance kit in CI (#67, #68).
 - `php artisan panneau:install`, and the admin page with its JS entry (#69, #70, #71, #72).
 
-[Unreleased]: https://github.com/folkloreinc/laravel-panneau/compare/v5.0.0-alpha.38...v5.x
+[Unreleased]: https://github.com/folkloreinc/laravel-panneau/compare/v5.0.0-alpha.39...v5.x
+[5.0.0-alpha.39]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.39
 [5.0.0-alpha.38]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.38
 [5.0.0-alpha.37]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.37
 [5.0.0-alpha.36]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.36
