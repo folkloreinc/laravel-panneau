@@ -1,0 +1,22 @@
+<?php
+
+namespace Laravel\Fortify\Contracts;
+
+// Fortify's docblocks type the user as Illuminate\Foundation\Auth\User, the class of its stubs,
+// but Fortify calls these actions with the user of the guard, whatever its class, and so does
+// Panneau: a site's own action gets the site's own users (decision 0041).
+
+/**
+ * @method void reset(mixed $user, array<string, mixed> $input)
+ */
+interface ResetsUserPasswords {}
+
+/**
+ * @method void update(mixed $user, array<string, mixed> $input)
+ */
+interface UpdatesUserProfileInformation {}
+
+/**
+ * @method void update(mixed $user, array<string, mixed> $input)
+ */
+interface UpdatesUserPasswords {}

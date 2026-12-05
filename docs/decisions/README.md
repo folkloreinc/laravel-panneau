@@ -39,8 +39,9 @@ Laravel-specific decision records for Panneau 5. Shared decisions (versioning, p
 | [0033](0033-several-panels.md) | Several panels per app, declared with `Panneau::panel()`, configured under `panneau.panels`, and read through the current panel | Proposed |
 | [0034](0034-one-traversal-of-nested-fields.md) | One traversal of nested fields, on the server and on the client: fields say what they hold, and every purpose is a visitor | Accepted |
 | [0035](0035-capped-upgrade-and-small-public-api.md) | The upgrade from 1.x is capped, and the public API of 5.0 is small | Proposed |
-| [0036](0036-user-command.md) | One command for the users of an admin, on the guard's user provider and Fortify's actions | Proposed |
+| [0036](0036-user-command.md) | One command for the users of an admin, on the guard's user provider and Fortify's actions | Proposed; amended by [0041](0041-users-that-are-not-eloquent-models.md) |
 | [0037](0037-mailer-of-panneaus-emails.md) | Panneau's emails go through the site's mailer, or one of their own, and say when they go nowhere | Proposed |
-| [0038](0038-invitations.md) | Invitations, with a link where the user chooses their password | Proposed |
+| [0038](0038-invitations.md) | Invitations, with a link where the user chooses their password | Proposed; amended by [0041](0041-users-that-are-not-eloquent-models.md) |
 | [0039](0039-users-resource.md) | A resource of users from `panneau:install`, with the actions of the package | Proposed |
 | [0040](0040-install-passkeys.md) | `panneau:install --passkeys` turns passkeys on in one command | Proposed |
+| [0041](0041-users-that-are-not-eloquent-models.md) | The users of an admin can be anything a user provider returns, with a `UserStore` for what a provider can't do | Proposed |

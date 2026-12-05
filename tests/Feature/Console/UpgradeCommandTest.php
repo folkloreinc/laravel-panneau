@@ -5,6 +5,7 @@ namespace Panneau\Tests\Feature\Console;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Artisan;
 use Panneau\Auth\CreateNewUser;
+use Panneau\Auth\EloquentUserStore;
 use Panneau\Auth\ResetUserPassword;
 use Panneau\Auth\UpdateUserPassword;
 use Panneau\Auth\UpdateUserProfileInformation;
@@ -1131,6 +1132,7 @@ class UpgradeCommandTest extends TestCase
             'update_profile_using' => UpdateUserProfileInformation::class,
             'update_password_using' => UpdateUserPassword::class,
             'create_user_using' => CreateNewUser::class,
+            'user_store' => EloquentUserStore::class,
             'password_timeout' => null,
             'rate_limit' => 6,
         ], $config['auth']);

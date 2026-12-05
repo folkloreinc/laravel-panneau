@@ -14,6 +14,7 @@ use Panneau\Actions\ClientAction;
 use Panneau\Actions\DeleteAction;
 use Panneau\Agents\Connections;
 use Panneau\Aggregates\ResourceAggregates;
+use Panneau\Auth\AdminUsers;
 use Panneau\Auth\Authorizer;
 use Panneau\Context\ContextResolver;
 use Panneau\Contracts\ActionDeclaration;
@@ -29,7 +30,6 @@ use Panneau\Resources\Open;
 use Panneau\Resources\Resource;
 use Panneau\Resources\ResourceRegistry;
 use Panneau\Resources\ResourceType;
-use ReflectionMethod;
 
 /**
  * Builds the protocol's definition from the registered resources and the config.
@@ -419,25 +419,14 @@ final class DefinitionBuilder
     }
 
     /**
-     * A property of the user: its attribute (an Eloquent model, `GenericUser`), or
-     * its public method without parameters, for users that are entities with
-     * methods (`name()`, `email()`), as the users of laravel-folklore.
+     * The name or the email of a user, read by the `UserStore` of `panneau.auth.user_store`: an
+     * attribute, or a public method without parameters, by default (#305, decision 0041).
      */
     private function userProperty(Authenticatable $user, string $property): ?string
     {
-        $value = data_get($user, $property);
-        if (is_string($value)) {
-            return $value;
-        }
+        $store = $this->app->make(AdminUsers::class)->store();
 
-        if (method_exists($user, $property)) {
-            $method = new ReflectionMethod($user, $property);
-            if ($method->isPublic() && ! $method->isStatic() && $method->getNumberOfRequiredParameters() === 0) {
-                $value = $method->invoke($user);
-            }
-        }
-
-        return is_string($value) ? $value : null;
+        return $property === 'email' ? $store->email($user) : $store->name($user);
     }
 
     public function name(): string

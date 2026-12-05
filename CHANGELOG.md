@@ -6,6 +6,16 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
+**To upgrade:** nothing changes for users that are Eloquent models. A site whose users are something else (entities of a repository) sets its own Fortify actions and `panneau.auth.user_store` (see below).
+
+### Added
+
+- `panneau.auth.user_store`, a `Panneau\Contracts\Auth\UserStore` for what Panneau does on the users of an admin that a user provider can't: list them (`panneau:user list`), delete one (`panneau:user delete`), and read their name and email (the app, the command, the invitations). Its default, `Panneau\Auth\EloquentUserStore`, does what Panneau did. With it and the site's own Fortify actions, the users of an admin can be anything a user provider returns, such as the entities of laravel-folklore's `repository` provider (decision 0041, #422).
+
+### Fixed
+
+- The site's own actions of `panneau.auth.reset_password_using`, `update_profile_using` and `update_password_using` get the user of the guard whatever its class: Panneau no longer refuses a user that isn't an `Illuminate\Foundation\Auth\User`, so the reset of the app, `panneau:user edit`, the account page and accepting an invitation work with users that aren't Eloquent models. After an action, a user that isn't a model is read again from the provider. A new password renews the remember token through the provider's `updateRememberToken()`, and an invitation unmarks the address with the user's own `markEmailAsUnverified()` (#422).
+
 ## [5.0.0-alpha.39] - 2026-12-05
 
 Goes with `@panneau/*` `5.0.0-alpha.64` or later, which has the page of an invitation and the `acceptInvitation` operation of the protocol: with an earlier version, the link of an invitation opens no page.

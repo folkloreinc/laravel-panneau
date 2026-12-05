@@ -28,7 +28,7 @@ use function Laravel\Prompts\text;
 /**
  * The users of the admin from the command line (decision 0036): list, create, edit, delete, and
  * a password reset link, through `Panneau\Auth\AdminUsers` (the user provider of
- * `panneau.auth.guard`) on the default panel. Without an action, a menu. Every action runs
+ * `panneau.auth.guard`, the actions and the `UserStore` of `panneau.auth`) on the default panel. Without an action, a menu. Every action runs
  * without interaction when its arguments and options are given.
  *
  *     php artisan panneau:user create ada@example.com --name=Ada --role=admin --generate
@@ -103,7 +103,7 @@ final class UserCommand extends Command
         $withRoles = $this->rolesEnabled();
         $rows = [];
         $verifies = false;
-        foreach ($users->query()->lazy() as $user) {
+        foreach ($users->all() as $user) {
             $verifies = $verifies || $user instanceof MustVerifyEmail;
             $rows[] = array_filter([
                 'id' => (string) $user->getAuthIdentifier(),
@@ -212,7 +212,7 @@ final class UserCommand extends Command
         $name = is_string($name) && $name !== '' ? $name : $currentName;
         $email = is_string($email) && $email !== '' ? $email : $currentEmail;
         if ($name !== $currentName || $email !== $currentEmail) {
-            $users->update($user, $name, $email);
+            $user = $users->update($user, $name, $email);
         }
         if ($password !== null) {
             $users->setPassword($user, $password);
