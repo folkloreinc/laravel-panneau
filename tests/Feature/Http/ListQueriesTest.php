@@ -34,7 +34,8 @@ class ListQueriesTest extends HttpTestCase
         parent::setUp();
 
         Storage::fake('public');
-        Panneau::resources([PagesResource::class, ImagesResource::class, ListedPostsResource::class]);
+        Panneau::resources([PagesResource::class, ImagesResource::class, ListedPostsResource::class, OwnToItemPostsResource::class, OldToItemPostsResource::class]);
+        OwnToItemPostsResource::$read = [];
     }
 
     /**
@@ -70,11 +71,11 @@ class ListQueriesTest extends HttpTestCase
      *
      * @return list<string>
      */
-    private function listQueries(string $query = ''): array
+    private function listQueries(string $query = '', string $resource = 'listed-posts'): array
     {
         DB::flushQueryLog();
         DB::enableQueryLog();
-        $this->getJson(self::API.'/resources/listed-posts'.$query)->assertOk();
+        $this->getJson(self::API.'/resources/'.$resource.$query)->assertOk();
         $queries = array_column(DB::getQueryLog(), 'query');
         DB::disableQueryLog();
 
@@ -135,6 +136,43 @@ class ListQueriesTest extends HttpTestCase
         $this->assertSame('Cover 1', $data['cover']['label']);
     }
 
+    public function test_a_resource_with_its_own_to_item_is_told_the_fields_a_list_reads(): void
+    {
+        $this->createPosts(3);
+
+        $queries = $this->listQueries('?fields=title', 'own-to-item-posts');
+
+        // Its toItem() resolves only the title and the cover, the image of an item
+        $this->assertSame([['title', 'cover'], ['title', 'cover'], ['title', 'cover']], OwnToItemPostsResource::$read);
+        $this->assertCount(4, $queries, implode("\n", $queries));
+        $data = $this->getJson(self::API.'/resources/own-to-item-posts?fields=title')->assertOk()->json('data.0');
+        $this->assertSame(['id', 'version', 'abilities', 'title', 'cover'], array_keys($data));
+    }
+
+    public function test_an_item_read_alone_has_every_field_to_read(): void
+    {
+        $this->createPosts(1);
+        $id = Post::query()->value('id');
+
+        $data = $this->getJson(self::API.'/resources/own-to-item-posts/'.$id)->assertOk()->json('data');
+
+        $this->assertSame([null], OwnToItemPostsResource::$read);
+        $this->assertSame('Author 1', $data['author']['label']);
+    }
+
+    public function test_a_to_item_that_ignores_the_fields_to_read_reads_every_field(): void
+    {
+        $this->createPosts(3);
+
+        $queries = $this->listQueries('?fields=title', 'old-to-item-posts');
+
+        // Every value is read, then those the list didn't ask for are left out, as before
+        $this->assertNotSame([], array_values(array_filter($queries, fn (string $query): bool => preg_match('/"(authors|tags|pages)"/', $query) === 1)));
+        $data = $this->getJson(self::API.'/resources/old-to-item-posts?fields=title')->assertOk()->json('data.0');
+        $this->assertSame(['id', 'version', 'abilities', 'title', 'cover'], array_keys($data));
+        $this->assertSame('POST 1', $data['title']);
+    }
+
     public function test_a_list_without_fields_has_every_field(): void
     {
         $this->createPosts(1);
@@ -177,5 +215,45 @@ class ListedPostsResource extends Resource
     public function list(ResourceList $list): ResourceList
     {
         return $list->columns(['title', 'author', 'tags', 'link', 'cover'])->sorts(['title']);
+    }
+}
+
+/**
+ * Posts with a `toItem()` of their own that resolves only the fields a list reads.
+ */
+class OwnToItemPostsResource extends ListedPostsResource
+{
+    /**
+     * The fields to read that each call to `toItem()` was told.
+     *
+     * @var list<list<string>|null>
+     */
+    public static array $read = [];
+
+    public function toItem(object $item): array
+    {
+        $names = $this->fieldsToRead();
+        self::$read[] = $names;
+        $values = [];
+        foreach ($this->itemFields($item) as $field) {
+            if ($names === null || in_array($field->name(), $names, true)) {
+                $values[$field->name()] = $field->resolve($item);
+            }
+        }
+
+        return $values;
+    }
+}
+
+/**
+ * Posts with a `toItem()` of their own that ignores the fields to read.
+ */
+class OldToItemPostsResource extends ListedPostsResource
+{
+    public function toItem(object $item): array
+    {
+        $values = parent::toItem($item);
+
+        return [...$values, 'title' => strtoupper((string) $values['title'])];
     }
 }

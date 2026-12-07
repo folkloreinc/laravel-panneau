@@ -6,6 +6,10 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
+### Added
+
+- `Resource::fieldsToRead()`: while a list serializes an item, the names of the fields it reads (those asked for, with the item's title and image), or `null` for every field. A `toItem()` of its own that resolves only those no longer reads every field of every row of a list; one that ignores them works as before (#424).
+
 ## [5.0.0-alpha.40] - 2026-12-05
 
 Goes with `@panneau/*` `5.0.0-alpha.64` or later, as 5.0.0-alpha.39 does: the protocol doesn't change.

@@ -24,7 +24,8 @@ use ReflectionMethod;
  * ids of the same resource at once: a page of items makes one query per resource.
  *
  * An item asked for some fields has those, with its title and its image. Only their values are
- * read, unless the resource or the item's type has its own `toItem()`, which gets every value.
+ * read, unless the resource or the item's type has its own `toItem()`, which gets every value:
+ * the resource's can read only those of `Resource::fieldsToRead()`.
  * `preload()` loads what the values of a page of items read at once.
  *
  * @internal Operations serialize items through it. What a field type adds to an item, it adds
@@ -182,7 +183,8 @@ final class ItemSerializer
 
     /**
      * The values of an item: those of `toItem()`, then the `toItem()` of its type, which get
-     * every value, or only those of the fields asked for when neither has its own.
+     * every value, or only those of the fields asked for when neither has its own. The
+     * resource's `toItem()` is told which fields would be read (`Resource::fieldsToRead()`).
      *
      * @param  list<string>|null  $names
      * @param  list<string>  $hidden
@@ -193,7 +195,12 @@ final class ItemSerializer
         $resourceType = $resource->resourceType($type);
         if ($names === null || $this->hasOwnToItem($resource, Resource::class)
             || ($resourceType !== null && $this->hasOwnToItem($resourceType, ResourceType::class))) {
-            $values = $resource->toItem($item);
+            // Its own `toItem()` can read only the fields the serializer would read
+            $read = $names === null ? null : array_map(
+                fn (Field $field): string => $field->name(),
+                $this->fieldsToRead($resource, $type, $names, $hidden),
+            );
+            $values = $resource->toItemReading($item, $read);
 
             // The type of the item adds its own values, before what the user can't see is left out
             return $resourceType?->toItem($item, $values) ?? $values;
