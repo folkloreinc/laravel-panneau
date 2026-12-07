@@ -4,6 +4,7 @@ use Panneau\Rector\ClassesToMoveByHandRector;
 use Panneau\Rector\FieldCallsRector;
 use Panneau\Rector\ResourceIndexRector;
 use Panneau\Rector\ResourcePropertiesRector;
+use Panneau\Rector\ResourceToItemRector;
 use Panneau\Rector\ResourceTypesRector;
 use Rector\Config\RectorConfig;
 
@@ -35,6 +36,7 @@ return RectorConfig::configure()
         FieldCallsRector::class,
         ResourceTypesRector::class,
         ClassesToMoveByHandRector::class,
+        ResourceToItemRector::class,
     ])
     ->withImportNames(importShortClasses: false, removeUnusedImports: true)
     ->withCache(cacheDirectory: $cache);

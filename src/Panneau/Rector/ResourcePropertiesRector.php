@@ -214,6 +214,7 @@ final class ResourcePropertiesRector extends AbstractRector
             'jsonResource' => $class->getMethod('toItem') !== null ? null : [
                 self::withTodo($factory->method('toItem')->makePublic()
                     ->addParam($factory->param('item')->setType('object'))
+                    ->addParam(ResourceToItemRector::namesParam())
                     ->setReturnType('array')
                     ->addStmt(new Stmt\Return_(new Expr\MethodCall(
                         new Expr\StaticCall($this->className($value), 'make', [new Node\Arg(new Expr\Variable('item'))]),

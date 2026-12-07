@@ -726,13 +726,21 @@ abstract class Resource
      * `abilities`, and `type` in a resource with types. By default, the declared fields are read
      * from the item, with those of its type, and nothing else.
      *
+     * `$names` are the fields a list reads (those it asked for, with the item's title and image,
+     * but those the user can't see): the other values are left out after. Null when an item is
+     * read alone, or by a list that asks for every field. A `toItem()` of its own that resolves
+     * only these spares a list the others (its relations, its blocks, its computed values).
+     *
+     * @param  list<string>|null  $names
      * @return array<string, mixed>
      */
-    public function toItem(object $item): array
+    public function toItem(object $item, ?array $names = null): array
     {
         $values = [];
         foreach ($this->itemFields($item) as $field) {
-            $values[$field->name()] = $field->resolve($item);
+            if ($names === null || in_array($field->name(), $names, true)) {
+                $values[$field->name()] = $field->resolve($item);
+            }
         }
         if ($this->hasTypes()) {
             $values[self::ITEM_TYPE] = $this->typeOf($item);

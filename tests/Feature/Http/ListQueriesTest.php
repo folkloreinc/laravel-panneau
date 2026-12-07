@@ -34,7 +34,8 @@ class ListQueriesTest extends HttpTestCase
         parent::setUp();
 
         Storage::fake('public');
-        Panneau::resources([PagesResource::class, ImagesResource::class, ListedPostsResource::class]);
+        Panneau::resources([PagesResource::class, ImagesResource::class, ListedPostsResource::class, OwnToItemPostsResource::class]);
+        OwnToItemPostsResource::$read = [];
     }
 
     /**
@@ -70,11 +71,11 @@ class ListQueriesTest extends HttpTestCase
      *
      * @return list<string>
      */
-    private function listQueries(string $query = ''): array
+    private function listQueries(string $query = '', string $resource = 'listed-posts'): array
     {
         DB::flushQueryLog();
         DB::enableQueryLog();
-        $this->getJson(self::API.'/resources/listed-posts'.$query)->assertOk();
+        $this->getJson(self::API.'/resources/'.$resource.$query)->assertOk();
         $queries = array_column(DB::getQueryLog(), 'query');
         DB::disableQueryLog();
 
@@ -135,6 +136,30 @@ class ListQueriesTest extends HttpTestCase
         $this->assertSame('Cover 1', $data['cover']['label']);
     }
 
+    public function test_a_to_item_of_its_own_gets_the_fields_a_list_reads(): void
+    {
+        $this->createPosts(3);
+
+        $queries = $this->listQueries('?fields=title', 'own-to-item-posts');
+
+        // Its toItem() resolves only the title and the cover, the image of an item
+        $this->assertSame([['title', 'cover'], ['title', 'cover'], ['title', 'cover']], OwnToItemPostsResource::$read);
+        $this->assertCount(4, $queries, implode("\n", $queries));
+        $data = $this->getJson(self::API.'/resources/own-to-item-posts?fields=title')->assertOk()->json('data.0');
+        $this->assertSame(['id', 'version', 'abilities', 'title', 'cover'], array_keys($data));
+    }
+
+    public function test_the_to_item_of_an_item_read_alone_gets_no_names(): void
+    {
+        $this->createPosts(1);
+        $id = Post::query()->value('id');
+
+        $data = $this->getJson(self::API.'/resources/own-to-item-posts/'.$id)->assertOk()->json('data');
+
+        $this->assertSame([null], OwnToItemPostsResource::$read);
+        $this->assertSame('Author 1', $data['author']['label']);
+    }
+
     public function test_a_list_without_fields_has_every_field(): void
     {
         $this->createPosts(1);
@@ -177,5 +202,31 @@ class ListedPostsResource extends Resource
     public function list(ResourceList $list): ResourceList
     {
         return $list->columns(['title', 'author', 'tags', 'link', 'cover'])->sorts(['title']);
+    }
+}
+
+/**
+ * Posts with a `toItem()` of their own that resolves only the fields a list reads.
+ */
+class OwnToItemPostsResource extends ListedPostsResource
+{
+    /**
+     * The names that each call to `toItem()` got.
+     *
+     * @var list<list<string>|null>
+     */
+    public static array $read = [];
+
+    public function toItem(object $item, ?array $names = null): array
+    {
+        self::$read[] = $names;
+        $values = [];
+        foreach ($this->itemFields($item) as $field) {
+            if ($names === null || in_array($field->name(), $names, true)) {
+                $values[$field->name()] = $field->resolve($item);
+            }
+        }
+
+        return $values;
     }
 }

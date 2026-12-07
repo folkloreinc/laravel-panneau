@@ -325,7 +325,7 @@ class BlogPosts extends Resource
         return $list->cursorPagination();
     }
 
-    public function toItem(object $item): array
+    public function toItem(object $item, ?array $names = null): array
     {
         return ['id' => 'ignored', 'title' => $item->title.'!'];
     }
@@ -346,7 +346,7 @@ class BlogPostsWithActions extends BlogPosts
 
 class PostsWithJsonResource extends PostsResource
 {
-    public function toItem(object $item): array
+    public function toItem(object $item, ?array $names = null): array
     {
         return PostJsonResource::make($item)->resolve();
     }
