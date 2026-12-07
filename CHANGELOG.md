@@ -6,9 +6,13 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
+### Breaking changes
+
+- `Resource::toItem()` gets the fields a list reads: `toItem(object $item, ?array $names = null)`, with the fields asked for, the item's title and image, but those the user can't see, or `null` for every field (an item read alone, a list without `fields`). The default `toItem()` reads only those. A `toItem()` of the resource's own that reads only those no longer resolves every field of every row of a list (#424). **To upgrade:** a `toItem(object $item)` of a resource, or of a trait its resources use, is now a fatal signature error: add `?array $names = null`, by hand or with the Rector rules (`ResourceToItemRector`, see `docs/migration.md`). It still reads every field; to spare lists the others, resolve only the fields of `$names` when it isn't `null`, or pass it to `parent::toItem($item, $names)`. `ResourceType::toItem()` doesn't change.
+
 ### Added
 
-- `Resource::fieldsToRead()`: while a list serializes an item, the names of the fields it reads (those asked for, with the item's title and image), or `null` for every field. A `toItem()` of its own that resolves only those no longer reads every field of every row of a list; one that ignores them works as before (#424).
+- The Rector rule `ResourceToItemRector`, which adds `?array $names = null` to the `toItem(object $item)` of resources and traits (#424).
 
 ## [5.0.0-alpha.40] - 2026-12-05
 

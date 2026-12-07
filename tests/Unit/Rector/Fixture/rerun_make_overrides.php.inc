@@ -19,7 +19,7 @@ class Pages extends Resource
     public static $jsonResource = PageResource::class;
 
     // TODO(panneau-5): makeJsonResource() still uses the 1.x $jsonResource: move it to toItem(), then delete the property
-    public function toItem(object $item): array
+    public function toItem(object $item, ?array $names = null): array
     {
         return PageResource::make($item)->resolve();
     }

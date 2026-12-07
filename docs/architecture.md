@@ -107,7 +107,7 @@ final class PagesResource extends Resource
         return ['organisation_id' => $request->user()->organisationId()]; // passed to setGlobalQuery()
     }
 
-    public function toItem(object $page): array
+    public function toItem(object $page, ?array $names = null): array
     {
         return PageResource::make($page)->resolve(); // the project's existing JsonResource
     }
@@ -158,7 +158,7 @@ interface ResourceRepository
 ```
 
 - **Optional capabilities:** `Restorable`, `Duplicable`, `Searchable`, `ChecksSlugs` (for unique slugs on repositories that aren't Eloquent, see [Slug](#slug)), `ChunkedQuery` (for queued actions), `CursorPaginated` (for lists paged with cursors), `Aggregates` (for the lists that declare aggregates, see [Overviews](#aggregates-of-a-resource)), `ReportsInMemoryAggregates` (to refuse the aggregates it computes in memory, same section), `PreloadsFields` (see below), and `FindsItemHeaders` (a light read for the page of an item, see [The page of an item](#dashboard)). Actions and features that need one are only offered when the repository has it.
-- **Lists load their values at once** ([0023](decisions/0023-preloading-list-values.md)). A list item asked for some `fields` has those, with the item's title (`itemTitle()`) and image (`itemImage()`), and only their values are read, unless the resource or the item's type has its own `toItem()`, which gets every value. While a list calls it, the resource's `fieldsToRead()` names the fields the serializer would read itself (those asked for, with the title and the image, but those the user can't see), and `null` when an item is read alone or a list asks for every field: a `toItem()` of its own that resolves only those spares the list the others ([#424](https://github.com/folkloreinc/laravel-panneau/issues/424)). One that ignores them still works, and reads every value. Before the page is serialized, a repository that implements `PreloadsFields` loads what those fields read (`EloquentRepository` eager loads the relations named after them with `loadMissing()`), and the media of `media` fields, the files of `link` fields and the pages of `link` fields are found in one query for each library or resource. A list without `fields` has every field, loaded the same way.
+- **Lists load their values at once** ([0023](decisions/0023-preloading-list-values.md)). A list item asked for some `fields` has those, with the item's title (`itemTitle()`) and image (`itemImage()`), and only their values are read, through `toItem($item, $names)`: `$names` are the fields the serializer reads (those asked for, with the title and the image, but those the user can't see), and `null` when an item is read alone or a list asks for every field. The default `toItem()` reads only those; a `toItem()` of the resource's own decides what it reads, and spares the list the others if it reads only those ([#424](https://github.com/folkloreinc/laravel-panneau/issues/424)). A type with its own `toItem()` gets every value of the resource, which gets `null`, unless the resource has its own `toItem()` too. Before the page is serialized, a repository that implements `PreloadsFields` loads what those fields read (`EloquentRepository` eager loads the relations named after them with `loadMissing()`), and the media of `media` fields, the files of `link` fields and the pages of `link` fields are found in one query for each library or resource. A list without `fields` has every field, loaded the same way.
 - **Cursor pagination** ([panneau-js decision 0039](https://github.com/folkloreinc/panneau-js/blob/v5.x/docs/decisions/0039-cursor-pagination.md)). A list too large to count, or too live for page numbers, asks for cursors: `$list->cursorPagination()`, sent as `"pagination": "cursor"` when the repository is `CursorPaginated` (numbered pages otherwise). The index then reads `cursor` instead of `page`, calls `cursorQuery()`, which returns a `CursorPage`, and answers `meta: { perPage, nextCursor, previousCursor }`, without a total unless the repository counts. `previousCursor` is null when the previous page is the first, which has no cursor. A cursor the repository can't read is a `422` problem with `errors.cursor`.
   - `EloquentRepository` uses `cursorPaginate()` on the columns of the sorts, then the key: the sorted columns must never be null. Its cursors also hold the number of their page, for `previousCursor`, and a cursor from another sort is refused.
   - A Scout search has no cursors: it pages by number (`simplePaginate()`) behind its cursors, still without a total.
@@ -182,12 +182,11 @@ interface ResourceRepository
 - **Public ids.** The repository's `id()` decides the public id: a numeric id, a UUID, or a `uid` column with prefixed ULIDs.
 - **Serialization:**
   - `toItem()` or `jsonResource()` serializes an item; Panneau adds `id`, `version` and `abilities`.
-  - A `toItem()` of its own reads every field in lists, unless it reads only those of `fieldsToRead()`, a list of names, or `null` for every field:
+  - `toItem(object $item, ?array $names = null)` gets the fields a list reads, or `null` for every field. A `toItem()` of its own reads every field in lists, unless it reads only those of `$names`:
 
     ```php
-    public function toItem(object $item): array
+    public function toItem(object $item, ?array $names = null): array
     {
-        $names = $this->fieldsToRead();
         $values = ['title' => $item->title(), 'slug' => $item->slug()];
         if ($names === null || in_array('blocks', $names, true)) {
             $values['blocks'] = $item->blocks()->toArray(); // only when it is shown
@@ -197,7 +196,7 @@ interface ResourceRepository
     }
     ```
 
-    The `toItem()` of a type still gets what the resource's returns.
+    `parent::toItem($item, $names)` reads only those fields. The `toItem()` of a type gets what the resource's returns.
   - With `EloquentRepository` and no `toItem()`, items are serialized from their declared fields only.
 - **Policies.** Policies receive the item. For Entities, they are registered on the Entity contract (`Gate::policy(PageContract::class, PagePolicy::class)`); Laravel resolves policies through interfaces. `itemClass()` is the class used for resource-level abilities (`viewAny`, `create`).
   - **`deleteAny($user)`**, when the policy has it, says whether the user can delete items of the resource at all. When it refuses, the definition declares the built-in `delete` with `"abilities": { "run": false }`, so the app offers no "Delete" and no checkboxes for it, and `POST /resources/{resource}/actions/delete` answers `403` ([panneau-js decision 0046](https://github.com/folkloreinc/panneau-js/blob/v5.x/docs/decisions/0046-abilities-in-the-ui.md)).

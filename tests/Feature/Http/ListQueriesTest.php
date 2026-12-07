@@ -136,7 +136,7 @@ class ListQueriesTest extends HttpTestCase
         $this->assertSame('Cover 1', $data['cover']['label']);
     }
 
-    public function test_a_resource_with_its_own_to_item_is_told_the_fields_a_list_reads(): void
+    public function test_a_to_item_of_its_own_gets_the_fields_a_list_reads(): void
     {
         $this->createPosts(3);
 
@@ -149,7 +149,7 @@ class ListQueriesTest extends HttpTestCase
         $this->assertSame(['id', 'version', 'abilities', 'title', 'cover'], array_keys($data));
     }
 
-    public function test_an_item_read_alone_has_every_field_to_read(): void
+    public function test_the_to_item_of_an_item_read_alone_gets_no_names(): void
     {
         $this->createPosts(1);
         $id = Post::query()->value('id');
@@ -160,7 +160,7 @@ class ListQueriesTest extends HttpTestCase
         $this->assertSame('Author 1', $data['author']['label']);
     }
 
-    public function test_a_to_item_that_ignores_the_fields_to_read_reads_every_field(): void
+    public function test_a_to_item_that_ignores_the_names_reads_every_field(): void
     {
         $this->createPosts(3);
 
@@ -224,15 +224,14 @@ class ListedPostsResource extends Resource
 class OwnToItemPostsResource extends ListedPostsResource
 {
     /**
-     * The fields to read that each call to `toItem()` was told.
+     * The names that each call to `toItem()` got.
      *
      * @var list<list<string>|null>
      */
     public static array $read = [];
 
-    public function toItem(object $item): array
+    public function toItem(object $item, ?array $names = null): array
     {
-        $names = $this->fieldsToRead();
         self::$read[] = $names;
         $values = [];
         foreach ($this->itemFields($item) as $field) {
@@ -246,11 +245,12 @@ class OwnToItemPostsResource extends ListedPostsResource
 }
 
 /**
- * Posts with a `toItem()` of their own that ignores the fields to read.
+ * Posts with a `toItem()` of their own that ignores the fields to read, as the Rector rules
+ * leave it.
  */
 class OldToItemPostsResource extends ListedPostsResource
 {
-    public function toItem(object $item): array
+    public function toItem(object $item, ?array $names = null): array
     {
         $values = parent::toItem($item);
 

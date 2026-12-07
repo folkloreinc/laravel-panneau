@@ -23,9 +23,9 @@ use ReflectionMethod;
  * repositories often store them in JSON, is found within the scope of its resource, with the
  * ids of the same resource at once: a page of items makes one query per resource.
  *
- * An item asked for some fields has those, with its title and its image. Only their values are
- * read, unless the resource or the item's type has its own `toItem()`, which gets every value:
- * the resource's can read only those of `Resource::fieldsToRead()`.
+ * An item asked for some fields has those, with its title and its image. `toItem()` gets their
+ * names, and reads only their values by default; a `toItem()` of the resource's own decides what
+ * it reads. A type with its own `toItem()` gets every value, unless the resource has its own.
  * `preload()` loads what the values of a page of items read at once.
  *
  * @internal Operations serialize items through it. What a field type adds to an item, it adds
@@ -182,9 +182,10 @@ final class ItemSerializer
     }
 
     /**
-     * The values of an item: those of `toItem()`, then the `toItem()` of its type, which get
-     * every value, or only those of the fields asked for when neither has its own. The
-     * resource's `toItem()` is told which fields would be read (`Resource::fieldsToRead()`).
+     * The values of an item: those of `toItem()`, then the `toItem()` of its type. The resource's
+     * gets the names of the fields to read, or null for every value: when a list asks for every
+     * field, and when the type has its own `toItem()` but the resource doesn't, since the type
+     * may compute a value from any other (decision 0023).
      *
      * @param  list<string>|null  $names
      * @param  list<string>  $hidden
@@ -193,24 +194,16 @@ final class ItemSerializer
     private function values(Resource $resource, object $item, ?string $type, ?array $names, array $hidden): array
     {
         $resourceType = $resource->resourceType($type);
-        if ($names === null || $this->hasOwnToItem($resource, Resource::class)
-            || ($resourceType !== null && $this->hasOwnToItem($resourceType, ResourceType::class))) {
-            // Its own `toItem()` can read only the fields the serializer would read
-            $read = $names === null ? null : array_map(
-                fn (Field $field): string => $field->name(),
-                $this->fieldsToRead($resource, $type, $names, $hidden),
-            );
-            $values = $resource->toItemReading($item, $read);
+        $everyValue = $names === null || ($resourceType !== null
+            && $this->hasOwnToItem($resourceType, ResourceType::class)
+            && ! $this->hasOwnToItem($resource, Resource::class));
+        $values = $resource->toItem($item, $everyValue ? null : array_map(
+            fn (Field $field): string => $field->name(),
+            $this->fieldsToRead($resource, $type, $names, $hidden),
+        ));
 
-            // The type of the item adds its own values, before what the user can't see is left out
-            return $resourceType?->toItem($item, $values) ?? $values;
-        }
-        $values = [];
-        foreach ($this->fieldsToRead($resource, $type, $names, $hidden) as $field) {
-            $values[$field->name()] = $field->resolve($item);
-        }
-
-        return $values;
+        // The type of the item adds its own values, before what the user can't see is left out
+        return $resourceType?->toItem($item, $values) ?? $values;
     }
 
     /**
