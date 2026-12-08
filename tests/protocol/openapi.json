@@ -5713,6 +5713,10 @@
                         "description": "`link`: name of a route in the definition.",
                         "type": "string"
                     },
+                    "newTab": {
+                        "description": "`link`: opens in a new tab, without access to the admin (`target=\"_blank\"`, `rel=\"noopener noreferrer\"`), such as the page of the item on the site.",
+                        "type": "boolean"
+                    },
                     "component": {
                         "description": "`client`: the plugin handler.",
                         "type": "string"
