@@ -1412,6 +1412,9 @@
                 "route": {
                     "type": "string"
                 },
+                "newTab": {
+                    "type": "boolean"
+                },
                 "component": {
                     "type": "string"
                 },

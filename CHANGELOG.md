@@ -6,6 +6,14 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
+## [5.0.0-alpha.41] - 2026-12-08
+
+Goes with `@panneau/*` `5.0.0-alpha.68` or later, which reads `newTab` on `link` actions. An earlier one still works: it opens those links in the same tab.
+
+Lists resolve only the fields they read, through a `toItem()` of the resource's own too, and `link` actions can open in a new tab.
+
+**To upgrade:** add `?array $names = null` to every `toItem(object $item)` of a resource or of a trait its resources use, by hand or with the Rector rule `ResourceToItemRector` (see below).
+
 ### Breaking changes
 
 - `Resource::toItem()` gets the fields a list reads: `toItem(object $item, ?array $names = null)`, with the fields asked for, the item's title and image, but those the user can't see, or `null` for every field (an item read alone, a list without `fields`). The default `toItem()` reads only those. A `toItem()` of the resource's own that reads only those no longer resolves every field of every row of a list (#424). **To upgrade:** a `toItem(object $item)` of a resource, or of a trait its resources use, is now a fatal signature error: add `?array $names = null`, by hand or with the Rector rules (`ResourceToItemRector`, see `docs/migration.md`). It still reads every field; to spare lists the others, resolve only the fields of `$names` when it isn't `null`, or pass it to `parent::toItem($item, $names)`. `ResourceType::toItem()` doesn't change.
@@ -13,7 +21,7 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 ### Added
 
 - The Rector rule `ResourceToItemRector`, which adds `?array $names = null` to the `toItem(object $item)` of resources and traits (#424).
-- `LinkAction::newTab()`, which opens the link in a new tab, without access to the admin, such as the page of an item on the site: `"newTab": true` in the definition (folkloreinc/panneau-js#640). `@panneau/*` earlier than the version that reads it opens the link in the same tab.
+- `LinkAction::newTab()`, which opens the link in a new tab, without access to the admin, such as the page of an item on the site: `"newTab": true` in the definition (folkloreinc/panneau-js#640). `@panneau/*` earlier than 5.0.0-alpha.68 opens the link in the same tab.
 
 ## [5.0.0-alpha.40] - 2026-12-05
 
@@ -762,7 +770,8 @@ Goes with `@panneau/*` `5.0.0-alpha.1`. A rewrite: the reference implementation 
 - Contract tests against the protocol's OpenAPI document, and its conformance kit in CI (#67, #68).
 - `php artisan panneau:install`, and the admin page with its JS entry (#69, #70, #71, #72).
 
-[Unreleased]: https://github.com/folkloreinc/laravel-panneau/compare/v5.0.0-alpha.40...v5.x
+[Unreleased]: https://github.com/folkloreinc/laravel-panneau/compare/v5.0.0-alpha.41...v5.x
+[5.0.0-alpha.41]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.41
 [5.0.0-alpha.40]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.40
 [5.0.0-alpha.39]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.39
 [5.0.0-alpha.38]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.38
