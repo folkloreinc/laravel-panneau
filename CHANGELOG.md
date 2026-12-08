@@ -13,6 +13,7 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 ### Added
 
 - The Rector rule `ResourceToItemRector`, which adds `?array $names = null` to the `toItem(object $item)` of resources and traits (#424).
+- `LinkAction::newTab()`, which opens the link in a new tab, without access to the admin, such as the page of an item on the site: `"newTab": true` in the definition (folkloreinc/panneau-js#640). `@panneau/*` earlier than the version that reads it opens the link in the same tab.
 
 ## [5.0.0-alpha.40] - 2026-12-05
 
