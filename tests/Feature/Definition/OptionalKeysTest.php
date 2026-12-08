@@ -22,7 +22,8 @@ use TestApp\Models\Entry;
 
 /**
  * The optional keys of the definition of `@panneau/*` 5.0.0-alpha.51 (#295): the status of items,
- * the language switch of the form, primary filters, and the description and title of block types.
+ * the language switch of the form, primary filters, and the description and title of block types; and the
+ * column of a filter.
  */
 class OptionalKeysTest extends TestCase
 {
@@ -49,6 +50,7 @@ class OptionalKeysTest extends TestCase
         $this->assertArrayNotHasKey('form', $articles);
         foreach ($articles['list']['filters'] as $filter) {
             $this->assertArrayNotHasKey('primary', $filter);
+            $this->assertArrayNotHasKey('column', $filter);
         }
         $this->assertSame(['id' => 'quote', 'label' => 'Quote', 'fields' => [['name' => 'text', 'type' => 'textarea']]], $articles['fields'][2]['types'][0]);
     }
@@ -78,6 +80,16 @@ class OptionalKeysTest extends TestCase
         $this->assertSame(['state' => true, 'q' => false, 'slug' => null], array_combine(
             array_column($filters, 'id'),
             array_map(fn (array $filter): ?bool => $filter['primary'] ?? null, $filters),
+        ));
+    }
+
+    public function test_the_column_of_a_filter(): void
+    {
+        $filters = $this->resource(ArticlesResource::class)['list']['filters'];
+
+        $this->assertSame(['state' => 'status', 'q' => null, 'slug' => null], array_combine(
+            array_column($filters, 'id'),
+            array_map(fn (array $filter): ?string => $filter['column'] ?? null, $filters),
         ));
     }
 
@@ -154,7 +166,7 @@ class ArticlesResource extends PlainArticlesResource
     public function list(ResourceList $list): ResourceList
     {
         return $list->filters([
-            SelectFilter::make('state')->options(['draft' => 'Draft', 'published' => 'Published'])->primary(),
+            SelectFilter::make('state')->options(['draft' => 'Draft', 'published' => 'Published'])->primary()->column('status'),
             TextFilter::make('q')->primary(false),
             TextFilter::make('slug'),
         ]);
