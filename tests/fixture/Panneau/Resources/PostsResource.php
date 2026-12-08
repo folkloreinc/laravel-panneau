@@ -159,7 +159,7 @@ class PostsResource extends Resource
             ArchivePosts::class,
             FeaturePosts::class,
             UnfeaturePosts::class,
-            LinkAction::make('preview')->url('/posts/{id}/preview')->placement([ActionPlacement::Form]),
+            LinkAction::make('preview')->url('/posts/{id}/preview')->placement([ActionPlacement::Form])->newTab(),
             ClientAction::make('copy-link')->component('copy-link'),
         ];
     }

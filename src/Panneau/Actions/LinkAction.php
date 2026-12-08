@@ -15,6 +15,8 @@ final class LinkAction extends FluentAction
 
     private ?string $route = null;
 
+    private bool $newTab = false;
+
     /**
      * A URL template, with `{id}` for the item.
      */
@@ -35,6 +37,16 @@ final class LinkAction extends FluentAction
         return $this;
     }
 
+    /**
+     * Opens in a new tab, without access to the admin, such as the page of the item on the site.
+     */
+    public function newTab(bool $newTab = true): self
+    {
+        $this->newTab = $newTab;
+
+        return $this;
+    }
+
     public function toDefinition(): array
     {
         if ($this->url === null && $this->route === null) {
@@ -44,7 +56,7 @@ final class LinkAction extends FluentAction
         }
 
         return array_filter(
-            [...$this->baseDefinition('link'), 'url' => $this->url, 'route' => $this->route],
+            [...$this->baseDefinition('link'), 'url' => $this->url, 'route' => $this->route, 'newTab' => $this->newTab ?: null],
             fn (mixed $value): bool => $value !== null,
         );
     }

@@ -72,6 +72,16 @@ class ActionTest extends TestCase
         );
     }
 
+    public function test_link_actions_can_open_in_a_new_tab(): void
+    {
+        $this->assertSame(
+            ['id' => 'site', 'label' => 'View on site', 'kind' => 'link', 'scope' => ['item'], 'url' => '/posts/{id}', 'newTab' => true],
+            LinkAction::make('site')->label('View on site')->url('/posts/{id}')->scope([ActionScope::Item])->newTab()->toDefinition(),
+        );
+        $this->assertArrayNotHasKey('newTab', LinkAction::make('site')->url('/posts/{id}')->toDefinition());
+        $this->assertArrayNotHasKey('newTab', LinkAction::make('site')->url('/posts/{id}')->newTab(false)->toDefinition());
+    }
+
     public function test_the_built_in_links_need_no_target_nor_label(): void
     {
         // The app resolves them to its routes, and labels them in the user's locale

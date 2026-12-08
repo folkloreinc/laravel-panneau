@@ -306,6 +306,7 @@ class DefinitionBuilderTest extends TestCase
             'scope' => ['item'],
             'placement' => ['form'],
             'url' => '/posts/{id}/preview',
+            'newTab' => true,
         ], $actions['preview']);
         $this->assertSame([
             'id' => 'copy-link',
