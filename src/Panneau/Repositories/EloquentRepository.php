@@ -49,6 +49,7 @@ use Panneau\Query\Sort;
 use Panneau\Resources\Duplication;
 use ReflectionMethod;
 use ReflectionNamedType;
+use ReflectionUnionType;
 use UnexpectedValueException;
 use WeakMap;
 
@@ -65,7 +66,8 @@ use WeakMap;
  *   `AsDateRange` cast keeps the ranges that overlap its days (see `applyRangeOverlap()`). A
  *   filter named after a `BelongsTo` or `BelongsToMany` relation (`MorphToMany` too), declared
  *   with a return type, keeps the items related to the public ids of its value (see
- *   `applyRelationFilter()`).
+ *   `applyRelationFilter()`): the `medias()` of laravel-mediatheque's `HasMedias` too, for a
+ *   `MediaFilter`.
  * - Sorts are on the column named after the sort, or the start column of an `AsDateRange`
  *   attribute, the amount column of an `AsMoney` one. Lists that don't declare their sorts sort
  *   by the attributes that have a column (see `sortsBy()`).
@@ -846,7 +848,7 @@ class EloquentRepository implements Aggregates, ChunkedQuery, CursorPaginated, D
      */
     protected function applyFilter(Builder $builder, string $filter, mixed $value): void
     {
-        $relation = $this->relation($builder->getModel(), $filter);
+        $relation = $this->filteredRelation($builder->getModel(), $filter);
         if ($relation instanceof BelongsTo || $relation instanceof BelongsToMany) {
             $this->applyRelationFilter($builder, $filter, $relation, $value);
 
@@ -868,6 +870,38 @@ class EloquentRepository implements Aggregates, ChunkedQuery, CursorPaginated, D
         } else {
             $builder->where($filter, $value);
         }
+    }
+
+    /**
+     * The relation of the model a filter is named after: one that `relation()` finds, or a method
+     * that may also return something else, called without arguments, such as the `medias()` of
+     * laravel-mediatheque's `HasMedias` (`MorphToMany|Collection`). Only filters read it: `fill()`
+     * never syncs such a relation.
+     *
+     * @param  TModel  $model
+     * @return Relation<Model, Model, mixed>|null
+     */
+    private function filteredRelation(Model $model, string $name): ?Relation
+    {
+        $relation = $this->relation($model, $name);
+        if ($relation !== null || ! method_exists($model, $name)) {
+            return $relation;
+        }
+        $method = new ReflectionMethod($model, $name);
+        $type = $method->getReturnType();
+        if (! $method->isPublic() || $method->isStatic() || $method->getNumberOfRequiredParameters() > 0
+            || ! $type instanceof ReflectionUnionType) {
+            return null;
+        }
+        foreach ($type->getTypes() as $member) {
+            if ($member instanceof ReflectionNamedType && is_a($member->getName(), Relation::class, true)) {
+                $relation = $model->{$name}();
+
+                return $relation instanceof Relation ? $relation : null;
+            }
+        }
+
+        return null;
     }
 
     /**

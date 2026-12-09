@@ -3,6 +3,7 @@
 namespace Panneau\Tests\Feature\Mediatheque;
 
 use Folklore\Image\ImageServiceProvider;
+use Folklore\Mediatheque\Concerns\HasMedias;
 use Folklore\Mediatheque\Contracts\Mediatheque;
 use Folklore\Mediatheque\Contracts\Models\Media as MediaContract;
 use Folklore\Mediatheque\Events\MediaCreated;
@@ -31,7 +32,10 @@ use Panneau\Fields\File;
 use Panneau\Fields\Image;
 use Panneau\Fields\Media as MediaField;
 use Panneau\Fields\Text;
+use Panneau\Lists\Filters\MediaFilter;
+use Panneau\Lists\ResourceList;
 use Panneau\Mediatheque\MediathequeRepository;
+use Panneau\Repositories\EloquentRepository;
 use Panneau\Resources\Resource;
 use Panneau\Support\Facade as Panneau;
 use Panneau\Tests\Concerns\ValidatesProtocol;
@@ -527,6 +531,37 @@ class MediathequeLibraryTest extends HttpTestCase
         return $media;
     }
 
+    public function test_a_media_filter_keeps_the_items_that_use_the_media(): void
+    {
+        Panneau::resources([ArticlesUsingMediaResource::class]);
+        $uid = fn (string $name): string => $this->create(['file' => ['upload' => $this->upload($name, self::png(), 'image/png')]])->assertCreated()->json('data.id');
+        $portrait = $uid('portrait.png');
+        $landscape = $uid('landscape.png');
+        $media = fn (string $uid): Media => Media::query()->where('uid', $uid)->firstOrFail();
+        $cover = ArticleWithMedias::query()->create(['title' => 'Cover']);
+        $cover->attachMedia($media($portrait), 'cover');
+        $gallery = ArticleWithMedias::query()->create(['title' => 'Gallery']);
+        $gallery->syncMedias(['gallery' => [$media($landscape), $media($portrait)]]);
+        ArticleWithMedias::query()->create(['title' => 'None']);
+        // Another model that uses the media, with the key of the third article
+        DB::table(Models::table('medias_pivot'))->insert(['media_id' => $media($landscape)->getKey(), 'morphable_type' => Article::class, 'morphable_id' => 3, 'handle' => 'cover', 'order' => 0]);
+
+        $definition = collect($this->getJson(self::API.'/definition')->assertOk()->json('resources'))->firstWhere('id', 'articles-using-media');
+        $this->assertSame([['id' => 'medias', 'type' => 'relation', 'resource' => 'media-library', 'multiple' => true]], $definition['list']['filters']);
+
+        $titles = fn (string $query): array => array_column($this->getJson(self::API.'/resources/articles-using-media?perPage=5&'.$query)->assertOk()->json('data'), 'title');
+
+        // By the public id of the media, under any handle
+        $this->assertSame(['Cover', 'Gallery'], $titles('filter[medias]='.$portrait));
+        $this->assertSame(['Gallery'], $titles('filter[medias]='.$landscape));
+        $this->assertSame(['Cover', 'Gallery'], $titles('filter[medias][]='.$portrait.'&filter[medias][]='.$landscape));
+        $this->assertSame([], $titles('filter[medias]=missing'));
+        $this->getJson(self::API.'/resources/articles-using-media?perPage=5&filter[medias]='.$portrait)->assertJsonPath('meta.total', 2);
+
+        // The relation of `HasMedias` isn't filled from values: a field named `medias` stays an attribute
+        $this->assertNull((fn () => $this->relation(new ArticleWithMedias, 'medias'))->call(EloquentRepository::for(ArticleWithMedias::class)));
+    }
+
     public function test_the_repository_refuses_a_media_in_use_as_an_item_in_use(): void
     {
         $media = $this->use($this->create(['file' => ['upload' => $this->upload('essai.png', self::png(), 'image/png')]])->json('data.id'));
@@ -639,6 +674,39 @@ class MediathequeLibraryTest extends HttpTestCase
             ->assertJsonPath('data.cover.media.transform', ['rotate' => 90, 'flipX' => true])
             ->assertJsonPath('data.cover.transform.base', 'media');
         $this->assertMatchesComponent($response->json('data.cover'), 'MediaReference');
+    }
+}
+
+/**
+ * An article that records its media in `medias_pivot`.
+ */
+class ArticleWithMedias extends Article
+{
+    use HasMedias;
+
+    protected $table = 'articles';
+}
+
+class ArticlesUsingMediaResource extends Resource
+{
+    public function id(): string
+    {
+        return 'articles-using-media';
+    }
+
+    public function model(): string
+    {
+        return ArticleWithMedias::class;
+    }
+
+    public function fields(): array
+    {
+        return [Text::make('title')];
+    }
+
+    public function list(ResourceList $list): ResourceList
+    {
+        return $list->filters([MediaFilter::make()->resource(MediaLibraryResource::class)->multiple()]);
     }
 }
 
