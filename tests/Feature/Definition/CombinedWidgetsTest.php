@@ -103,6 +103,36 @@ class CombinedWidgetsTest extends TestCase
         $this->assertValidDefinition($definition);
     }
 
+    public function test_the_row_limit_of_a_table(): void
+    {
+        $rows = fn (int $count): array => array_map(fn (int $index): Row => Row::make('runs', "Account {$index}")->query(['filter[author_id]' => $index]), range(1, $count));
+        Panneau::pages([Page::dashboard('accounts')->widgets([
+            Widget::table('default')->rows($rows(8)),
+            Widget::table('eight')->maxRows(8)->rows($rows(2)),
+            Widget::table('ten')->rows($rows(10))->maxRows(10),
+            Widget::table('three')->maxRows(3)->rows($rows(3)),
+            Widget::table('all')->maxRows(null)->using(OverdueWidget::class),
+        ])]);
+
+        $definition = $this->definition();
+        $widgets = array_column($definition['pages']['accounts']['widgets'], null, 'id');
+        // Left out at 8, so the definition is as it was
+        $this->assertArrayNotHasKey('maxRows', $widgets['default']['settings']);
+        $this->assertArrayNotHasKey('maxRows', $widgets['eight']['settings']);
+        $this->assertSame(10, $widgets['ten']['settings']['maxRows']);
+        $this->assertCount(10, $widgets['ten']['settings']['rows']);
+        $this->assertSame(3, $widgets['three']['settings']['maxRows']);
+        // null for no limit, alone in the settings of a table with data of its own
+        $this->assertSame(['id' => 'all', 'type' => 'table', 'settings' => ['maxRows' => null]], $widgets['all']);
+        $this->assertValidDefinition($definition);
+
+        // The schema can't count the rows against maxRows: the lint does, as the protocol does
+        $definition['pages']['accounts']['widgets'][2]['settings']['maxRows'] = 9;
+        $this->assertContains('pages.accounts.widgets.2.settings.rows: 10 rows, more than its maxRows (9)', self::lintDefinition($definition));
+        unset($definition['pages']['accounts']['widgets'][2]['settings']['maxRows']);
+        $this->assertContains('pages.accounts.widgets.2.settings.rows: 10 rows, more than its maxRows (8)', self::lintDefinition($definition));
+    }
+
     public function test_combined_widgets_in_a_summary(): void
     {
         Panneau::resources([new class extends RunsResource

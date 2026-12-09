@@ -99,6 +99,11 @@ class DashboardEndpointTest extends HttpTestCase
                 'columns' => [['key' => 'contract', 'label' => 'Contract', 'type' => 'text']],
                 'rows' => [['label' => 'Spring', 'cells' => ['contract' => 42]]],
             ]),
+            // The row limit of a table (panneau-js decision 0128)
+            Widget::table('accounts')->maxRows(10)->using(fn (): array => self::tableOf(10)),
+            Widget::table('all-accounts')->maxRows(null)->using(fn (): array => self::tableOf(20)),
+            Widget::table('nine-accounts')->using(fn (): array => self::tableOf(9)),
+            Widget::table('few-accounts')->maxRows(3)->using(fn (): array => self::tableOf(4)),
         ]);
         Gate::define('reports.view', fn (Authenticatable $user): bool => $user->getAuthIdentifier() === 1);
         Panneau::pages([
@@ -128,6 +133,19 @@ class DashboardEndpointTest extends HttpTestCase
             Page::dashboard('reports')->can('reports.view')->widgets([Widget::stat('overdue')->using(OverdueWidget::class)]),
             Page::make('about', 'about'),
         ]);
+    }
+
+    /**
+     * The data of a table of numbers, with a row per account.
+     *
+     * @return array<string, mixed>
+     */
+    private static function tableOf(int $rows): array
+    {
+        return [
+            'columns' => [['key' => 'readers', 'label' => 'Readers']],
+            'rows' => array_map(fn (int $index): array => ['label' => "Account {$index}", 'cells' => ['readers' => $index * 10]], range(1, $rows)),
+        ];
     }
 
     public function test_the_data_of_a_widget_of_a_class_or_a_closure(): void
@@ -324,6 +342,21 @@ class DashboardEndpointTest extends HttpTestCase
             ->assertJsonPath('rows.1.cells.contract', null);
         Exceptions::fake();
         $this->getJson(self::API.'/dashboard/widgets/wrong-texts')->assertStatus(500);
+    }
+
+    public function test_a_table_has_at_most_the_rows_of_its_limit(): void
+    {
+        $this->getJson(self::API.'/dashboard/widgets/accounts')
+            ->assertOk()
+            ->assertJsonCount(10, 'rows')
+            ->assertJsonPath('rows.9.label', 'Account 10');
+        $this->getJson(self::API.'/dashboard/widgets/all-accounts')->assertOk()->assertJsonCount(20, 'rows');
+
+        Exceptions::fake();
+        // 8 without maxRows(), as before
+        $this->getJson(self::API.'/dashboard/widgets/nine-accounts')->assertStatus(500);
+        Exceptions::assertReported(fn (WidgetDataException $exception): bool => $exception->keys === ['rows']);
+        $this->getJson(self::API.'/dashboard/widgets/few-accounts')->assertStatus(500);
     }
 
     public function test_a_table_and_a_series_of_several_lines_of_their_own(): void

@@ -7003,17 +7003,29 @@
                         "type": "boolean"
                     },
                     "rows": {
-                        "description": "A `table` on resources: its rows, at most 8, each a count or a sum of a resource.",
+                        "description": "A `table` on resources: its rows, each a count or a sum of a resource. At most `maxRows`, 8 without it.",
                         "minItems": 1,
-                        "maxItems": 8,
                         "type": "array",
                         "items": {
                             "$ref": "#/components/schemas/WidgetRowSource"
                         }
+                    },
+                    "maxRows": {
+                        "description": "A `table`: the most rows, of its data or of its `rows` (decision 0128). `null` for no limit; 8 when absent. Clients older than `maxRows` refuse a definition with more than 8 `rows`, and draw an error for data with more than 8 rows: send more only to clients that know it.",
+                        "anyOf": [
+                            {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 9007199254740991
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
                     }
                 },
                 "additionalProperties": {},
-                "description": "The settings of a widget: `resource`, `query`, `measure`, `group`, `target`, `points`, `by` and `split` for the built-in types on a resource, `sources` and `rows` for those on several, `period` in an overview with a period, `followsList` in a summary, `format`, `hideEmpty`, `goodWhen`, `stacked` and `wrap` for how they are drawn, anything else for widgets of plugins."
+                "description": "The settings of a widget: `resource`, `query`, `measure`, `group`, `target`, `points`, `by` and `split` for the built-in types on a resource, `sources` and `rows` for those on several, `maxRows` for a `table`, `period` in an overview with a period, `followsList` in a summary, `format`, `hideEmpty`, `goodWhen`, `stacked` and `wrap` for how they are drawn, anything else for widgets of plugins."
             },
             "OverviewPeriod": {
                 "type": "object",
@@ -10226,12 +10238,11 @@
                         "description": "Its columns of numbers or of text, at most 6, after the column of the labels."
                     },
                     "rows": {
-                        "maxItems": 8,
                         "type": "array",
                         "items": {
                             "$ref": "#/components/schemas/TableWidgetRow"
                         },
-                        "description": "Its rows, at most 8."
+                        "description": "Its rows: at most the `maxRows` of the settings of the widget, 8 without it (decision 0128)."
                     },
                     "period": {
                         "description": "The period of the points of the rows.",

@@ -167,6 +167,11 @@ class ConformanceServiceProvider extends ServiceProvider
                     ],
                     'period' => 'day',
                 ]),
+                // More than 8 rows (panneau-js decision 0128)
+                Widget::table('accounts')->label('Accounts')->maxRows(10)->using(fn (): array => [
+                    'columns' => [['key' => 'readers', 'label' => 'Readers']],
+                    'rows' => array_map(fn (int $index): array => ['label' => "Account {$index}", 'cells' => ['readers' => $index * 10]], range(1, 10)),
+                ]),
                 Widget::series('messages')->label('Messages')->stacked()->using(fn (): array => [
                     'period' => 'day',
                     'points' => [['date' => '2026-10-05', 'value' => 36]],

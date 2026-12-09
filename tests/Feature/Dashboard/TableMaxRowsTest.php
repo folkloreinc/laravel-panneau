@@ -14,8 +14,9 @@ use Panneau\Tests\TestCase;
 use TestApp\Panneau\Resources\RunsResource;
 
 /**
- * The most rows of a `table` (`maxRows()`), in its data and on resources. Tables of more than 8
- * rows aren't in the protocol yet, so they are checked here without going through the API.
+ * The most rows of a `table` (`maxRows()`, panneau-js decision 0128), in its data and on
+ * resources, through `Dashboard` itself. `DashboardEndpointTest` and `CombinedWidgetsTest` check
+ * them through the API and in the definition.
  */
 class TableMaxRowsTest extends TestCase
 {

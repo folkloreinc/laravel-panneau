@@ -1798,11 +1798,22 @@
                 },
                 "rows": {
                     "minItems": 1,
-                    "maxItems": 8,
                     "type": "array",
                     "items": {
                         "$ref": "#/$defs/WidgetRowSource"
                     }
+                },
+                "maxRows": {
+                    "anyOf": [
+                        {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9007199254740991
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
                 }
             },
             "additionalProperties": {}

@@ -969,6 +969,11 @@ class Widget
             'stacked' => $this->stacked ? true : null,
             'wrap' => $this->wrap ? true : null,
         ], $notNull)];
+        // Left out at the default, so that the definition of a table of 8 rows is as it was; null
+        // is sent, for no limit (panneau-js decision 0128)
+        if ($this->type === 'table' && $this->maxRows !== self::TABLE_MAX_ROWS) {
+            $settings['maxRows'] = $this->maxRows;
+        }
         if ($this->followsList !== null) {
             $settings['followsList'] = $this->followsList;
         }

@@ -288,10 +288,16 @@ trait ValidatesProtocol
                 if (! in_array($widget['type'], ['stat', 'series', 'list', 'breakdown', 'metric', 'table'], true)) {
                     continue;
                 }
-                foreach (['goodWhen' => ['metric', 'table'], 'points' => ['metric', 'table'], 'by' => ['metric'], 'split' => ['series'], 'sources' => ['series'], 'stacked' => ['series'], 'rows' => ['table']] as $key => $types) {
-                    if (isset($settings[$key]) && ! in_array($widget['type'], $types, true)) {
+                foreach (['goodWhen' => ['metric', 'table'], 'points' => ['metric', 'table'], 'by' => ['metric'], 'split' => ['series'], 'sources' => ['series'], 'stacked' => ['series'], 'rows' => ['table'], 'maxRows' => ['table']] as $key => $types) {
+                    if (array_key_exists($key, $settings) && ! in_array($widget['type'], $types, true)) {
                         $issues[] = $widgetPath.'.settings.'.$key.': only a '.implode(' or a ', $types).' has '.$key;
                     }
+                }
+                // The rows of a table, at most its maxRows (panneau-js decision 0128), as the schema
+                // of a widget refines it: JSON Schema can't
+                $maxRows = array_key_exists('maxRows', $settings) ? $settings['maxRows'] : 8;
+                if ($widget['type'] === 'table' && is_array($settings['rows'] ?? null) && $maxRows !== null && count($settings['rows']) > $maxRows) {
+                    $issues[] = $widgetPath.'.settings.rows: '.count($settings['rows']).' rows, more than its maxRows ('.$maxRows.')';
                 }
                 $sourcesKey = $widget['type'] === 'table' ? 'rows' : 'sources';
                 if (isset($settings[$sourcesKey]) && in_array($widget['type'], ['series', 'table'], true)) {
