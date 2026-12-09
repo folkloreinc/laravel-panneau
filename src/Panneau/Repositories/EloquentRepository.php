@@ -62,7 +62,10 @@ use WeakMap;
  *   (methods with a declared return type), which receive the public ids of related items.
  * - Filters are `where` clauses on the column named after the filter (`whereIn` for a list,
  *   `whereDate` for the bounds of a range). A `date-range` filter on an attribute with the
- *   `AsDateRange` cast keeps the ranges that overlap its days (see `applyRangeOverlap()`).
+ *   `AsDateRange` cast keeps the ranges that overlap its days (see `applyRangeOverlap()`). A
+ *   filter named after a `BelongsTo` or `BelongsToMany` relation (`MorphToMany` too), declared
+ *   with a return type, keeps the items related to the public ids of its value (see
+ *   `applyRelationFilter()`).
  * - Sorts are on the column named after the sort, or the start column of an `AsDateRange`
  *   attribute, the amount column of an `AsMoney` one. Lists that don't declare their sorts sort
  *   by the attributes that have a column (see `sortsBy()`).
@@ -843,6 +846,12 @@ class EloquentRepository implements Aggregates, ChunkedQuery, CursorPaginated, D
      */
     protected function applyFilter(Builder $builder, string $filter, mixed $value): void
     {
+        $relation = $this->relation($builder->getModel(), $filter);
+        if ($relation instanceof BelongsTo || $relation instanceof BelongsToMany) {
+            $this->applyRelationFilter($builder, $filter, $relation, $value);
+
+            return;
+        }
         $range = AsDateRange::fromCast($builder->getModel()->getCasts()[$filter] ?? null);
         if ($range !== null && is_array($value) && ! array_is_list($value)) {
             $this->applyRangeOverlap($builder, $range, $value);
@@ -859,6 +868,37 @@ class EloquentRepository implements Aggregates, ChunkedQuery, CursorPaginated, D
         } else {
             $builder->where($filter, $value);
         }
+    }
+
+    /**
+     * Keeps the items related to any of the public ids (route keys) of a filter's value: by
+     * the foreign key of a `BelongsTo` relation whose related items are found by their owner key,
+     * or else a `whereHas()` on the relation, which the database answers from the pivot table of
+     * a `BelongsToMany` (and `MorphToMany`) and the related ids.
+     *
+     * @param  Builder<TModel>  $builder
+     * @param  BelongsTo<Model, Model>|BelongsToMany<Model, Model>  $relation
+     *
+     * @internal
+     */
+    protected function applyRelationFilter(Builder $builder, string $name, BelongsTo|BelongsToMany $relation, mixed $value): void
+    {
+        $ids = array_values(array_map(
+            fn (mixed $id): string => (string) $id,
+            array_filter(is_array($value) ? $value : [$value], fn (mixed $id): bool => is_scalar($id) && $id !== ''),
+        ));
+        if (count($ids) === 0) {
+            $builder->whereRaw('1 = 0');
+
+            return;
+        }
+        $related = $relation->getRelated();
+        if ($relation instanceof BelongsTo && $related->getRouteKeyName() === $relation->getOwnerKeyName()) {
+            $builder->whereIn($relation->getQualifiedForeignKeyName(), $ids);
+
+            return;
+        }
+        $builder->whereHas($name, fn (Builder $query) => $query->reorder()->whereIn($related->qualifyColumn($related->getRouteKeyName()), $ids));
     }
 
     /**

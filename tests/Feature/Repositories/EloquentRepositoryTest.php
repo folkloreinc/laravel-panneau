@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Pagination\Cursor;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use LogicException;
@@ -197,6 +198,68 @@ class EloquentRepositoryTest extends TestCase
 
         $page = $this->posts->query(new ResourceQuery(filters: ['status' => ['draft', 'archived']]));
         $this->assertSame(['Draft', 'Archived'], collect($page->items())->pluck('title')->all());
+    }
+
+    public function test_a_filter_named_after_a_belongs_to_relation_filters_by_its_foreign_key(): void
+    {
+        $ada = Author::query()->create(['name' => 'Ada']);
+        $grace = Author::query()->create(['name' => 'Grace']);
+        $this->createPost(['title' => 'By Ada', 'author_id' => $ada->id]);
+        $this->createPost(['title' => 'By Grace', 'author_id' => $grace->id]);
+        $this->createPost(['title' => 'By nobody']);
+
+        $titles = fn (mixed $value): array => collect($this->posts->query(new ResourceQuery(filters: ['author' => $value]))->items())->pluck('title')->all();
+
+        $this->assertSame(['By Ada'], $titles((string) $ada->id));
+        $this->assertSame(['By Ada', 'By Grace'], $titles([(string) $ada->id, (string) $grace->id]));
+        $this->assertSame([], $titles('999'));
+        // The column of the foreign key, as before
+        $page = $this->posts->query(new ResourceQuery(filters: ['author_id' => (string) $grace->id]));
+        $this->assertSame(['By Grace'], collect($page->items())->pluck('title')->all());
+    }
+
+    public function test_a_filter_named_after_a_belongs_to_many_relation_filters_by_its_pivot(): void
+    {
+        $culture = Tag::query()->create(['name' => 'Culture', 'slug' => 'culture']);
+        $food = Tag::query()->create(['name' => 'Food', 'slug' => 'food']);
+        $both = $this->createPost(['title' => 'Both']);
+        $both->tags()->attach([$culture->id, $food->id]);
+        $this->createPost(['title' => 'Food'])->tags()->attach($food->id);
+        $this->createPost(['title' => 'None']);
+
+        $page = fn (mixed $value): array => collect($this->posts->query(new ResourceQuery(filters: ['tags' => $value]))->items())->pluck('title')->all();
+
+        // By the public id of the tags, their slug
+        $this->assertSame(['Both'], $page('culture'));
+        // Any of them, each item once
+        $this->assertSame(['Both', 'Food'], $page(['culture', 'food']));
+        $this->assertSame([], $page((string) $culture->id));
+        $this->assertSame(2, $this->posts->query(new ResourceQuery(perPage: 1, filters: ['tags' => ['culture', 'food']]))->total());
+    }
+
+    public function test_a_filter_named_after_a_morph_to_many_relation_filters_by_its_pivot_and_type(): void
+    {
+        $culture = Tag::query()->create(['name' => 'Culture', 'slug' => 'culture']);
+        $tagged = $this->createPost(['title' => 'Tagged']);
+        $tagged->topics()->attach($culture->id);
+        $other = $this->createPost(['title' => 'Other']);
+        // Another model, with the key of the other post
+        DB::table('taggables')->insert(['tag_id' => $culture->id, 'taggable_type' => Author::class, 'taggable_id' => $other->id]);
+
+        $page = $this->posts->query(new ResourceQuery(filters: ['topics' => 'culture']));
+
+        $this->assertSame(['Tagged'], collect($page->items())->pluck('title')->all());
+    }
+
+    public function test_a_filter_named_after_a_method_that_is_not_a_relation_stays_a_where(): void
+    {
+        $post = $this->createPost(['status' => 'draft']);
+
+        // `archive()` returns no relation: never called, the filter is a `where`, as before
+        $this->assertSame('select * from "posts" where "archive" = ?', Post::query()->tap(function ($builder): void {
+            (fn () => $this->applyFilter($builder, 'archive', '1'))->call($this->posts);
+        })->toSql());
+        $this->assertSame('draft', $post->fresh()?->status);
     }
 
     public function test_query_applies_the_search_to_the_search_fields(): void
