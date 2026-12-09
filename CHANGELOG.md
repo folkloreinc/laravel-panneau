@@ -12,6 +12,10 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 - `EloquentRepository` applies a filter named after a `BelongsTo`, `BelongsToMany` or `MorphToMany` relation of the model, declared with a return type, by that relation: `RelationFilter::make('tags')->resource(TagsResource::class)->multiple()` keeps the items related to any of the tags of its value, by their public ids, through the pivot table; `RelationFilter::make('author')` filters by the foreign key. Before, such a filter was a `where` on a column of its name, which a site had to replace in its repository. A filter applied by the site's own repository, and a filter named after a column (`author_id`), don't change.
 - `MediaFilter`, a `relation` filter on a media library for a resource whose model uses `HasMedias` of laravel-mediatheque: `MediaFilter::make()->resource(MediasResource::class)` keeps the items that use any of the media of its value (`filter[medias]=med_…`), under any handle. `EloquentRepository` applies it by the model's `medias()` relation, on `medias_pivot`.
 
+### Fixed
+
+- `panneau:user` shows a generated password as it is. One with `<…>` in it (`Str::password()` gives `<` and `>`) was read by the console as a style, and shown without those characters: the password shown didn't work.
+
 ## [5.0.0-alpha.42] - 2026-12-09
 
 Goes with `@panneau/*` `5.0.0-alpha.70` or later, which reads the `column` of a filter. An earlier one still works: it ignores it.

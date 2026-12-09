@@ -18,6 +18,7 @@ use Panneau\Auth\Invitations;
 use Panneau\Auth\PasswordResetLinks;
 use Panneau\Panels\Panels;
 use Panneau\Roles\RoleManager;
+use Symfony\Component\Console\Output\OutputInterface;
 
 use function Laravel\Prompts\confirm;
 use function Laravel\Prompts\multiselect;
@@ -384,7 +385,8 @@ final class UserCommand extends Command
         }
         if ($password !== null) {
             $this->components->warn('The password is shown once: keep it now.');
-            $this->line($password);
+            // Raw: a generated password can hold `<…>`, which the console would read as a style
+            $this->output->writeln($password, OutputInterface::OUTPUT_RAW);
         }
     }
 
