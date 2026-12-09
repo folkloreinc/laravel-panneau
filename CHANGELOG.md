@@ -6,9 +6,15 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
+## [5.0.0-alpha.43] - 2026-12-09
+
+Goes with `@panneau/*` `5.0.0-alpha.72` or later, which reads `control` on a filter and has the `usages` panel. An earlier one still works: it shows the control of such a filter.
+
+Lists answer "where is this item used": a filter named after a relation is applied by that relation, media included, and a filter can do without its control in the toolbar.
+
 ### Added
 
-- `Filter::withoutControl()`, a filter without a control in the toolbar of the list: `"control": false` in the definition. It is set by a link to the list (`filter[id]=…`), such as the uses of an item, shows only as a chip while it has a value, and is applied and validated as the others. `@panneau/*` earlier than the version that reads it shows its control.
+- `Filter::withoutControl()`, a filter without a control in the toolbar of the list: `"control": false` in the definition. It is set by a link to the list (`filter[id]=…`), such as the uses of an item, shows only as a chip while it has a value, and is applied and validated as the others. `@panneau/*` earlier than 5.0.0-alpha.72 shows its control.
 - `EloquentRepository` applies a filter named after a `BelongsTo`, `BelongsToMany` or `MorphToMany` relation of the model, declared with a return type, by that relation: `RelationFilter::make('tags')->resource(TagsResource::class)->multiple()` keeps the items related to any of the tags of its value, by their public ids, through the pivot table; `RelationFilter::make('author')` filters by the foreign key. Before, such a filter was a `where` on a column of its name, which a site had to replace in its repository. A filter applied by the site's own repository, and a filter named after a column (`author_id`), don't change.
 - `MediaFilter`, a `relation` filter on a media library for a resource whose model uses `HasMedias` of laravel-mediatheque: `MediaFilter::make()->resource(MediasResource::class)` keeps the items that use any of the media of its value (`filter[medias]=med_…`), under any handle. `EloquentRepository` applies it by the model's `medias()` relation, on `medias_pivot`.
 
@@ -790,7 +796,8 @@ Goes with `@panneau/*` `5.0.0-alpha.1`. A rewrite: the reference implementation 
 - Contract tests against the protocol's OpenAPI document, and its conformance kit in CI (#67, #68).
 - `php artisan panneau:install`, and the admin page with its JS entry (#69, #70, #71, #72).
 
-[Unreleased]: https://github.com/folkloreinc/laravel-panneau/compare/v5.0.0-alpha.42...v5.x
+[Unreleased]: https://github.com/folkloreinc/laravel-panneau/compare/v5.0.0-alpha.43...v5.x
+[5.0.0-alpha.43]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.43
 [5.0.0-alpha.42]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.42
 [5.0.0-alpha.41]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.41
 [5.0.0-alpha.40]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.40
