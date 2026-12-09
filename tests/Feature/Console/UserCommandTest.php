@@ -2,6 +2,8 @@
 
 namespace Panneau\Tests\Feature\Console;
 
+use Illuminate\Console\OutputStyle;
+use Illuminate\Console\View\Components\Factory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Gate;
@@ -11,10 +13,14 @@ use Illuminate\Support\Facades\Password;
 use Illuminate\Validation\Rules\Password as PasswordRule;
 use Laravel\Fortify\Contracts\CreatesNewUsers;
 use Orchestra\Testbench\Attributes\WithMigration;
+use Panneau\Auth\AdminUsers;
 use Panneau\Auth\Notifications\ResetPassword;
+use Panneau\Console\UserCommand;
 use Panneau\Roles\RoleManager;
 use Panneau\Support\Facade as Panneau;
 use Panneau\Tests\TestCase;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\BufferedOutput;
 use TestApp\Models\User;
 
 /**
@@ -98,6 +104,24 @@ class UserCommandTest extends TestCase
         preg_match('/^\S{24}$/m', $output, $match);
         $this->assertNotEmpty($match);
         $this->assertTrue(Hash::check($match[0], $user->password));
+    }
+
+    public function test_a_generated_password_is_shown_as_it_is(): void
+    {
+        // `Str::password()` can give `<` and `>`, which the console would read as a style
+        $command = $this->app->make(UserCommand::class);
+        $command->setLaravel($this->app);
+        $buffer = new BufferedOutput;
+        $output = new OutputStyle(new ArrayInput([]), $buffer);
+        $user = User::query()->create(['name' => 'Ada', 'email' => 'ada@example.com', 'password' => 'secret']);
+
+        (function () use ($output, $user): void {
+            $this->output = $output;
+            $this->components = $this->laravel->make(Factory::class, ['output' => $output]);
+            $this->details($this->laravel->make(AdminUsers::class), $this->laravel->make(RoleManager::class), $user, 'ab<cd>ef</>gh<info>\\x');
+        })->call($command);
+
+        $this->assertStringContainsString("\nab<cd>ef</>gh<info>\\x\n", $buffer->fetch());
     }
 
     public function test_it_asks_for_what_is_missing(): void

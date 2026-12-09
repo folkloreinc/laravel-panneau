@@ -10,6 +10,10 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 - `Filter::withoutControl()`, a filter without a control in the toolbar of the list: `"control": false` in the definition. It is set by a link to the list (`filter[id]=…`), such as the uses of an item, shows only as a chip while it has a value, and is applied and validated as the others. `@panneau/*` earlier than the version that reads it shows its control.
 
+### Fixed
+
+- `panneau:user` shows a generated password as it is. One with `<…>` in it (`Str::password()` gives `<` and `>`) was read by the console as a style, and shown without those characters: the password shown didn't work.
+
 ## [5.0.0-alpha.42] - 2026-12-09
 
 Goes with `@panneau/*` `5.0.0-alpha.70` or later, which reads the `column` of a filter. An earlier one still works: it ignores it.
