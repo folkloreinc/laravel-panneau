@@ -1283,6 +1283,10 @@
                 "default": {},
                 "primary": {
                     "type": "boolean"
+                },
+                "column": {
+                    "type": "string",
+                    "minLength": 1
                 }
             },
             "required": [

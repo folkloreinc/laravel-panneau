@@ -6,9 +6,15 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
+## [5.0.0-alpha.42] - 2026-12-09
+
+Goes with `@panneau/*` `5.0.0-alpha.70` or later, which reads the `column` of a filter. An earlier one still works: it ignores it.
+
+A filter can name the column of the list it filters.
+
 ### Added
 
-- `Filter::column()`, the column of the list a filter filters, when it isn't the one with the filter's id: `"column"` in the definition. While the filter has a value, the header of that column says so (folkloreinc/panneau-js#667). `@panneau/*` earlier than the version that reads it ignores it.
+- `Filter::column()`, the column of the list a filter filters, when it isn't the one with the filter's id: `"column"` in the definition. While the filter has a value, the header of that column says so (folkloreinc/panneau-js#667). `@panneau/*` earlier than 5.0.0-alpha.70 ignores it.
 
 ## [5.0.0-alpha.41] - 2026-12-08
 
@@ -774,7 +780,8 @@ Goes with `@panneau/*` `5.0.0-alpha.1`. A rewrite: the reference implementation 
 - Contract tests against the protocol's OpenAPI document, and its conformance kit in CI (#67, #68).
 - `php artisan panneau:install`, and the admin page with its JS entry (#69, #70, #71, #72).
 
-[Unreleased]: https://github.com/folkloreinc/laravel-panneau/compare/v5.0.0-alpha.41...v5.x
+[Unreleased]: https://github.com/folkloreinc/laravel-panneau/compare/v5.0.0-alpha.42...v5.x
+[5.0.0-alpha.42]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.42
 [5.0.0-alpha.41]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.41
 [5.0.0-alpha.40]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.40
 [5.0.0-alpha.39]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.39
