@@ -26,6 +26,9 @@ abstract class Filter
     protected ?string $column = null;
 
     /** @internal */
+    protected bool $control = true;
+
+    /** @internal */
     public function __construct(protected string $id) {}
 
     public static function make(string $id): static
@@ -94,6 +97,18 @@ abstract class Filter
     }
 
     /**
+     * A filter without a control in the toolbar of the list: it is set by a link to the list
+     * (`filter[id]=…`), such as the uses of an item, and shows only as a chip while it has a value.
+     * It is applied and validated as the others.
+     */
+    public function withoutControl(): static
+    {
+        $this->control = false;
+
+        return $this;
+    }
+
+    /**
      * @return array<string, mixed>
      *
      * @internal
@@ -112,6 +127,9 @@ abstract class Filter
         }
         if ($this->column !== null) {
             $definition['column'] = $this->column;
+        }
+        if (! $this->control) {
+            $definition['control'] = false;
         }
 
         return array_merge($definition, $this->typeDefinition());
