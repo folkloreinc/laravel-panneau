@@ -23,6 +23,9 @@ abstract class Filter
     protected ?bool $primary = null;
 
     /** @internal */
+    protected ?string $column = null;
+
+    /** @internal */
     public function __construct(protected string $id) {}
 
     public static function make(string $id): static
@@ -80,6 +83,17 @@ abstract class Filter
     }
 
     /**
+     * The column of the list this filter filters, by its id: while the filter has a value, the
+     * header of that column says so. Without it, the column with the id of the filter.
+     */
+    public function column(string $column): static
+    {
+        $this->column = $column;
+
+        return $this;
+    }
+
+    /**
      * @return array<string, mixed>
      *
      * @internal
@@ -95,6 +109,9 @@ abstract class Filter
         }
         if ($this->primary !== null) {
             $definition['primary'] = $this->primary;
+        }
+        if ($this->column !== null) {
+            $definition['column'] = $this->column;
         }
 
         return array_merge($definition, $this->typeDefinition());

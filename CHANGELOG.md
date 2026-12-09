@@ -6,6 +6,10 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
+### Added
+
+- `Filter::column()`, the column of the list a filter filters, when it isn't the one with the filter's id: `"column"` in the definition. While the filter has a value, the header of that column says so (folkloreinc/panneau-js#667). `@panneau/*` earlier than the version that reads it ignores it.
+
 ## [5.0.0-alpha.41] - 2026-12-08
 
 Goes with `@panneau/*` `5.0.0-alpha.68` or later, which reads `newTab` on `link` actions. An earlier one still works: it opens those links in the same tab.
