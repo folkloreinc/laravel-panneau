@@ -69,7 +69,8 @@ class Widget
     public const SOURCES_MAX = 5;
 
     /**
-     * The most rows of a `table`, of its data or on resources (`rows()`).
+     * The most rows of a `table`, of its data or on resources (`rows()`), unless it has
+     * `maxRows()`.
      */
     public const TABLE_MAX_ROWS = 8;
 
@@ -142,6 +143,8 @@ class Widget
      * @var list<Row>
      */
     private array $rows = [];
+
+    private ?int $maxRows = self::TABLE_MAX_ROWS;
 
     /**
      * @var array<string, mixed>
@@ -447,8 +450,10 @@ class Widget
     }
 
     /**
-     * The rows of a `table` on resources (panneau-js decision 0089), at most 8: a `Row` each, the
-     * count or the sum of a resource over the period, with its change, its alert and its trend.
+     * The rows of a `table` on resources (panneau-js decision 0089), at most 8 unless it has
+     * `maxRows()`: a `Row` each, the count or the sum of a resource over the period, with its
+     * change, its alert and its trend. Their number is checked against `maxRows()` when the widget
+     * is put in the definition, so that the two can be called in any order.
      *
      * @param  list<Row>  $rows
      */
@@ -457,7 +462,25 @@ class Widget
         if ($this->type !== 'table') {
             throw new InvalidArgumentException(sprintf('The %s "%s" has no rows: only a table does. A series has sources().', $this->type, $this->id));
         }
-        $this->rows = $this->checkSources($rows, Row::class, self::TABLE_MAX_ROWS, 'rows');
+        $this->rows = $this->checkSources($rows, Row::class, null, 'rows');
+
+        return $this;
+    }
+
+    /**
+     * The most rows of a `table`, on resources (`rows()`) or in its data (`using()`):
+     * `TABLE_MAX_ROWS` (8) without it. `null` takes the limit away, and leaves the size of the
+     * table to its author.
+     */
+    protected function maxRows(?int $rows): static
+    {
+        if ($this->type !== 'table') {
+            throw new InvalidArgumentException(sprintf('The %s "%s" has no rows to limit: only a table does.', $this->type, $this->id));
+        }
+        if ($rows !== null && $rows < 1) {
+            throw new InvalidArgumentException(sprintf('The table "%s" has at most %d rows: give it at least 1, or null for no limit.', $this->id, $rows));
+        }
+        $this->maxRows = $rows;
 
         return $this;
     }
@@ -773,7 +796,22 @@ class Widget
      */
     public function getSources(): array
     {
-        return $this->type === 'table' ? $this->rows : $this->sources;
+        if ($this->type !== 'table') {
+            return $this->sources;
+        }
+        if ($this->maxRows !== null && count($this->rows) > $this->maxRows) {
+            throw new InvalidArgumentException(sprintf('The table "%s" has %d rows: give it from 1 to %d, or raise maxRows().', $this->id, count($this->rows), $this->maxRows));
+        }
+
+        return $this->rows;
+    }
+
+    /**
+     * @internal Read by `Dashboard`: the most rows of a `table` (`maxRows()`), null for no limit.
+     */
+    public function getMaxRows(): ?int
+    {
+        return $this->maxRows;
     }
 
     /**
@@ -861,7 +899,7 @@ class Widget
 
     /**
      * Checks the sources of a `series` or the rows of a `table`: instances of their class, from 1
-     * to `$max`.
+     * to `$max`, or at least 1 when `$max` is null.
      *
      * @template T of Source|Row
      *
@@ -869,13 +907,13 @@ class Widget
      * @param  class-string<T>  $class
      * @return list<T>
      */
-    private function checkSources(array $sources, string $class, int $max, string $method): array
+    private function checkSources(array $sources, string $class, ?int $max, string $method): array
     {
         if ($this->using !== null) {
             throw new InvalidArgumentException(sprintf('The %s "%s" has data of its own (using()): it can\'t also have %s().', $this->type, $this->id, $method));
         }
-        if ($sources === [] || count($sources) > $max) {
-            throw new InvalidArgumentException(sprintf('The %s "%s" has %d %s: give it from 1 to %d.', $this->type, $this->id, count($sources), $method, $max));
+        if ($sources === [] || ($max !== null && count($sources) > $max)) {
+            throw new InvalidArgumentException(sprintf('The %s "%s" has %d %s: give it %s.', $this->type, $this->id, count($sources), $method, $max !== null ? "from 1 to {$max}" : 'at least 1'));
         }
         $checked = [];
         foreach ($sources as $source) {

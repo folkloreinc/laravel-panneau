@@ -794,7 +794,7 @@ final class Dashboard
         if (! is_array($data)) {
             throw new WidgetDataException($widget->id(), $widget->type(), ['']);
         }
-        $wrong = WidgetShape::check($widget->type(), $data);
+        $wrong = WidgetShape::check($widget->type(), $data, $widget->getMaxRows());
         if ($wrong !== []) {
             throw new WidgetDataException($widget->id(), $widget->type(), $wrong);
         }

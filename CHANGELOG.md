@@ -6,6 +6,10 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
+### Added
+
+- `TableWidget::maxRows(?int)`, the most rows of a dashboard `table`, on resources (`rows()`) or in its data (`using()`): 8 (`Widget::TABLE_MAX_ROWS`) without it, as before; `null` for no limit, leaving the size of the table to its author. The rows of `rows()` are now counted when the definition is built, so `rows()` and `maxRows()` go in any order: a table of more than 8 rows without `maxRows()` throws there rather than at `rows()`, with the same `InvalidArgumentException`.
+
 ## [5.0.0-alpha.42] - 2026-12-09
 
 Goes with `@panneau/*` `5.0.0-alpha.70` or later, which reads the `column` of a filter. An earlier one still works: it ignores it.

@@ -173,6 +173,44 @@ class WidgetTest extends TestCase
         ], $widget->toDefinition());
     }
 
+    public function test_a_table_has_at_most_8_rows_by_default(): void
+    {
+        $rows = fn (int $count): array => array_map(fn (int $index): Row => Row::make('runs', "Runs {$index}"), range(1, $count));
+
+        $this->assertSame(Widget::TABLE_MAX_ROWS, Widget::table('a')->getMaxRows());
+        $this->assertCount(8, Widget::table('a')->rows($rows(8))->toDefinition()['settings']['rows']);
+    }
+
+    public function test_a_table_with_more_rows_in_either_order(): void
+    {
+        $rows = fn (int $count): array => array_map(fn (int $index): Row => Row::make('runs', "Runs {$index}"), range(1, $count));
+
+        $this->assertCount(10, Widget::table('a')->maxRows(10)->rows($rows(10))->toDefinition()['settings']['rows']);
+        $this->assertCount(10, Widget::table('a')->rows($rows(10))->maxRows(10)->toDefinition()['settings']['rows']);
+        $this->assertSame(10, Widget::table('a')->maxRows(10)->getMaxRows());
+        // A lower limit than 8 holds too
+        $this->assertCount(3, Widget::table('a')->maxRows(3)->rows($rows(3))->getSources());
+    }
+
+    public function test_a_table_without_a_limit(): void
+    {
+        $rows = array_map(fn (int $index): Row => Row::make('runs', "Runs {$index}"), range(1, 20));
+
+        $this->assertNull(Widget::table('a')->maxRows(null)->getMaxRows());
+        $this->assertCount(20, Widget::table('a')->rows($rows)->maxRows(null)->toDefinition()['settings']['rows']);
+        // null after a limit takes it away
+        $this->assertCount(20, Widget::table('a')->maxRows(5)->maxRows(null)->rows($rows)->getSources());
+    }
+
+    public function test_the_limit_of_rows_belongs_to_tables(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('The list "a" has no rows to limit: only a table does.');
+
+        // The builders of the other types have no maxRows(): only a call through Widget reaches it
+        (fn (): Widget => $this->maxRows(10))->call(Widget::list('a'));
+    }
+
     public function test_formats_merge_key_by_key(): void
     {
         $widget = Widget::metric('size')->format(['maximumFractionDigits' => 1])->unit('megabyte', 'long');
@@ -225,7 +263,12 @@ class WidgetTest extends TestCase
             'a metric good sideways' => [fn (): Widget => Widget::metric('a')->goodWhen('left'), 'The metric "a" is good when "left": give up or down.'],
             'no sources' => [fn (): Widget => Widget::series('a')->sources([]), 'The series "a" has 0 sources: give it from 1 to 5.'],
             'six sources' => [fn (): Widget => Widget::series('a')->sources(array_fill(0, 6, Source::make('runs', 'Runs'))), 'The series "a" has 6 sources: give it from 1 to 5.'],
-            'nine rows' => [fn (): Widget => Widget::table('a')->rows(array_fill(0, 9, Row::make('runs', 'Runs'))), 'The table "a" has 9 rows: give it from 1 to 8.'],
+            'no rows' => [fn (): Widget => Widget::table('a')->rows([]), 'The table "a" has 0 rows: give it at least 1.'],
+            'nine rows' => [fn (): array => Widget::table('a')->rows(array_fill(0, 9, Row::make('runs', 'Runs')))->toDefinition(), 'The table "a" has 9 rows: give it from 1 to 8, or raise maxRows().'],
+            'rows over a raised limit' => [fn (): array => Widget::table('a')->maxRows(9)->rows(array_fill(0, 10, Row::make('runs', 'Runs')))->toDefinition(), 'The table "a" has 10 rows: give it from 1 to 9, or raise maxRows().'],
+            'a limit under the rows' => [fn (): array => Widget::table('a')->rows(array_fill(0, 10, Row::make('runs', 'Runs')))->maxRows(9)->toDefinition(), 'The table "a" has 10 rows: give it from 1 to 9, or raise maxRows().'],
+            'a limit of no rows' => [fn (): Widget => Widget::table('a')->maxRows(0), 'The table "a" has at most 0 rows: give it at least 1, or null for no limit.'],
+            'a negative limit' => [fn (): Widget => Widget::table('a')->maxRows(-3), 'The table "a" has at most -3 rows: give it at least 1, or null for no limit.'],
             'a row among sources' => [fn (): Widget => Widget::series('a')->sources([Row::make('runs', 'Runs')]), 'The series "a" has a Panneau\Dashboard\Row in its sources(): give it Panneau\Dashboard\Source builders.'],
             'sources and a resource' => [fn (): Widget => Widget::series('a')->resource('runs')->sources([Source::make('runs', 'Runs')]), 'The series "a" reads a resource: it can\'t also have sources().'],
             'a resource and sources' => [fn (): Widget => Widget::series('a')->sources([Source::make('runs', 'Runs')])->resource('runs'), 'The series "a" reads the resources of its sources(): it can\'t also read a resource.'],
@@ -261,13 +304,13 @@ class WidgetTest extends TestCase
         $format = ['format', 'currency', 'unit', 'percent', 'hideEmpty'];
 
         return [
-            'a stat' => [Widget::stat('a'), [...$resource, ...$measures, ...$format, 'target'], ['per', 'by', 'points', 'split', 'sources', 'rows', 'goodWhen', 'stacked', 'wrap']],
-            'a series' => [Widget::series('a'), [...$resource, ...$measures, ...$format, 'per', 'split', 'sources', 'stacked'], ['by', 'points', 'rows', 'target', 'goodWhen', 'wrap']],
-            'a breakdown' => [Widget::breakdown('a'), [...$resource, ...$measures, ...$format, 'by'], ['per', 'points', 'split', 'sources', 'rows', 'target', 'goodWhen', 'stacked', 'wrap']],
-            'a list' => [Widget::list('a'), [...$resource, ...$format, 'wrap'], [...$measures, 'per', 'by', 'points', 'split', 'sources', 'rows', 'target', 'goodWhen', 'stacked']],
-            'a metric' => [Widget::metric('a'), [...$resource, ...$measures, ...$format, 'by', 'points', 'target', 'goodWhen'], ['per', 'split', 'sources', 'rows', 'stacked', 'wrap']],
-            'a table' => [Widget::table('a'), [...$format, 'rows', 'points', 'goodWhen'], [...$resource, ...$measures, 'per', 'by', 'split', 'sources', 'target', 'stacked', 'wrap']],
-            'a widget of a plugin' => [Widget::make('a', 'map'), [], [...$resource, ...$measures, ...$format, 'per', 'by', 'points', 'split', 'sources', 'rows', 'target', 'goodWhen', 'stacked', 'wrap']],
+            'a stat' => [Widget::stat('a'), [...$resource, ...$measures, ...$format, 'target'], ['per', 'by', 'points', 'split', 'sources', 'rows', 'maxRows', 'goodWhen', 'stacked', 'wrap']],
+            'a series' => [Widget::series('a'), [...$resource, ...$measures, ...$format, 'per', 'split', 'sources', 'stacked'], ['by', 'points', 'rows', 'maxRows', 'target', 'goodWhen', 'wrap']],
+            'a breakdown' => [Widget::breakdown('a'), [...$resource, ...$measures, ...$format, 'by'], ['per', 'points', 'split', 'sources', 'rows', 'maxRows', 'target', 'goodWhen', 'stacked', 'wrap']],
+            'a list' => [Widget::list('a'), [...$resource, ...$format, 'wrap'], [...$measures, 'per', 'by', 'points', 'split', 'sources', 'rows', 'maxRows', 'target', 'goodWhen', 'stacked']],
+            'a metric' => [Widget::metric('a'), [...$resource, ...$measures, ...$format, 'by', 'points', 'target', 'goodWhen'], ['per', 'split', 'sources', 'rows', 'maxRows', 'stacked', 'wrap']],
+            'a table' => [Widget::table('a'), [...$format, 'rows', 'maxRows', 'points', 'goodWhen'], [...$resource, ...$measures, 'per', 'by', 'split', 'sources', 'target', 'stacked', 'wrap']],
+            'a widget of a plugin' => [Widget::make('a', 'map'), [], [...$resource, ...$measures, ...$format, 'per', 'by', 'points', 'split', 'sources', 'rows', 'maxRows', 'target', 'goodWhen', 'stacked', 'wrap']],
         ];
     }
 
@@ -392,6 +435,10 @@ class WidgetTest extends TestCase
                 'columns' => array_map(fn (int $index): array => ['key' => (string) $index, 'label' => (string) $index], range(1, 7)),
                 'rows' => array_map(fn (int $index): array => ['label' => (string) $index, 'cells' => []], range(1, 9)),
             ], ['columns', 'rows']],
+            'a table of 8 rows' => ['table', [
+                'columns' => [['key' => 'a', 'label' => 'A']],
+                'rows' => array_map(fn (int $index): array => ['label' => (string) $index, 'cells' => []], range(1, 8)),
+            ], []],
             'a series of several lines' => ['series', [
                 'period' => 'day', 'points' => [],
                 'series' => [
@@ -419,5 +466,22 @@ class WidgetTest extends TestCase
     public function test_the_shape_of_the_data_of_each_type(string $type, array $data, array $wrong): void
     {
         $this->assertSame($wrong, WidgetShape::check($type, $data));
+    }
+
+    public function test_the_shape_of_a_table_follows_its_limit_of_rows(): void
+    {
+        $data = fn (int $count): array => [
+            'columns' => [['key' => 'a', 'label' => 'A']],
+            'rows' => array_map(fn (int $index): array => ['label' => (string) $index, 'cells' => ['a' => $index]], range(1, $count)),
+        ];
+
+        $this->assertSame(['rows'], WidgetShape::check('table', $data(9)));
+        $this->assertSame(['rows'], WidgetShape::check('table', $data(9), Widget::TABLE_MAX_ROWS));
+        $this->assertSame([], WidgetShape::check('table', $data(10), 10));
+        $this->assertSame(['rows'], WidgetShape::check('table', $data(11), 10));
+        $this->assertSame(['rows'], WidgetShape::check('table', $data(4), 3));
+        $this->assertSame([], WidgetShape::check('table', $data(30), null));
+        // The limit is only for the rows of a table
+        $this->assertSame([], WidgetShape::check('stat', ['value' => 1], 1));
     }
 }

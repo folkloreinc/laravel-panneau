@@ -18,12 +18,13 @@ final class WidgetShape
 
     /**
      * The paths of the wrong keys of the data (`value`, `points.2.date`), empty when it has the
-     * shape of its type. The data of a widget of a plugin only has to be an object.
+     * shape of its type. The data of a widget of a plugin only has to be an object. `$maxRows` is
+     * the most rows of a `table` (`maxRows()`), null for no limit.
      *
      * @param  array<array-key, mixed>  $data
      * @return list<string>
      */
-    public static function check(string $type, array $data): array
+    public static function check(string $type, array $data, ?int $maxRows = Widget::TABLE_MAX_ROWS): array
     {
         if ($data !== [] && array_is_list($data)) {
             return [''];
@@ -35,7 +36,7 @@ final class WidgetShape
             'list' => self::list($data),
             'breakdown' => self::breakdown($data),
             'metric' => self::metric($data),
-            'table' => self::table($data),
+            'table' => self::table($data, $maxRows),
             default => [],
         };
     }
@@ -115,7 +116,7 @@ final class WidgetShape
      * @param  array<array-key, mixed>  $data
      * @return list<string>
      */
-    private static function table(array $data): array
+    private static function table(array $data, ?int $maxRows): array
     {
         $wrong = [];
         $columns = $data['columns'] ?? null;
@@ -158,7 +159,7 @@ final class WidgetShape
             }
         }
         $rows = $data['rows'] ?? null;
-        if (! is_array($rows) || ! array_is_list($rows) || count($rows) > Widget::TABLE_MAX_ROWS) {
+        if (! is_array($rows) || ! array_is_list($rows) || ($maxRows !== null && count($rows) > $maxRows)) {
             $wrong[] = 'rows';
         } else {
             foreach ($rows as $index => $row) {
