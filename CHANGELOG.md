@@ -9,6 +9,7 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 ### Added
 
 - `Filter::withoutControl()`, a filter without a control in the toolbar of the list: `"control": false` in the definition. It is set by a link to the list (`filter[id]=…`), such as the uses of an item, shows only as a chip while it has a value, and is applied and validated as the others. `@panneau/*` earlier than the version that reads it shows its control.
+- `EloquentRepository` applies a filter named after a `BelongsTo`, `BelongsToMany` or `MorphToMany` relation of the model, declared with a return type, by that relation: `RelationFilter::make('tags')->resource(TagsResource::class)->multiple()` keeps the items related to any of the tags of its value, by their public ids, through the pivot table; `RelationFilter::make('author')` filters by the foreign key. Before, such a filter was a `where` on a column of its name, which a site had to replace in its repository. A filter applied by the site's own repository, and a filter named after a column (`author_id`), don't change.
 
 ## [5.0.0-alpha.42] - 2026-12-09
 

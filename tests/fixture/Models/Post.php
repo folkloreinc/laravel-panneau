@@ -5,6 +5,7 @@ namespace TestApp\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\MorphToMany;
 use Panneau\Casts\AsDateRange;
 use Panneau\Casts\AsMoney;
 
@@ -40,6 +41,14 @@ class Post extends Model
     public function tags(): BelongsToMany
     {
         return $this->belongsToMany(Tag::class);
+    }
+
+    /**
+     * The same tags, on a polymorphic pivot shared with other models.
+     */
+    public function topics(): MorphToMany
+    {
+        return $this->morphToMany(Tag::class, 'taggable');
     }
 
     /**
