@@ -1,6 +1,6 @@
 # 0039: A resource of users from `panneau:install`, with the actions of the package
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-04
 - Issue: [#412](https://github.com/folkloreinc/laravel-panneau/issues/412)
 

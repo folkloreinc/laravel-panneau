@@ -1,6 +1,6 @@
 # 0021: Resource types are classes the resource lists, and the item's type picks its fields
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-11-09
 - Issue: [#138](https://github.com/folkloreinc/laravel-panneau/issues/138), [panneau-js decision 0077](https://github.com/folkloreinc/panneau-js/blob/v5.x/docs/decisions/0077-resource-types.md)
 

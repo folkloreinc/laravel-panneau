@@ -1,6 +1,6 @@
 # 0038: Invitations, with a link where the user chooses their password
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-04
 - Issue: [#411](https://github.com/folkloreinc/laravel-panneau/issues/411), with [folkloreinc/panneau-js#647](https://github.com/folkloreinc/panneau-js/issues/647) for the protocol and the page of the app
 - Amended by: [0041](0041-users-that-are-not-eloquent-models.md): the address is unmarked by the user's own `markEmailAsUnverified()`, so users that aren't Eloquent models can be invited

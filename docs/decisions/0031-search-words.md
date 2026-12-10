@@ -1,6 +1,6 @@
 # 0031: A search finds every word, in any field, whatever its case and its accents
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-11-25
 - Issue: [#292](https://github.com/folkloreinc/laravel-panneau/issues/292)
 

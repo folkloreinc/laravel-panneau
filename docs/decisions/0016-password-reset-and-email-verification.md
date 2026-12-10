@@ -1,6 +1,6 @@
 # 0016: Password reset and email verification send Panneau's own emails, to pages of the app
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-11-03
 - Issue: [#158](https://github.com/folkloreinc/laravel-panneau/issues/158), [folkloreinc/panneau-js#196](https://github.com/folkloreinc/panneau-js/issues/196)
 

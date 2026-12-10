@@ -1,5 +1,7 @@
 # Public API of the field classes and `ItemSerializer` before 5.0 (decided for #345)
 
+> **Note (2026-12-10).** Implemented in 5.0.0-alpha.35 and 5.0.0-alpha.36, with [decision 0034](decisions/0034-one-traversal-of-nested-fields.md). The reference is now [Public API](architecture.md#public-api) in `docs/architecture.md`. This page records [#345](https://github.com/folkloreinc/laravel-panneau/issues/345) as decided on 2026-12-02: "nothing is marked yet" and "proposed" below are as of that date.
+
 This is the public API of 5.0 for [#345](https://github.com/folkloreinc/laravel-panneau/issues/345), as the maintainer decided it on 2026-12-02 ([Decided](#decided)). Nothing is marked in the code yet. It lists every public and protected member of the classes that a site or a plugin extends or calls directly in the field tree, and what 5.0 freezes. The decisions go into `docs/architecture.md` and the code (`@internal`, `final`, `private`) with the traversal of [#341](https://github.com/folkloreinc/laravel-panneau/issues/341) (decision 0034, proposed in #371).
 
 **The rule: the public API is as small as possible.** A member is public only when the docs or a stub tell a site or a plugin to use it, or when a known consumer needs it outside its tests. Everything else is `@internal`. Promoting a member later is additive; the reverse is a major release.

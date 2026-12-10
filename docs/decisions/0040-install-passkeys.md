@@ -1,6 +1,6 @@
 # 0040: `panneau:install --passkeys` turns passkeys on in one command
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-04
 - Issue: [#413](https://github.com/folkloreinc/laravel-panneau/issues/413), with [folkloreinc/panneau-js#648](https://github.com/folkloreinc/panneau-js/issues/648) for the app
 

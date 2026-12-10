@@ -1,8 +1,9 @@
 # 0028: OAuth for the MCP server, with Passport, beside personal tokens
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-11-24
 - Amends: [0022](0022-agents-on-laravel-mcp-and-laravel-ai.md), [0026](0026-agents-as-built.md)
+- Amended by: [0029](0029-account-connections.md) and [0030](0030-next-for-the-oauth-guest.md)
 
 ## Context
 

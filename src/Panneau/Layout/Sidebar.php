@@ -4,13 +4,20 @@ namespace Panneau\Layout;
 
 /**
  * A panel of the form's aside. With a name, it is a panel that a component renders (panneau-js
- * decision 0075): a built-in one (`save`, `errors`, `publication`, `actions`) or one of a plugin,
- * which gets its children rendered and its props. Without the component, clients show the
- * children.
+ * decision 0075): a built-in one (`save`, `errors`, `publication`, `actions`, `usages`) or one of
+ * a plugin, which gets its children rendered and its props. Without the component, clients show
+ * the children.
+ *
+ * `usages` (panneau-js decision 0130) lists where the item is used: the `relation` filters of the
+ * other resources whose `resource` is the item's. `props(['sources' => [...]])` keeps some, in
+ * its order: `articles`, or `articles:author_id` for one filter.
+ *
+ * The protocol's `collapsible` and `collapsed` aren't set here yet.
  *
  * ```php
  * Sidebar::panel('save');
  * Sidebar::panel('publication', 'Publication', [Field::make('published_at')]);
+ * Sidebar::panel('usages', 'Used in')->props(['sources' => ['articles:author_id']]);
  * ```
  */
 final class Sidebar extends Container

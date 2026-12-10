@@ -1,6 +1,6 @@
 # 0027: Agent tokens can expire through Sanctum, and confirmations are encrypted by Laravel
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-11-24
 - Amends: [0022](0022-agents-on-laravel-mcp-and-laravel-ai.md), [0026](0026-agents-as-built.md)
 

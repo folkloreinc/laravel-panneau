@@ -1,6 +1,6 @@
 # 0041: The users of an admin can be anything a user provider returns, with a `UserStore` for what a provider can't do
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-05
 - Issue: [#422](https://github.com/folkloreinc/laravel-panneau/issues/422)
 - Amends: [0036](0036-user-command.md) and [0038](0038-invitations.md)

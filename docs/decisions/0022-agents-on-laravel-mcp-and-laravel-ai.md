@@ -1,8 +1,9 @@
 # 0022: Agents on laravel/mcp and laravel/ai, over operations shared with the controllers
 
-- Status: proposed
+- Status: proposed: the assistant on `laravel/ai` isn't built
 - Date: 2026-11-18
 - Shared decision: [panneau-js decision 0090](https://github.com/folkloreinc/panneau-js/blob/v5.x/docs/decisions/0090-agents-work-through-tools-as-their-user.md)
+- Amended by: [0025](0025-five-tools-read-first.md), [0026](0026-agents-as-built.md), [0027](0027-token-lifetime-and-encrypted-confirmations.md), [0028](0028-oauth-for-the-mcp-server.md) and [0029](0029-account-connections.md)
 
 ## Context
 
