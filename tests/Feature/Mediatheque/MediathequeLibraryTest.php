@@ -481,13 +481,17 @@ class MediathequeLibraryTest extends HttpTestCase
 
     public function test_lists_are_scoped_and_filtered_by_type(): void
     {
+        // The image is added first, so that the newest first (the default sort) doesn't depend on
+        // whether both are added in the same second
+        $this->travelTo(now()->subMinute());
         $image = $this->create(['file' => ['upload' => $this->upload('a.png', self::png(), 'image/png')]])->json('data.id');
+        $this->travelBack();
         $document = $this->create(['file' => ['upload' => $this->upload('b.pdf', self::PDF, 'application/pdf')]])->json('data.id');
         Media::query()->where('uid', $document)->firstOrFail()->replicate()->forceFill(['uid' => 'med_other', 'team_id' => 2])->save();
 
         $ids = fn (string $query = ''): array => array_column($this->getJson(self::API.'/resources/media-library'.$query)->assertOk()->json('data'), 'id');
 
-        $this->assertSame([$image, $document], $ids());
+        $this->assertSame([$document, $image], $ids());
         $this->assertSame([$document], $ids('?filter[type]=document'));
         $this->assertSame([], $ids('?filter[type]=video'));
         $this->getJson(self::API.'/resources/media-library/med_other')->assertNotFound();
