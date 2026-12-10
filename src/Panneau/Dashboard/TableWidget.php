@@ -22,6 +22,11 @@ final class TableWidget extends Widget
         return parent::rows($rows);
     }
 
+    public function maxRows(?int $rows): static
+    {
+        return parent::maxRows($rows);
+    }
+
     public function points(Interval|string $period, string $field): static
     {
         return parent::points($period, $field);
