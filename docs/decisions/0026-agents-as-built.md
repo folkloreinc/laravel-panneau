@@ -1,9 +1,10 @@
 # 0026: The agents as built: laravel/mcp 1, Sanctum first, plain JSON Schema, and examples
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-11-24
 - Amends: [0022](0022-agents-on-laravel-mcp-and-laravel-ai.md), [0025](0025-five-tools-read-first.md)
 - Shared decision: [panneau-js decision 0106](https://github.com/folkloreinc/panneau-js/blob/v5.x/docs/decisions/0106-five-tools-for-agents.md)
+- Amended by: [0027](0027-token-lifetime-and-encrypted-confirmations.md), [0028](0028-oauth-for-the-mcp-server.md) and [0029](0029-account-connections.md)
 
 ## Context
 

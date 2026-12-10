@@ -1,9 +1,10 @@
 # 0025: Five tools for agents, built on one operation each, shipped read first
 
-- Status: proposed
+- Status: proposed: the assistant on `laravel/ai` isn't built
 - Date: 2026-11-23
 - Amends: [0022](0022-agents-on-laravel-mcp-and-laravel-ai.md)
 - Shared decision: [panneau-js decision 0106](https://github.com/folkloreinc/panneau-js/blob/v5.x/docs/decisions/0106-five-tools-for-agents.md)
+- Amended by: [0026](0026-agents-as-built.md) and [0032](0032-upload-file-tool.md)
 
 ## Context
 

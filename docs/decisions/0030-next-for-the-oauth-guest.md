@@ -1,6 +1,6 @@
 # 0030: A guest of the OAuth authorization goes to the app with `next`
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-11-25
 - Amends: [0028](0028-oauth-for-the-mcp-server.md)
 

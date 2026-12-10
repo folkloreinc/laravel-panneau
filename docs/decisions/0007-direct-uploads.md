@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-10-21
 - Issue: [#81](https://github.com/folkloreinc/laravel-panneau/issues/81)
+- Amended by: [0009](0009-media-libraries.md), for the media items made from an upload
 
 ## Context
 

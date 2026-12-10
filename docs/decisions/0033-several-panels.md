@@ -1,6 +1,6 @@
 # 0033: Several panels per app, declared with `Panneau::panel()`, configured under `panneau.panels`, and read through the current panel
 
-- Status: proposed
+- Status: accepted; every step shipped in 5.0.0-alpha.33. #316 stays open for what this decision leaves for later: the MCP server, direct uploads and the console commands on another panel, and the [open question](#open-questions)
 - Date: 2026-11-30
 - Issue: [#316](https://github.com/folkloreinc/laravel-panneau/issues/316)
 

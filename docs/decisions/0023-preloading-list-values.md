@@ -1,8 +1,9 @@
 # 0023: Lists read the fields they ask for, and repositories preload what those fields read
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-11-19
 - Issue: [#243](https://github.com/folkloreinc/laravel-panneau/issues/243), [folkloreinc/panneau-js#347](https://github.com/folkloreinc/panneau-js/issues/347)
+- Note: 2026-12-10, [below](#note-2026-12-10): the `toItem()` of a resource gets the fields to read ([#424](https://github.com/folkloreinc/laravel-panneau/issues/424))
 
 ## Context
 
@@ -26,3 +27,7 @@ Eager loading is Eloquent's, and resources are backed by repositories, not model
 - A custom repository gets the same savings by implementing `PreloadsFields`. A repository adapter (`Panneau::repositoryAdapter()`) implements it itself when the repository it wraps can preload.
 - Relations of related items (the title of an author that is itself a relation, the parent of a page) and the media inside blocks aren't preloaded yet: they still load item by item.
 - The global search serializes every field of its items. It preloads them with `ItemSerializer::preload()`, as a list does ([#343](https://github.com/folkloreinc/laravel-panneau/issues/343)), which replaced `MediaReferences::preload()`, now removed.
+
+## Note (2026-12-10)
+
+Since 5.0.0-alpha.41 ([#424](https://github.com/folkloreinc/laravel-panneau/issues/424)), a resource's own `toItem()` gets the fields to read, `toItem(object $item, ?array $names = null)`, rather than every value: it reads only those of `$names`, or every field when `$names` is `null`. The resource gets `null`, and so every value, only when the item's type has its own `toItem()` and the resource doesn't. See [architecture.md](../architecture.md#repositories).

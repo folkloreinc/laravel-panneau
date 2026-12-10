@@ -1,6 +1,6 @@
 # 0032: A sixth tool, `upload_file`, sends the files of agents to a media library by a signed URL
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-11-25
 - Issue: [#303](https://github.com/folkloreinc/laravel-panneau/issues/303)
 - Amends: [0025](0025-five-tools-read-first.md)

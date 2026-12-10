@@ -1,6 +1,6 @@
 # 0020: OAuth providers with Socialite, linked to users by their verified email
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-11-03
 - Issue: [#34](https://github.com/folkloreinc/laravel-panneau/issues/34), [folkloreinc/panneau-js#5](https://github.com/folkloreinc/panneau-js/issues/5)
 

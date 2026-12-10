@@ -1,6 +1,6 @@
 # 0024: Aggregates computed in memory are opt-in, bounded and rate-limited
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-11-19
 - Issue: [#247](https://github.com/folkloreinc/laravel-panneau/issues/247)
 

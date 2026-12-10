@@ -1,6 +1,6 @@
 # 0017: Two-factor authentication on Fortify's trait and actions, required by config, ability or role
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-11-03
 - Issue: [#160](https://github.com/folkloreinc/laravel-panneau/issues/160), [folkloreinc/panneau-js#203](https://github.com/folkloreinc/panneau-js/issues/203)
 

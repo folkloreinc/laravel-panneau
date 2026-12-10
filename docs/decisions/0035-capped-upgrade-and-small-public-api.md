@@ -1,6 +1,6 @@
 # 0035: The upgrade from 1.x is capped, and the public API of 5.0 is small
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-02
 - Amends: [0013](0013-upgrade-from-1x.md)
 - Issues: [#345](https://github.com/folkloreinc/laravel-panneau/issues/345), [#348](https://github.com/folkloreinc/laravel-panneau/issues/348), [#386](https://github.com/folkloreinc/laravel-panneau/issues/386)

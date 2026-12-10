@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-10-29
 - Issues: [#114](https://github.com/folkloreinc/laravel-panneau/issues/114), [#115](https://github.com/folkloreinc/laravel-panneau/issues/115)
+- Amended by: [0035](0035-capped-upgrade-and-small-public-api.md): the upgrade converts only the patterns of projects being migrated
 
 ## Context
 

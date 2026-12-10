@@ -1,6 +1,6 @@
 # 0029: The connections of the account, and the agents key of the definition
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-11-24
 - Amends: [0022](0022-agents-on-laravel-mcp-and-laravel-ai.md), [0026](0026-agents-as-built.md), [0028](0028-oauth-for-the-mcp-server.md)
 

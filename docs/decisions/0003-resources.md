@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-14
+- Note: 2026-12-10, [below](#note-2026-12-10): `jsonResource()` and the `laravel-folklore` adapter
 
 ## Context
 
@@ -48,3 +49,8 @@
 - **`laravel-folklore` drops its dependency on Panneau's contracts.** Its Panneau integration becomes a plugin that registers the `Entities` adapter and the Folklore fields.
 - **Eloquent-only projects** can start with `model()` and move to a repository later, without changing their fields or actions.
 - **Rector rules** convert the static properties of v1 resources.
+
+## Note (2026-12-10)
+
+- **`jsonResource()` isn't built.** A resource serializes its items with `toItem()`, which gets the fields a list reads, `toItem(object $item, ?array $names = null)` ([#424](https://github.com/folkloreinc/laravel-panneau/issues/424)). A 1.x `$jsonResource` becomes a `toItem()` that resolves it (see the [migration guide](../migration.md)).
+- **The `laravel-folklore` adapter** lists through `queryEntities()` and its typed query, not `get()`, and its version is a hash of the model's raw attributes, not `updated_at`. See "Adapters" in [architecture.md](../architecture.md#repositories).

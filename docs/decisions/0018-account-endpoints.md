@@ -1,6 +1,6 @@
 # 0018: The account is saved by Fortify's profile and password actions
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-11-03
 - Issue: [#161](https://github.com/folkloreinc/laravel-panneau/issues/161), [folkloreinc/panneau-js#204](https://github.com/folkloreinc/panneau-js/issues/204)
 

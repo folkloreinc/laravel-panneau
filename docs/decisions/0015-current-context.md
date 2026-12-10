@@ -1,6 +1,6 @@
 # 0015: The context is checked param by param, through the repositories, on every request
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-11-03
 - Issue: [#147](https://github.com/folkloreinc/laravel-panneau/issues/147), [folkloreinc/panneau-js#182](https://github.com/folkloreinc/panneau-js/issues/182)
 

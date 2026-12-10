@@ -1,6 +1,6 @@
 # 0036: One command for the users of an admin, on the guard's user provider and Fortify's actions
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-04
 - Issue: [#409](https://github.com/folkloreinc/laravel-panneau/issues/409)
 - Amended by: [0041](0041-users-that-are-not-eloquent-models.md), for users that aren't Eloquent models: listing and deleting go through a `UserStore`, and the site's actions get any user

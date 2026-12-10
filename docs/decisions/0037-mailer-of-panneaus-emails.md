@@ -1,6 +1,6 @@
 # 0037: Panneau's emails go through the site's mailer, or one of their own, and say when they go nowhere
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-04
 - Issue: [#410](https://github.com/folkloreinc/laravel-panneau/issues/410)
 

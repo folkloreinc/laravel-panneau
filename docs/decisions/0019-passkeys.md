@@ -1,6 +1,6 @@
 # 0019: Passkeys on laravel/passkeys
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-11-03
 - Issue: [#163](https://github.com/folkloreinc/laravel-panneau/issues/163), [folkloreinc/panneau-js#206](https://github.com/folkloreinc/panneau-js/issues/206)
 
