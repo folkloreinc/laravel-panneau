@@ -1284,6 +1284,9 @@
                 "primary": {
                     "type": "boolean"
                 },
+                "control": {
+                    "type": "boolean"
+                },
                 "column": {
                     "type": "string",
                     "minLength": 1

@@ -5321,7 +5321,7 @@
                         "type": "string"
                     },
                     "panel": {
-                        "description": "`sidebar`: the panel it is, by name: a built-in panel (`save`, `errors`, `publication`, `actions`) or one provided by a plugin. Without its component, the node renders its children.",
+                        "description": "`sidebar`: the panel it is, by name: a built-in panel (`save`, `errors`, `publication`, `actions`, `usages`) or one provided by a plugin. Without its component, the node renders its children.",
                         "type": "string",
                         "minLength": 1
                     },
@@ -5440,6 +5440,10 @@
                     "default": {},
                     "primary": {
                         "description": "Shown first, in the toolbar of the list. The others are behind \"More filters\". Without any filter that sets it, the first 3 are shown first. `false` always puts a filter behind \"More filters\". A filter with a value always shows it, as a chip.",
+                        "type": "boolean"
+                    },
+                    "control": {
+                        "description": "`false`: no control in the toolbar of the list, nor behind \"More filters\". Its value still applies, set by a link or the URL, and shows as a chip that removes it (decision 0129). Defaults to `true`.",
                         "type": "boolean"
                     },
                     "column": {

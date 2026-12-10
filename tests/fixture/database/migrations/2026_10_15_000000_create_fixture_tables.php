@@ -107,6 +107,11 @@ return new class extends Migration
             $table->foreignId('tag_id');
         });
 
+        Schema::create('taggables', function (Blueprint $table) {
+            $table->foreignId('tag_id');
+            $table->morphs('taggable');
+        });
+
         Schema::create('documents', function (Blueprint $table) {
             $table->id();
             $table->string('uid')->unique();
@@ -176,6 +181,7 @@ return new class extends Migration
         Schema::dropIfExists('articles');
         Schema::dropIfExists('assets');
         Schema::dropIfExists('documents');
+        Schema::dropIfExists('taggables');
         Schema::dropIfExists('post_tag');
         Schema::dropIfExists('entries');
         Schema::dropIfExists('pages');
