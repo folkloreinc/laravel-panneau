@@ -6,6 +6,12 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
+## [5.0.0-alpha.44] - 2026-12-10
+
+Goes with `@panneau/*` `5.0.0-alpha.72` or later, as 5.0.0-alpha.43 does. `maxRows` is read from 5.0.0-alpha.71: an earlier one refuses a definition with a table of more than 8 rows.
+
+A dashboard table can have more than 8 rows, or as many as its author gives it.
+
 ### Added
 
 - `TableWidget::maxRows(?int)`, the most rows of a dashboard `table`, on resources (`rows()`) or in its data (`using()`) (#431, folkloreinc/panneau-js decision 0128): 8 (`Widget::TABLE_MAX_ROWS`) without it, as before; a positive number to raise or lower it; `null` for no limit, leaving the size of the table to its author. `"maxRows"` in the settings of the table, left out at 8, so existing definitions don't change. Raise it only once the app is on `@panneau/*` 5.0.0-alpha.71 or later: an earlier one refuses a whole definition with a table of more than 8 `rows` (the admin doesn't load), and draws the error of a table whose data has more than 8 rows. The rows of `rows()` are now counted when the definition is built, so `rows()` and `maxRows()` go in any order: a table of more than 8 rows without `maxRows()` throws there rather than at `rows()`, with the same `InvalidArgumentException`.
@@ -800,7 +806,8 @@ Goes with `@panneau/*` `5.0.0-alpha.1`. A rewrite: the reference implementation 
 - Contract tests against the protocol's OpenAPI document, and its conformance kit in CI (#67, #68).
 - `php artisan panneau:install`, and the admin page with its JS entry (#69, #70, #71, #72).
 
-[Unreleased]: https://github.com/folkloreinc/laravel-panneau/compare/v5.0.0-alpha.43...v5.x
+[Unreleased]: https://github.com/folkloreinc/laravel-panneau/compare/v5.0.0-alpha.44...v5.x
+[5.0.0-alpha.44]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.44
 [5.0.0-alpha.43]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.43
 [5.0.0-alpha.42]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.42
 [5.0.0-alpha.41]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.41
