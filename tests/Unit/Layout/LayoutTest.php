@@ -73,6 +73,33 @@ class LayoutTest extends TestCase
         $this->assertSame(['published', 'publishedAt'], $publication->fieldNames());
     }
 
+    public function test_collapsed_and_collapsible_sidebar_panels(): void
+    {
+        // Collapsible and expanded by default: neither is sent.
+        $this->assertSame(
+            ['type' => 'sidebar', 'panel' => 'usages', 'label' => 'Used in', 'children' => []],
+            Sidebar::panel('usages', 'Used in')->collapsible()->collapsed(false)->toDefinition(),
+        );
+        $this->assertSame(
+            ['type' => 'sidebar', 'panel' => 'usages', 'label' => 'Used in', 'collapsed' => true, 'children' => []],
+            Sidebar::panel('usages', 'Used in')->collapsed()->toDefinition(),
+        );
+        $this->assertSame(
+            ['type' => 'sidebar', 'label' => 'Files', 'collapsible' => false, 'children' => []],
+            Sidebar::make()->label('Files')->collapsible(false)->toDefinition(),
+        );
+
+        // The last call wins: a collapsed panel is collapsible, and one that isn't starts expanded.
+        $this->assertSame(
+            ['type' => 'sidebar', 'label' => 'Files', 'collapsed' => true, 'children' => []],
+            Sidebar::make()->label('Files')->collapsible(false)->collapsed()->toDefinition(),
+        );
+        $this->assertSame(
+            ['type' => 'sidebar', 'label' => 'Files', 'collapsible' => false, 'children' => []],
+            Sidebar::make()->label('Files')->collapsed()->collapsible(false)->toDefinition(),
+        );
+    }
+
     public function test_components_with_children_and_the_publication(): void
     {
         $this->assertSame(

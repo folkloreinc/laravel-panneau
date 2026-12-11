@@ -12,12 +12,14 @@ namespace Panneau\Layout;
  * other resources whose `resource` is the item's. `props(['sources' => [...]])` keeps some, in
  * its order: `articles`, or `articles:author_id` for one filter.
  *
- * The protocol's `collapsible` and `collapsed` aren't set here yet.
+ * A panel with a label can be collapsed by the user, and the browser remembers it: `collapsed()`
+ * starts it collapsed, `collapsible(false)` keeps it expanded. A panel without a label doesn't
+ * collapse.
  *
  * ```php
  * Sidebar::panel('save');
  * Sidebar::panel('publication', 'Publication', [Field::make('published_at')]);
- * Sidebar::panel('usages', 'Used in')->props(['sources' => ['articles:author_id']]);
+ * Sidebar::panel('usages', 'Used in')->props(['sources' => ['articles:author_id']])->collapsed();
  * ```
  */
 final class Sidebar extends Container
@@ -30,6 +32,10 @@ final class Sidebar extends Container
      * @var array<string, mixed>
      */
     private array $props = [];
+
+    private bool $collapsible = true;
+
+    private bool $collapsed = false;
 
     /**
      * @param  list<Node>  $children
@@ -79,12 +85,43 @@ final class Sidebar extends Container
         return $this;
     }
 
+    /**
+     * Whether the user can collapse the panel, which a panel with a label can by default. With
+     * `false`, it stays expanded, under its title: `"collapsible": false`, and it no longer starts
+     * collapsed.
+     */
+    public function collapsible(bool $collapsible = true): self
+    {
+        $this->collapsible = $collapsible;
+        if (! $collapsible) {
+            $this->collapsed = false;
+        }
+
+        return $this;
+    }
+
+    /**
+     * Starts the panel collapsed, until the user expands it: `"collapsed": true`. It makes the
+     * panel collapsible. The browser then remembers the user's choice.
+     */
+    public function collapsed(bool $collapsed = true): self
+    {
+        $this->collapsed = $collapsed;
+        if ($collapsed) {
+            $this->collapsible = true;
+        }
+
+        return $this;
+    }
+
     protected function properties(): array
     {
         return array_filter([
             'panel' => $this->panel,
             'label' => $this->label,
             'props' => count($this->props) > 0 ? $this->props : null,
+            'collapsible' => $this->collapsible ? null : false,
+            'collapsed' => $this->collapsed ?: null,
         ], fn (mixed $value): bool => $value !== null);
     }
 }
