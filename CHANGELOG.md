@@ -6,6 +6,12 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
+## [5.0.0-alpha.45] - 2026-12-11
+
+Goes with `@panneau/*` `5.0.0-alpha.72` or later, as 5.0.0-alpha.44 does: 5.0.0-alpha.72 already reads `collapsed` and `collapsible` on a panel of a sidebar.
+
+A panel of a form's sidebar can start collapsed, or stay expanded under its title.
+
 ### Added
 
 - `Sidebar::collapsed()` and `Sidebar::collapsible(false)`, the protocol's `collapsed` and `collapsible` on a panel of a form's sidebar (#442): `collapsed()` starts a panel with a label collapsed, until the user expands it, such as a `usages` panel, which reads nothing while it is collapsed; `collapsible(false)` keeps it expanded under its title. They are sent only when they differ from the defaults (`"collapsed": true`, `"collapsible": false`), and the last call wins. `@panneau/*` already reads both.
@@ -810,7 +816,8 @@ Goes with `@panneau/*` `5.0.0-alpha.1`. A rewrite: the reference implementation 
 - Contract tests against the protocol's OpenAPI document, and its conformance kit in CI (#67, #68).
 - `php artisan panneau:install`, and the admin page with its JS entry (#69, #70, #71, #72).
 
-[Unreleased]: https://github.com/folkloreinc/laravel-panneau/compare/v5.0.0-alpha.44...v5.x
+[Unreleased]: https://github.com/folkloreinc/laravel-panneau/compare/v5.0.0-alpha.45...v5.x
+[5.0.0-alpha.45]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.45
 [5.0.0-alpha.44]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.44
 [5.0.0-alpha.43]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.43
 [5.0.0-alpha.42]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.42
