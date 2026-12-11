@@ -167,3 +167,4 @@ The field rules apply to chains that make a 1.x field, or a field of the project
 2. **Check the public ids.** The repository's `id()` decides them. Folklore repositories keep their current ids.
 3. **Delete the backups** (`*.1x.bak`) once the project works.
 4. **Run the project's tests,** and check every resource page in the browser.
+5. **Finish the admin** with the conventions of [admin-checklist.md](admin-checklist.md): a dashboard as the home page, the brand's theme and logo, an icon per resource, switches, the publication aside, tabs for long forms, the item's address and a view action. A migrated admin that works isn't finished without them.
