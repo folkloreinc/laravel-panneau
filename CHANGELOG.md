@@ -6,6 +6,10 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
+### Added
+
+- `Sidebar::collapsed()` and `Sidebar::collapsible(false)`, the protocol's `collapsed` and `collapsible` on a panel of a form's sidebar (#442): `collapsed()` starts a panel with a label collapsed, until the user expands it, such as a `usages` panel, which reads nothing while it is collapsed; `collapsible(false)` keeps it expanded under its title. They are sent only when they differ from the defaults (`"collapsed": true`, `"collapsible": false`), and the last call wins. `@panneau/*` already reads both.
+
 ## [5.0.0-alpha.44] - 2026-12-10
 
 Goes with `@panneau/*` `5.0.0-alpha.72` or later, as 5.0.0-alpha.43 does. `maxRows` is read from 5.0.0-alpha.71: an earlier one refuses a definition with a table of more than 8 rows.
