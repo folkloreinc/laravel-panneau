@@ -18,6 +18,7 @@ This folder covers the Laravel side.
 | [current-state.md](current-state.md) | Audit of `laravel-panneau` v1.3 and v1.4 before Panneau 5 (2026-10-14) |
 | [architecture.md](architecture.md) | How the package implements the protocol: resources, fields, HTTP layer, auth, media, install |
 | [migration.md](migration.md) | Laravel steps to migrate a project from v1 |
+| [admin-checklist.md](admin-checklist.md) | The conventions of a complete admin (dashboard, icons, switches, publication aside, tabs, view action…), with the PHP that declares them and when each applies |
 | [panels.md](panels.md) | Several panels in one app: declaring a panel, what it inherits, its routes, who gets in |
 | [mcp.md](mcp.md) | Setting up the MCP server of the agents in an existing project, with Sanctum or Passport, and troubleshooting |
 | [public-api-proposal.md](public-api-proposal.md) | Decided for #345, implemented in 5.0.0-alpha.35 and 5.0.0-alpha.36: which members of the field classes and `ItemSerializer` are public API at 5.0, with decision 0034 |
