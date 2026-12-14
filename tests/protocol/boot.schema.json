@@ -1480,7 +1480,8 @@
                                     "show",
                                     "edit",
                                     "duplicate",
-                                    "delete"
+                                    "delete",
+                                    "visit"
                                 ]
                             }
                         },
@@ -1500,7 +1501,8 @@
                             "id": {
                                 "enum": [
                                     "show",
-                                    "edit"
+                                    "edit",
+                                    "visit"
                                 ]
                             }
                         },
@@ -1529,7 +1531,8 @@
                                 "not": {
                                     "enum": [
                                         "show",
-                                        "edit"
+                                        "edit",
+                                        "visit"
                                     ]
                                 }
                             }

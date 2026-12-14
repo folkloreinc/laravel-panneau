@@ -808,7 +808,7 @@
             ],
             "get": {
                 "operationId": "getItemHeader",
-                "description": "The header of an item (decision 0123): the light read of the page of an item for a resource with `\"open\": \"show\"` and `\"show\": { \"fields\": false }`, for an item that is costly to read whole. The item with only `id`, `version`, `abilities`, its type, the field of `itemTitle`, and the fields that the `url` of the resource's `link` actions name (`getItemHeaderKeys()`). Found and authorized as for `GET /resources/{resource}/{id}`, with the same `404` and `403`.",
+                "description": "The header of an item (decision 0123): the light read of the page of an item for a resource with `\"open\": \"show\"` and `\"show\": { \"fields\": false }`, for an item that is costly to read whole. The item with only `id`, `version`, `abilities`, its type, its `siteUrl` (decision 0131), the field of `itemTitle`, and the fields that the `url` of the resource's `link` actions name (`getItemHeaderKeys()`). Found and authorized as for `GET /resources/{resource}/{id}`, with the same `404` and `403`.",
                 "responses": {
                     "200": {
                         "description": "The header of the item.",
@@ -5276,6 +5276,17 @@
                 "additionalProperties": {},
                 "description": "The `settings` of a `select` field."
             },
+            "NumberSettings": {
+                "type": "object",
+                "properties": {
+                    "grouping": {
+                        "description": "With `false`, the number has no thousands separator, in the form and in lists: a year reads `2026`, not `2,026`. Defaults to `true`, the grouping of the user's locale.",
+                        "type": "boolean"
+                    }
+                },
+                "additionalProperties": {},
+                "description": "The `settings` of a `number` field: how its value is written."
+            },
             "RepeaterSettings": {
                 "type": "object",
                 "properties": {
@@ -5420,7 +5431,7 @@
                     "type": {
                         "type": "string",
                         "minLength": 1,
-                        "description": "Built-in: `text`, `select`, `toggle`, `date`, `date-range`, `relation`. A `date-range` value is the bounds of a range: `filter[id][from]` and `filter[id][to]`, days (`2026-01-31`), both inclusive and both optional."
+                        "description": "Built-in: `text`, `select`, `toggle`, `date`, `date-range`, `relation`. A `toggle` is on with `filter[id]=true` (clients also read `1`, `on` and `yes` as on) and off without it. A `date-range` value is the bounds of a range: `filter[id][from]` and `filter[id][to]`, days (`2026-01-31`), both inclusive and both optional."
                     },
                     "label": {
                         "type": "string"
@@ -5649,7 +5660,7 @@
                         "minLength": 1
                     },
                     "label": {
-                        "description": "Required, except for the built-in item actions (`show`, `edit`, `duplicate`, `delete`), which the client labels in its locale.",
+                        "description": "Required, except for the built-in item actions (`show`, `edit`, `duplicate`, `delete`, `visit`), which the client labels in its locale.",
                         "type": "string"
                     },
                     "icon": {
@@ -5750,7 +5761,8 @@
                                         "show",
                                         "edit",
                                         "duplicate",
-                                        "delete"
+                                        "delete",
+                                        "visit"
                                     ]
                                 }
                             },
@@ -5770,7 +5782,8 @@
                                 "id": {
                                     "enum": [
                                         "show",
-                                        "edit"
+                                        "edit",
+                                        "visit"
                                     ]
                                 }
                             },
@@ -5799,7 +5812,8 @@
                                     "not": {
                                         "enum": [
                                             "show",
-                                            "edit"
+                                            "edit",
+                                            "visit"
                                         ]
                                     }
                                 }
@@ -7864,6 +7878,18 @@
                         "description": "In a resource with `types`: the id of the item's type (decision 0077). Set when the item is created; updates ignore it.",
                         "type": "string",
                         "minLength": 1
+                    },
+                    "siteUrl": {
+                        "description": "The absolute URL of the page of the item on the site, which the built-in action `visit` opens in a new tab, or `null` (or left out) for an item without a page (decision 0131). Read-only: clients never send it.",
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "minLength": 1
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
                     }
                 },
                 "required": [
@@ -8863,6 +8889,18 @@
                         "description": "In a resource with `types`: the id of the item's type (decision 0077). Set when the item is created; updates ignore it.",
                         "type": "string",
                         "minLength": 1
+                    },
+                    "siteUrl": {
+                        "description": "The absolute URL of the page of the item on the site, which the built-in action `visit` opens in a new tab, or `null` (or left out) for an item without a page (decision 0131). Read-only: clients never send it.",
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "minLength": 1
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
                     },
                     "media": {
                         "$ref": "#/components/schemas/MediaInfo"
