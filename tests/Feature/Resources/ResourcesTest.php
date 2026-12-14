@@ -180,6 +180,7 @@ class ResourcesTest extends TestCase
                 }
             },
             ClientAction::make('show')->component('show-modal'),
+            ClientAction::make('visit')->component('visit-modal'),
         ];
         foreach ($actions as $action) {
             $this->app->forgetInstance(ResourceRegistry::class);

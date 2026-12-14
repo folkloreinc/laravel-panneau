@@ -20,9 +20,10 @@ use Panneau\Contracts\ActionDeclaration;
 abstract class BuiltInLink implements ActionDeclaration
 {
     /**
-     * The ids reserved for the built-in links: only `link` actions can have them.
+     * The ids reserved for the built-in links: only `link` actions can have them. `visit` opens
+     * the item's page on the site (`Resource::siteUrl()`), with no declaration.
      */
-    public const IDS = ['show', 'edit'];
+    public const IDS = ['show', 'edit', 'visit'];
 
     protected ?string $label = null;
 

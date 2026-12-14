@@ -50,6 +50,12 @@ abstract class Resource
     public const ITEM_TYPE = 'type';
 
     /**
+     * The key of an item that holds the URL of its page on the site (`siteUrl()`). Reserved: no
+     * field can have that name.
+     */
+    public const SITE_URL = 'siteUrl';
+
+    /**
      * The fields of an item.
      *
      * @return list<Field>
@@ -173,6 +179,22 @@ abstract class Resource
      * selected relation (panneau-js decision 0067), such as the URL of a page. Its value is text.
      */
     public function itemSubtitle(): ?string
+    {
+        return null;
+    }
+
+    /**
+     * The URL of the item's page on the site, as the public sees it, or null for an item without
+     * a page: a draft, an unpublished item, a type of item with no page. Items carry it as
+     * `siteUrl` in lists, when read alone and in their header, whatever fields are asked for,
+     * and the app shows a "View on site" action (`visit`) on the items that have one, which
+     * opens it in a new tab (panneau-js decision 0131). Null by default: no item has a page, and
+     * no action shows.
+     *
+     * An absolute URL (`url()`, `route()`), in the locale of the request. It is read for every
+     * item of a list: read what it needs from the item, without a query per item.
+     */
+    public function siteUrl(object $item): ?string
     {
         return null;
     }
@@ -399,6 +421,11 @@ abstract class Resource
     protected function buildAllFields(): array
     {
         $fields = $this->declaredFields();
+        foreach ($fields as $field) {
+            if ($field->name() === self::SITE_URL) {
+                throw new LogicException(sprintf('The resource "%s" has a field "siteUrl": the key holds the URL of the item\'s page on the site, from siteUrl().', $this->id()));
+            }
+        }
         // The fields for some types only go to those types (onlyForTypes(), exceptForTypes())
         $shared = array_values(array_filter($fields, fn (Field $field): bool => ! self::isForSomeTypes($field)));
         if (count($shared) !== count($fields) && ! $this->hasTypes()) {
@@ -481,6 +508,7 @@ abstract class Resource
                 $name = $field->name();
                 $problem = match (true) {
                     $name === self::ITEM_TYPE => 'it holds the type of the item',
+                    $name === self::SITE_URL => 'it holds the URL of the item\'s page on the site, from siteUrl()',
                     in_array($name, $names, true) => 'the resource has a field of that name',
                     isset($own[$name]) => 'the type has two fields of that name',
                     default => null,
@@ -723,7 +751,7 @@ abstract class Resource
 
     /**
      * The values of an item, keyed by field name. Panneau adds `id`, `version` and
-     * `abilities`, and `type` in a resource with types. By default, the declared fields are read
+     * `abilities`, `type` in a resource with types, and `siteUrl` (`siteUrl()`). By default, the declared fields are read
      * from the item, with those of its type, and nothing else.
      *
      * `$names` are the fields a list reads (those it asked for, with the item's title and image,
