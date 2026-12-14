@@ -138,6 +138,20 @@ class FieldTest extends TestCase
         $this->assertSame('x', Text::make('key')->secret()->resolve((object) ['key' => 'x']));
     }
 
+    public function test_a_boolean_as_a_switch(): void
+    {
+        $this->assertSame(['name' => 'published', 'type' => 'boolean'], Boolean::make('published')->toDefinition());
+        $this->assertSame(
+            ['name' => 'published', 'type' => 'boolean', 'settings' => ['widget' => 'switch']],
+            Boolean::make('published')->switch()->toDefinition(),
+        );
+        $this->assertSame(['widget' => 'checkbox'], Boolean::make('consent')->switch(false)->toDefinition()['settings']);
+        $this->assertSame(
+            ['size' => 'large', 'widget' => 'switch'],
+            Boolean::make('featured')->settings(['size' => 'large'])->switch()->toDefinition()['settings'],
+        );
+    }
+
     public function test_a_write_only_text(): void
     {
         $field = Text::make('key')->secret()->writeOnly();

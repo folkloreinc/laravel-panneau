@@ -133,13 +133,13 @@ in the newsletter) is a switch. A checkbox stays for a choice among others (a li
 a statement the user agrees to ("Invite the director").
 
 ```php
-Boolean::make('available')->label(__('Available'))->settings(['widget' => 'switch']);
+Boolean::make('available')->label(__('Available'))->switch();
 ```
 
-A site with many of them can keep this in a field of its own (`class Toggle extends Boolean`,
-which sets the setting in its constructor), until `Boolean` has a builder for it
-([#446](https://github.com/folkloreinc/laravel-panneau/issues/446)). Blocks count too: the
-on/off settings of a block (shuffle, numbered list) are switches.
+`switch()` writes `"settings": { "widget": "switch" }`. A `Boolean` without it stays a checkbox:
+the default is the client's, and a consent keeps it. A site that wrote its own field for this
+(`class Toggle extends Boolean`) can replace it with `Boolean::make()->switch()`. Blocks count too:
+the on/off settings of a block (shuffle, numbered list) are switches.
 
 ## The publication aside
 

@@ -180,6 +180,7 @@ class DefinitionBuilderTest extends TestCase
             'label' => 'Title',
             'rules' => [['rule' => 'required'], ['rule' => 'max', 'value' => 120]],
         ], $fields['title']);
+        $this->assertSame(['name' => 'featured', 'type' => 'boolean', 'settings' => ['widget' => 'switch']], $fields['featured']);
         $this->assertTrue($fields['subtitle']['localized']);
         $this->assertSame([
             ['value' => 'draft', 'label' => 'Draft'],
