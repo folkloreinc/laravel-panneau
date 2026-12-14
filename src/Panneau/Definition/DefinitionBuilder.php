@@ -581,9 +581,11 @@ final class DefinitionBuilder
      * The agents of the user (decision 0029): the absolute URL of the MCP server, without the
      * prefix of a context, when `panneau.agents.mcp.enabled` is on, `Panneau::mcpRoutes()`
      * registered it, and the user passes `usePanneauAgents` when the project defines it, with
-     * `tokens`: whether the account can make a personal token for it. Null otherwise.
+     * `tokens`: whether the account can make a personal token for it, `oauth` when the server
+     * accepts OAuth, and `helpUrl`, the site's own instructions to connect an agent, when
+     * `panneau.agents.mcp.help_url` is set (panneau-js decision 0135). Null otherwise.
      *
-     * @return array{mcp: array{url: string, tokens: bool}}|null
+     * @return array{mcp: array{url: string, tokens: bool, oauth?: true, helpUrl?: string}}|null
      */
     public function agents(Authenticatable $user): ?array
     {
@@ -599,10 +601,32 @@ final class DefinitionBuilder
             return null;
         }
 
-        return ['mcp' => [
+        $mcp = [
             'url' => $this->app->make(UrlGenerator::class)->route('panneau.mcp', [], true),
             'tokens' => $this->app->make(Connections::class)->canCreateTokens($user),
-        ]];
+        ];
+        // Absent means false: only sent when the server accepts OAuth
+        if ($this->acceptsOAuth($router)) {
+            $mcp['oauth'] = true;
+        }
+        $help = $this->config->get('panneau.agents.mcp.help_url');
+        if (is_string($help) && trim($help) !== '') {
+            $mcp['helpUrl'] = trim($help);
+        }
+
+        return ['mcp' => $mcp];
+    }
+
+    /**
+     * Whether the MCP server accepts OAuth: `panneau.agents.mcp.oauth.enabled` made
+     * `Panneau::mcpRoutes()` register the routes a client needs to connect with the address
+     * alone: the metadata, the registration of the client, and Passport's authorization and
+     * token. Both, since the routes of laravel/mcp can be another server's.
+     */
+    private function acceptsOAuth(Router $router): bool
+    {
+        return $this->config->get('panneau.agents.mcp.oauth.enabled') === true
+            && $router->has(['mcp.oauth.protected-resource.nested', 'mcp.oauth.register', 'passport.authorizations.authorize', 'passport.token']);
     }
 
     public function apiBaseUrl(): string

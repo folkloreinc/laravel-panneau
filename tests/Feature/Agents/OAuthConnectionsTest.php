@@ -2,6 +2,7 @@
 
 namespace Panneau\Tests\Feature\Agents;
 
+use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Laravel\Passport\ClientRepository;
@@ -130,7 +131,7 @@ class OAuthConnectionsTest extends OAuthTestCase
 
         $this->getJson('/panneau/api/definition')
             ->assertOk()
-            ->assertJsonPath('agents.mcp', ['url' => 'http://localhost/panneau/mcp', 'tokens' => false]);
+            ->assertJsonPath('agents.mcp', ['url' => 'http://localhost/panneau/mcp', 'tokens' => false, 'oauth' => true]);
         $this->postJson('/panneau/api/account/connections/tokens', ['name' => 'Claude'])
             ->assertStatus(409)
             ->assertJsonPath('type', 'about:blank')
@@ -149,5 +150,34 @@ class OAuthConnectionsTest extends OAuthTestCase
 
         $this->getJson('/panneau/api/definition')->assertOk()->assertJsonPath('agents.mcp.tokens', false);
         $this->postJson('/panneau/api/account/connections/tokens', ['name' => 'Claude'])->assertStatus(409);
+    }
+
+    public function test_the_definition_says_the_server_accepts_oauth(): void
+    {
+        $this->signIn($this->createOAuthUser());
+
+        $this->getJson('/panneau/api/definition')->assertOk()->assertJsonPath('agents.mcp.oauth', true);
+
+        // OAuth turned off after the routes were registered: not sent
+        $this->app['config']->set('panneau.agents.mcp.oauth.enabled', false);
+        $this->getJson('/panneau/api/definition')->assertOk()->assertJsonMissingPath('agents.mcp.oauth');
+    }
+
+    public function test_without_the_routes_of_oauth_the_definition_says_nothing(): void
+    {
+        // Passport's authorization is gone, as with Passport::ignoreRoutes()
+        $routes = new RouteCollection;
+        foreach ($this->app['router']->getRoutes()->getRoutes() as $route) {
+            if (! str_starts_with((string) $route->getName(), 'passport.')) {
+                $routes->add($route);
+            }
+        }
+        $this->app['router']->setRoutes($routes);
+        $this->signIn($this->createOAuthUser());
+
+        $this->getJson('/panneau/api/definition')
+            ->assertOk()
+            ->assertJsonPath('agents.mcp.url', 'http://localhost/panneau/mcp')
+            ->assertJsonMissingPath('agents.mcp.oauth');
     }
 }

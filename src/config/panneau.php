@@ -473,6 +473,10 @@ return [
                 // Days until a refresh token expires. Null: Passport's own.
                 'refresh_token_lifetime' => null,
             ],
+            // The site's own instructions to connect an agent, a path or an absolute URL. Set,
+            // the "How to connect" section of the account page links to it instead of the
+            // app's steps for each client. Null: the app's steps.
+            'help_url' => null,
         ],
 
         // Calls per minute for a user, through the `panneau-agents` rate limiter. Over it, a 429
