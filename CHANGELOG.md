@@ -6,10 +6,16 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
+## [5.0.0-alpha.47] - 2026-12-14
+
+Goes with `@panneau/*` `5.0.0-alpha.76` or later, which runs guided flows, shows the help of a resource and reads how to connect an agent. An earlier one still works: it ignores the flows, the help, `agents.mcp.oauth` and `agents.mcp.helpUrl`.
+
+Tasks in several steps that the server drives, the help of a resource behind a button, and the site's own instructions to connect an agent.
+
 ### Added
 
-- Guided flows ([panneau-js decision 0132](https://github.com/folkloreinc/panneau-js/blob/v5.x/docs/decisions/0132-guided-flows.md), [decisions/0042](docs/decisions/0042-guided-flows.md)): tasks in several steps that the server drives, registered with `Panneau::flows()`. A `Flow` lists `ResourceStep`s, which create, update or collect an item through its resource (its rules, repository, hooks and policy), and `FlowStep`s of the site's own. Runs are stored in `panneau_flow_runs` (`vendor:publish --tag=panneau-flows-migrations`), belong to their user, and expire after `panneau.flows.lifetime`; `panneau:expire-flow-runs` cancels the expired ones. A flow starts from `Widget::flow()`, `MenuItem::flow()`, `Resource::createFlows()` or a `FlowAction`. Off by default: `panneau.flows.enabled`. Needs the `@panneau/*` version with the decision; an earlier one ignores `flows`, `createFlows`, the `flow` menu entries and widgets, and doesn't know the `flow` kind of action.
-- `Resource::help(): ?string`, the protocol's `help` of a resource ([panneau-js decision 0134](https://github.com/folkloreinc/panneau-js/blob/v5.x/docs/decisions/0134-the-help-of-a-resource.md)): how the resource works, for the people who use it, in plain text with paragraphs and `- ` lists. `@panneau/*` from the version with the decision shows it behind a help button in the header of the list and of the form; an earlier one ignores it. Null, the default, sends nothing.
+- Guided flows ([panneau-js decision 0132](https://github.com/folkloreinc/panneau-js/blob/v5.x/docs/decisions/0132-guided-flows.md), [decisions/0042](docs/decisions/0042-guided-flows.md)): tasks in several steps that the server drives, registered with `Panneau::flows()`. A `Flow` lists `ResourceStep`s, which create, update or collect an item through its resource (its rules, repository, hooks and policy), and `FlowStep`s of the site's own. Runs are stored in `panneau_flow_runs` (`vendor:publish --tag=panneau-flows-migrations`), belong to their user, and expire after `panneau.flows.lifetime`; `panneau:expire-flow-runs` cancels the expired ones. A flow starts from `Widget::flow()`, `MenuItem::flow()`, `Resource::createFlows()` or a `FlowAction`. Off by default: `panneau.flows.enabled`. Needs `@panneau/*` 5.0.0-alpha.76 or later; an earlier one ignores `flows`, `createFlows`, the `flow` menu entries and widgets, and doesn't know the `flow` kind of action.
+- `Resource::help(): ?string`, the protocol's `help` of a resource ([panneau-js decision 0134](https://github.com/folkloreinc/panneau-js/blob/v5.x/docs/decisions/0134-the-help-of-a-resource.md)): how the resource works, for the people who use it, in plain text with paragraphs and `- ` lists. `@panneau/*` 5.0.0-alpha.76 or later shows it behind a help button in the header of the list and of the form; an earlier one ignores it. Null, the default, sends nothing.
 - The definition says how to connect an agent (#456, [panneau-js decision 0135](https://github.com/folkloreinc/panneau-js/blob/v5.x/docs/decisions/0135-how-to-connect-an-agent.md)): `agents.mcp.oauth` is `true` when the MCP server accepts OAuth (`panneau.agents.mcp.oauth.enabled`, with the routes `Panneau::mcpRoutes()` registered for it), and `agents.mcp.helpUrl` is the new `panneau.agents.mcp.help_url`, the site's own instructions to connect an agent, a path or an absolute URL. Neither is sent otherwise. `@panneau/*` 5.0.0-alpha.76 or later reads them: the account page offers the steps of Claude's connectors with `oauth`, and links to `helpUrl` instead of its own steps; an earlier one ignores them.
 
 ## [5.0.0-alpha.46] - 2026-12-14
@@ -834,7 +840,8 @@ Goes with `@panneau/*` `5.0.0-alpha.1`. A rewrite: the reference implementation 
 - Contract tests against the protocol's OpenAPI document, and its conformance kit in CI (#67, #68).
 - `php artisan panneau:install`, and the admin page with its JS entry (#69, #70, #71, #72).
 
-[Unreleased]: https://github.com/folkloreinc/laravel-panneau/compare/v5.0.0-alpha.46...v5.x
+[Unreleased]: https://github.com/folkloreinc/laravel-panneau/compare/v5.0.0-alpha.47...v5.x
+[5.0.0-alpha.47]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.47
 [5.0.0-alpha.46]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.46
 [5.0.0-alpha.45]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.45
 [5.0.0-alpha.44]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.44
