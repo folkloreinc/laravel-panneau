@@ -40,7 +40,7 @@ final class ShowItemHeader
     ) {}
 
     /**
-     * The header of an item: only its `id`, `version`, `abilities`, its type, the field of its
+     * The header of an item: only its `id`, `version`, `abilities`, its type, its `siteUrl`, the field of its
      * title, and the fields that the URLs of the resource's actions name (`{slug}`), as
      * `getItemHeaderKeys()` of `@panneau/protocol` lists them, without the fields the user can't
      * see.
@@ -67,7 +67,7 @@ final class ShowItemHeader
         ));
 
         // The title and the image come with any field asked for: only the keys of the header
-        return array_intersect_key($data, array_flip(['id', 'version', 'abilities', Resource::ITEM_TYPE, ...$names]));
+        return array_intersect_key($data, array_flip(['id', 'version', 'abilities', Resource::ITEM_TYPE, Resource::SITE_URL, ...$names]));
     }
 
     /**

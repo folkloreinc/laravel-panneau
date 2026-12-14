@@ -127,11 +127,16 @@ final class ItemSerializer
             $values[MediaResource::MEDIA] = $resource->media($item);
         }
 
+        // The page of the item on the site, whatever the fields asked for (panneau-js decision
+        // 0131): left out for an item without one
+        $siteUrl = $resource->siteUrl($item);
+
         return [
             'id' => $repository->id($item),
             'version' => $repository->version($item),
             'abilities' => count($abilities) > 0 ? $abilities : (object) [],
-            ...array_diff_key($values, ['id' => true, 'version' => true, 'abilities' => true]),
+            ...($siteUrl !== null ? [Resource::SITE_URL => $siteUrl] : []),
+            ...array_diff_key($values, ['id' => true, 'version' => true, 'abilities' => true, Resource::SITE_URL => true]),
         ];
     }
 

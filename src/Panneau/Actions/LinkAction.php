@@ -50,9 +50,11 @@ final class LinkAction extends FluentAction
     public function toDefinition(): array
     {
         if ($this->url === null && $this->route === null) {
-            throw new LogicException(in_array($this->id, BuiltInLink::IDS, true)
-                ? sprintf('The link action "%s" needs a url() or a route(): the built-in one needs no declaration, and %s replaces it.', $this->id, $this->id === 'edit' ? EditAction::class : ShowAction::class)
-                : sprintf('The link action "%s" needs a url() or a route().', $this->id));
+            throw new LogicException(match ($this->id) {
+                'edit', 'show' => sprintf('The link action "%s" needs a url() or a route(): the built-in one needs no declaration, and %s replaces it.', $this->id, $this->id === 'edit' ? EditAction::class : ShowAction::class),
+                'visit' => 'The link action "visit" needs a url() or a route(): the built-in one needs no declaration, and opens the siteUrl() of the resource.',
+                default => sprintf('The link action "%s" needs a url() or a route().', $this->id),
+            });
         }
 
         return array_filter(

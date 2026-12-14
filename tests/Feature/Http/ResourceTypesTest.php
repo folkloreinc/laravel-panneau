@@ -398,6 +398,16 @@ class ResourceTypesTest extends HttpTestCase
                 fn (): array => [$type('event', [Text::make('type')])],
                 'The type "event" of the resource "invalid" has a field "type": it holds the type of the item.',
             ],
+            'a type field named siteUrl' => [
+                fn (): array => [Text::make('title')],
+                fn (): array => [$type('event', [Text::make('siteUrl')])],
+                'The type "event" of the resource "invalid" has a field "siteUrl": it holds the URL of the item\'s page on the site, from siteUrl().',
+            ],
+            'a field named siteUrl' => [
+                fn (): array => [Text::make('title'), Text::make('siteUrl')],
+                fn (): array => [],
+                'The resource "invalid" has a field "siteUrl": the key holds the URL of the item\'s page on the site, from siteUrl().',
+            ],
             'two fields of the same name' => [
                 fn (): array => [Text::make('title')],
                 fn (): array => [$type('event', [Text::make('date'), Text::make('date')])],

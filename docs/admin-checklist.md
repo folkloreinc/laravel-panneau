@@ -20,7 +20,7 @@ a few taxonomies.
 | [Publication aside](#the-publication-aside) | Status and settings in the aside of what gets published |
 | [Tabs and rows](#tabs-for-long-forms-rows-for-short-fields) | Long forms in tabs, short related fields side by side |
 | [Address](#the-items-address-on-the-site) | The item's URL, with a link to open it |
-| [View action](#a-view-action) | Opens the item's page on the site in a new tab |
+| [View on site](#view-on-site) | Opens the item's page on the site in a new tab |
 | [Filters and sorts](#filters-and-sorts) | The filters the dashboard links to, and a sort by date |
 | [Thumbnails](#thumbnails-in-lists-and-search) | The item's image in its list, the search and the pickers |
 | [Used in](#where-an-item-is-used) | What points to an item, in the aside of its form, collapsed |
@@ -225,45 +225,31 @@ leave it editable, with `from('title')` and `unique()`.
 A `Url` field with the item's path shows no link: the field only opens absolute URLs
 ([panneau-js#691](https://github.com/folkloreinc/panneau-js/issues/691)).
 
-## A view action
+## View on site
 
-**When.** Items with a page on the site get a "View" action, on the rows of the list and in the
-form, which opens the page in a new tab. Items without a page (taxonomies, places shown only
-inside other pages) don't.
+**When.** Items with a page on the site get a "View on site" action, on the rows of the list and in
+the header of the item, which opens the page in a new tab. Items without a page (taxonomies, places
+shown only inside other pages, drafts) don't.
 
-A link template encodes its values, so it can't take the item's URL
-([panneau-js#689](https://github.com/folkloreinc/panneau-js/issues/689)). Until the protocol has
-it, a route of the site redirects to the page, declared before the admin's routes:
+The resource gives the URL of the item's page, absolute, or null for an item without one; the app
+adds the action (`visit`) on the items that have one
+([panneau-js decision 0131](https://github.com/folkloreinc/panneau-js/blob/v5.x/docs/decisions/0131-the-page-of-an-item-on-the-site.md)):
 
 ```php
-// routes/panneau.php, loaded before Panneau::routes()
-Route::get('/panneau/view/{resource}/{id}', ViewController::class)
-    ->middleware([...config('panneau.middleware'), 'can:viewPanneau'])
-    ->whereIn('resource', ['films', 'screenings', 'pages'])
-    ->name('panneau.view');
-
-// on each resource
-public function actions(): array
+public function siteUrl(object $item): ?string
 {
-    return [
-        LinkAction::make('view-on-site')
-            ->url('/panneau/view/'.$this->id().'/{id}')
-            ->newTab()
-            ->label(__('View'))
-            ->icon('external-link')
-            ->placement([ActionPlacement::Row, ActionPlacement::Form]),
-    ];
+    return $item->status === 'published'
+        ? route('films.show', ['locale' => app()->getLocale(), 'film' => $item->slug])
+        : null;
 }
 ```
 
-The controller finds the item and redirects to its page, in the admin's language. On a site with
-several domains, it redirects to the domain of the item's site.
+No route and no action to declare. On a site with several domains, return the URL on the domain
+of the item's site. The method is read for every item of a list: read what it needs from the item,
+without a query per item.
 
-The id is `view-on-site`, not `view`: `view` is the ability to see the item in the admin, which an
-item without a page still has. The app hides the action on an item whose abilities say
-`"view-on-site": false`, but the server computes abilities only for `Action` and `ClientAction`
-classes, not for a `LinkAction`: until #689 is settled, the action shows on every item, and the
-page of an unpublished item answers 404 on the site.
+A site that added a route redirecting to the page, and a `LinkAction` named `view-on-site` on each
+resource, removes them both and implements `siteUrl()`.
 
 ## Filters and sorts
 
