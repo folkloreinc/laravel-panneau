@@ -11,6 +11,17 @@ class Boolean extends Field
         return 'boolean';
     }
 
+    /**
+     * Shows the value as a switch (`settings.widget: "switch"`), the control for a setting that
+     * is on or off: published, available, free, featured. Without it, clients show a checkbox,
+     * which stays the control for a statement the user makes, such as a consent.
+     * `switch(false)` sends `"checkbox"`.
+     */
+    public function switch(bool $switch = true): static
+    {
+        return $this->settings(['widget' => $switch ? 'switch' : 'checkbox']);
+    }
+
     protected function valueRules(ValidationContext $context): array
     {
         return ['boolean'];

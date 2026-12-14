@@ -69,7 +69,7 @@ class PostsResource extends Resource
             Text::make('subtitle')->localized(),
             RichText::make('body'),
             Select::make('status')->options(PostStatus::class)->required()->default('draft'),
-            Boolean::make('featured'),
+            Boolean::make('featured')->switch(),
             DateTime::make('published_at'),
             // In two columns (AsDateRange), and in minor units with their currency (AsMoney)
             DateRange::make('dates')->allDay()->open('end')->chooseTimeZone(),

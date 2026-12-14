@@ -6,6 +6,10 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
+### Added
+
+- `Boolean::switch()`, the `switch` widget of a `boolean` field (#446): `Boolean::make('published')->switch()` writes `"settings": { "widget": "switch" }`, the control for a setting that is on or off, instead of `->settings(['widget' => 'switch'])` on each field. A `Boolean` without it is still a checkbox; `switch(false)` writes `"checkbox"`. `@panneau/*` already reads the setting.
+
 ## [5.0.0-alpha.45] - 2026-12-11
 
 Goes with `@panneau/*` `5.0.0-alpha.72` or later, as 5.0.0-alpha.44 does: 5.0.0-alpha.72 already reads `collapsed` and `collapsible` on a panel of a sidebar.
