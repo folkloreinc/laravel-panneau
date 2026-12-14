@@ -6,6 +6,12 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
+## [5.0.0-alpha.46] - 2026-12-14
+
+Goes with `@panneau/*` `5.0.0-alpha.75` or later, which reads `siteUrl` on items, has the `visit` action, and reads `grouping` on a `number` field. An earlier one still works: it ignores both, shows no "View on site" action, and keeps the grouping of the locale.
+
+Items link to their page on the site, a number such as a year can do without a thousands separator, and a boolean can be a switch.
+
 ### Added
 
 - `Number::withoutGrouping()`, the protocol's `grouping: false` on a `number` field (panneau-js#693): `Number::make('year')->withoutGrouping()` writes `"settings": { "grouping": false }`, and clients write the number without a thousands separator, in the form and in lists, so a year reads `2026`, not `2,026`. An `@panneau/*` version without the setting ignores it, and keeps the grouping of the locale.
@@ -822,7 +828,8 @@ Goes with `@panneau/*` `5.0.0-alpha.1`. A rewrite: the reference implementation 
 - Contract tests against the protocol's OpenAPI document, and its conformance kit in CI (#67, #68).
 - `php artisan panneau:install`, and the admin page with its JS entry (#69, #70, #71, #72).
 
-[Unreleased]: https://github.com/folkloreinc/laravel-panneau/compare/v5.0.0-alpha.45...v5.x
+[Unreleased]: https://github.com/folkloreinc/laravel-panneau/compare/v5.0.0-alpha.46...v5.x
+[5.0.0-alpha.46]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.46
 [5.0.0-alpha.45]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.45
 [5.0.0-alpha.44]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.44
 [5.0.0-alpha.43]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.43
