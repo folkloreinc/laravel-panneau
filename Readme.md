@@ -39,6 +39,7 @@ The alphas of `laravel-panneau` go with the alphas of `@panneau/*`: upgrade both
 
 | `laravel-panneau` | `@panneau/*` |
 |---|---|
+| 5.0.0-alpha.47 | 5.0.0-alpha.76 or later |
 | 5.0.0-alpha.46 | 5.0.0-alpha.75 or later |
 | 5.0.0-alpha.45 | 5.0.0-alpha.72 or later |
 | 5.0.0-alpha.44 | 5.0.0-alpha.72 or later |
