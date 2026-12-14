@@ -219,6 +219,32 @@ class ConnectionsTest extends McpTestCase
         $this->assertNotSame($on->headers->get('ETag'), $off->headers->get('ETag'));
     }
 
+    public function test_without_oauth_the_definition_says_nothing_of_it(): void
+    {
+        $this->signIn($this->createUser());
+
+        // OAuth turned on without its routes, as before Panneau::mcpRoutes() registered them
+        $this->app['config']->set('panneau.agents.mcp.oauth.enabled', true);
+        $this->getJson('/panneau/api/definition')->assertOk()->assertJsonMissingPath('agents.mcp.oauth');
+    }
+
+    public function test_the_definition_gives_the_help_url_of_the_site(): void
+    {
+        $this->signIn($this->createUser());
+
+        foreach ([null, '', '  '] as $empty) {
+            $this->app['config']->set('panneau.agents.mcp.help_url', $empty);
+            $this->getJson('/panneau/api/definition')->assertOk()->assertJsonMissingPath('agents.mcp.helpUrl');
+        }
+
+        foreach (['/help/agents', 'https://help.example.com/agents'] as $url) {
+            $this->app['config']->set('panneau.agents.mcp.help_url', $url);
+            $this->getJson('/panneau/api/definition')
+                ->assertOk()
+                ->assertJsonPath('agents.mcp', ['url' => 'http://localhost/panneau/mcp', 'tokens' => true, 'helpUrl' => $url]);
+        }
+    }
+
     public function test_without_a_model_that_makes_tokens_none_is_offered(): void
     {
         $this->signIn($this->createUser());

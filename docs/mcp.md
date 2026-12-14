@@ -114,6 +114,8 @@ claude mcp add --transport http panneau https://example.com/panneau/mcp --header
 
 Other clients take the same two things: the address of the server (Streamable HTTP), and the `Authorization: Bearer …` header.
 
+Users don't need this page: under the address of the server, the **Connections** section of their account has a collapsed **How to connect** section, with the steps for each client (Claude Code, other clients such as Cursor or VS Code, and Claude on the desktop and claude.ai when the server [accepts OAuth](#2-oauth-with-passport)), the address filled in. A site with its own guide sets `panneau.agents.mcp.help_url`, a path or an absolute URL: the section is then a link to it instead (`@panneau/*` 5.0.0-alpha.76 or later, [panneau-js decision 0135](https://github.com/folkloreinc/panneau-js/blob/v5.x/docs/decisions/0135-how-to-connect-an-agent.md)).
+
 ### Check
 
 Without a client, list the tools with the token:
