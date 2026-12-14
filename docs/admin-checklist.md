@@ -22,6 +22,8 @@ a few taxonomies.
 | [Address](#the-items-address-on-the-site) | The item's URL, with a link to open it |
 | [View action](#a-view-action) | Opens the item's page on the site in a new tab |
 | [Filters and sorts](#filters-and-sorts) | The filters the dashboard links to, and a sort by date |
+| [Thumbnails](#thumbnails-in-lists-and-search) | The item's image in its list, the search and the pickers |
+| [Used in](#where-an-item-is-used) | What points to an item, in the aside of its form, collapsed |
 
 ## Home: a dashboard
 
@@ -170,8 +172,8 @@ them alike. Items with a status that isn't a publication (an order approved, pai
 aside the same way, in a panel of its own, with switches. A resource with nothing to publish and
 two settings doesn't need an aside.
 
-Taxonomies and people can add the `usages` panel, which lists where the item is used
-(`Sidebar::panel('usages', __('Used in'))`).
+What other items point to (taxonomies, people, media) has the `usages` panel in its aside instead:
+see [Where an item is used](#where-an-item-is-used).
 
 ## Tabs for long forms, rows for short fields
 
@@ -283,3 +285,101 @@ $list
 
 The repository has to read each filter: a filter it ignores shows every item, and the dashboard's
 count disagrees with its list. Test the counts of the dashboard against its filtered lists.
+
+## Thumbnails in lists and search
+
+**When.** The resource has an image field that is usually filled: most of its items have one
+(films, people, events). `itemImage()` names that field, and its image shows next to each item: a
+thumbnail in the table, the image of the cards layout, the results of the search (⌘K) and of the
+relation pickers. When most items have no image, leave it out: a column of placeholders is worse
+than none. Count before choosing, in the data rather than the schema: an empty localized value
+(`{"en": null}`) is still empty.
+
+```php
+public function itemImage(): ?string
+{
+    return 'image';
+}
+```
+
+The list loads the thumbnail of every row, so it has to be small. `MediathequeResource` gives a
+`laravel-image` URL of 480 pixels, or of the preset of `thumbnailPreset()`, when `laravel-image`
+resolves the media. When it doesn't, such as a library whose files are still at their 1.x paths,
+the thumbnail is the original: override `thumbnailUrl()` to give a size of the site's images
+(a few dozen KB rather than a few hundred).
+
+```php
+protected function thumbnailUrl(MediaContract $media): ?string
+{
+    $url = parent::thumbnailUrl($media);
+    $original = $media->type() === 'image' ? $media->original() : null;
+    if ($url === null || $original === null || $url !== $original->url()) {
+        return $url;
+    }
+    $path = parse_url($url, PHP_URL_PATH);
+
+    // The image size of the site, on the host of the original
+    return substr($url, 0, (int) strrpos($url, $path)).image()->url($path, ['small']);
+}
+```
+
+The search queries every resource at once, and one search that fails shows an error for all:
+try it once with a common word. A repository of the site that searches a column the table no
+longer has is the usual cause.
+
+## Where an item is used
+
+**When.** What other items point to, and that someone might change or delete: the media of the
+library, taxonomies (themes, categories, roles), people, venues, sites, editions. The `usages`
+panel in the aside of its form lists the items of the other resources that use it, with their
+count, and links to each list filtered on the item. Items nothing points to (orders, screenings)
+don't have one.
+
+The panel's sources are the `relation` filters of the other lists whose `resource` is the item's
+resource. Declare one per relation, on the list of the resource that does the pointing, with
+`withoutControl()` when only the panel's links set it; `MediaFilter` does it for the library, on the
+lists of resources whose models use `HasMedias`.
+
+```php
+// Films: what the films use
+->filters([
+    RelationFilter::make('themes')->resource(Themes::class)->multiple()->withoutControl()
+        ->label(__('Themes')),
+    RelationFilter::make('credits')->resource(People::class)->multiple()->withoutControl()
+        ->label(__('Credits')),
+    MediaFilter::make()->resource(Medias::class)->withoutControl()->label(__('Media')),
+    // the filters of the toolbar
+]),
+
+// Themes, people, media: where they are used
+public function layout(): array
+{
+    return [
+        // the fields
+        Sidebar::panel('usages', __('Used in'))->collapsed(),
+    ];
+}
+```
+
+A trait with the panel and the filters keeps the resources alike. `props(['sources' => [...]])`
+keeps some sources and orders them.
+
+**Keep it fast.**
+
+- **Collapsed.** `collapsed()` starts the panel closed: nothing is read until the user opens it,
+  and the browser remembers the choice.
+- **One query per source.** Each source is a request of its list: a count and five titles. The
+  filter must be a join on a pivot table or a foreign key, with an index: `EloquentRepository`
+  applies it by the model's relation ([Filters by a relation](architecture.md#repositories)). A
+  repository of the site reads it like its other params, by a `whereHas()` on the relation, never
+  by a search in a JSON column. A source whose list is slow by itself makes the panel slow.
+- **Measure each source once**, on a copy of the production data.
+
+**Check each source.** A filter the repository ignores returns every item, and the panel then says
+that everything uses the item. Give the filter an id that the repository doesn't already read with
+another meaning, and test each one against the rows of its relation. The media filter takes one
+value unless it is `multiple()`.
+
+**A resource that narrows another** (the categories, which are the taxonomies of one type, for a
+field's picker) has no filter pointing to it, and its panel would say that nothing uses its
+items: leave the panel off there, and point the filters at the resource whose form people open.
