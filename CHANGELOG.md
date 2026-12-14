@@ -8,6 +8,7 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ### Added
 
+- `Number::withoutGrouping()`, the protocol's `grouping: false` on a `number` field (panneau-js#693): `Number::make('year')->withoutGrouping()` writes `"settings": { "grouping": false }`, and clients write the number without a thousands separator, in the form and in lists, so a year reads `2026`, not `2,026`. An `@panneau/*` version without the setting ignores it, and keeps the grouping of the locale.
 - `Boolean::switch()`, the `switch` widget of a `boolean` field (#446): `Boolean::make('published')->switch()` writes `"settings": { "widget": "switch" }`, the control for a setting that is on or off, instead of `->settings(['widget' => 'switch'])` on each field. A `Boolean` without it is still a checkbox; `switch(false)` writes `"checkbox"`. `@panneau/*` already reads the setting.
 
 ## [5.0.0-alpha.45] - 2026-12-11

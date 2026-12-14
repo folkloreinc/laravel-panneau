@@ -138,6 +138,17 @@ class FieldTest extends TestCase
         $this->assertSame('x', Text::make('key')->secret()->resolve((object) ['key' => 'x']));
     }
 
+    public function test_a_number_without_grouping(): void
+    {
+        $this->assertSame(
+            ['name' => 'year', 'type' => 'number', 'settings' => ['grouping' => false]],
+            Number::make('year')->withoutGrouping()->toDefinition(),
+        );
+        $this->assertSame(['step' => 1, 'grouping' => false], Number::make('year')->integer()->withoutGrouping()->toDefinition()['settings']);
+        $this->assertArrayNotHasKey('settings', Number::make('count')->toDefinition());
+        $this->assertSame(2026, Number::make('year')->integer()->withoutGrouping()->resolve((object) ['year' => 2026]));
+    }
+
     public function test_a_boolean_as_a_switch(): void
     {
         $this->assertSame(['name' => 'published', 'type' => 'boolean'], Boolean::make('published')->toDefinition());
