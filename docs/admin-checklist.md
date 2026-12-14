@@ -238,7 +238,7 @@ Route::get('/panneau/view/{resource}/{id}', ViewController::class)
 public function actions(): array
 {
     return [
-        LinkAction::make('view')
+        LinkAction::make('view-on-site')
             ->url('/panneau/view/'.$this->id().'/{id}')
             ->newTab()
             ->label(__('View'))
@@ -250,6 +250,12 @@ public function actions(): array
 
 The controller finds the item and redirects to its page, in the admin's language. On a site with
 several domains, it redirects to the domain of the item's site.
+
+The id is `view-on-site`, not `view`: `view` is the ability to see the item in the admin, which an
+item without a page still has. The app hides the action on an item whose abilities say
+`"view-on-site": false`, but the server computes abilities only for `Action` and `ClientAction`
+classes, not for a `LinkAction`: until #689 is settled, the action shows on every item, and the
+page of an unpublished item answers 404 on the site.
 
 ## Filters and sorts
 
