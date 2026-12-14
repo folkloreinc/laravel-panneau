@@ -26,6 +26,7 @@ use Panneau\Console\AgentTokenCommand;
 use Panneau\Console\ConvertAddressesCommand;
 use Panneau\Console\ConvertMoneyCommand;
 use Panneau\Console\ConvertPhonesCommand;
+use Panneau\Console\ExpireFlowRunsCommand;
 use Panneau\Console\InstallCommand;
 use Panneau\Console\PruneUploadsCommand;
 use Panneau\Console\UserCommand;
@@ -36,6 +37,7 @@ use Panneau\Contracts\UploadStorage;
 use Panneau\Dashboard\Dashboard;
 use Panneau\Embeds\OEmbedResolver;
 use Panneau\Fields\Traversal\Traversal;
+use Panneau\Flows\FlowRegistry;
 use Panneau\Http\Controllers\AggregateController;
 use Panneau\Http\Controllers\EmbedController;
 use Panneau\Http\Controllers\PasswordResetController;
@@ -89,6 +91,7 @@ class ServiceProvider extends BaseServiceProvider
             },
             Navigation::class => null,
             Dashboard::class => null,
+            FlowRegistry::class => null,
             ContextRegistry::class => null,
             ItemSerializer::class => null,
             Authorizer::class => null,
@@ -170,6 +173,12 @@ class ServiceProvider extends BaseServiceProvider
             $this->loadMigrationsFrom($migrations);
         }
 
+        $flows = __DIR__.'/../../database/flows';
+        $this->publishesMigrations([$flows => database_path('migrations')], 'panneau-flows-migrations');
+        if ($this->app['config']->get('panneau.flows.enabled') === true) {
+            $this->loadMigrationsFrom($flows);
+        }
+
         $roles = __DIR__.'/../../database/roles';
         $this->publishesMigrations([$roles => database_path('migrations')], 'panneau-roles-migrations');
         if ($this->app['config']->get('panneau.roles.enabled') === true) {
@@ -178,7 +187,7 @@ class ServiceProvider extends BaseServiceProvider
         }
 
         if ($this->app->runningInConsole()) {
-            $this->commands([InstallCommand::class, PruneUploadsCommand::class, UserCommand::class, AgentTokenCommand::class, ConvertPhonesCommand::class, ConvertMoneyCommand::class, ConvertAddressesCommand::class]);
+            $this->commands([InstallCommand::class, PruneUploadsCommand::class, ExpireFlowRunsCommand::class, UserCommand::class, AgentTokenCommand::class, ConvertPhonesCommand::class, ConvertMoneyCommand::class, ConvertAddressesCommand::class]);
         }
     }
 

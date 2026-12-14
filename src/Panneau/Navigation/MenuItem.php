@@ -84,6 +84,15 @@ final class MenuItem
         return (new self('link', ['url' => $url]))->label($label);
     }
 
+    /**
+     * An entry that starts a guided flow, by class or by id (panneau-js decision 0132), or
+     * continues the user's open run of it.
+     */
+    public static function flow(string $flow): self
+    {
+        return new self('flow', ['flow' => $flow]);
+    }
+
     public static function separator(): self
     {
         return new self('separator');

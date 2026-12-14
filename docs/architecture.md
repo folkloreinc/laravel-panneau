@@ -874,6 +874,86 @@ final class PublishPages extends Action
 
   Resources enable them in `actions()`, and can extend them.
 
+## Flows
+
+A guided flow is a task in several steps, a wizard, that the server drives ([panneau-js decision 0132](https://github.com/folkloreinc/panneau-js/blob/v5.x/docs/decisions/0132-guided-flows.md), [decisions/0042](decisions/0042-guided-flows.md)): each step is a form that the server saves when it is submitted, and the next steps get what it saved. A flow belongs to no resource.
+
+Flows are off by default. Turn them on, publish the migration of their runs, and schedule the expiry:
+
+```php
+// config/panneau.php
+'flows' => ['enabled' => true, 'lifetime' => 30 * 86400],
+```
+
+```bash
+php artisan vendor:publish --tag=panneau-flows-migrations && php artisan migrate
+```
+
+```php
+// routes/console.php
+Schedule::command('panneau:expire-flow-runs')->daily();
+```
+
+A flow lists its steps. Its id comes from its class (`SetUpFestivalFlow` is `set-up-festival`):
+
+```php
+use Panneau\Flows\Flow;
+use Panneau\Flows\FlowResult;
+use Panneau\Flows\FlowRun;
+use Panneau\Flows\ResourceStep;
+
+class SetUpFestivalFlow extends Flow
+{
+    public function label(): string
+    {
+        return __('Set up a festival');
+    }
+
+    public function icon(): ?string
+    {
+        return 'calendar-plus';
+    }
+
+    public function steps(): array
+    {
+        return [
+            // Creates an edition, with the rules, the hooks and the policy of its resource
+            ResourceStep::create('edition', EditionsResource::class)->fields(['name', 'year']),
+            // A selection of that edition: its title starts from the edition, and its edition
+            // is set on the server
+            ResourceStep::create('selection', SelectionsResource::class)
+                ->fields(['title'])
+                ->values(fn (FlowRun $run): array => ['title' => __('Official selection :year', ['year' => $run->item('edition')->year])])
+                ->with(fn (FlowRun $run): array => ['edition' => $run->itemId('edition')]),
+            AddFilmsStep::make('films')->optional(),
+        ];
+    }
+
+    public function finished(FlowRun $run, FlowResult $result): FlowResult
+    {
+        return $result
+            ->message(__(':name is ready.', ['name' => $run->item('edition')->name]))
+            ->link(__('Open the selection'), $run->item('selection'));
+    }
+}
+
+// In a service provider
+Panneau::flows([SetUpFestivalFlow::class]);
+```
+
+- **`ResourceStep`** saves into a resource, through its operations: the same rules, repository, hooks and policy as its endpoints. `fields()` picks the resource's fields by name; the client can't set the others, and `with()` sets values on the server. The item goes in the run under the id of the step, or the key given as third argument.
+  - `create()` creates the item. Submitted again after Back, it updates the item it created. Cancel can delete it.
+  - `update()` updates the item that an earlier step put in the run under its key.
+  - `collect()` validates its fields and keeps their values, without saving: the `create()` of the same item saves them with its own. Fill one long item a question at a time with `collect()` steps and a `create()` last.
+  - `values()` gives the starting values of its form, from the run; once saved, the item's values come over them. `skipWhen()` passes over a step that has nothing to do.
+- **`FlowStep`** is a step of the site's own: `fields()`, `layout()`, `values()`, and `handle(FlowValues $values, FlowRun $run)`, which saves what it wants and puts the items in the run with `$run->put('films', $films, FilmsResource::class)`. A `ValidationException` is a `422`, keyed by its fields. `skip()` passes over the step, `authorize()` says whether the user can do it, and `discard()` deletes what it saved, when the run is cancelled with "Delete them". `component()` names a step drawn by a JS plugin instead of a form.
+- **`FlowRun`** is what the steps read: `item()`, `items()` and `itemId()` give what earlier steps put in it, read again through their resource; `values()` the values a step was submitted with, and `remember()` keeps values for a later step without saving them.
+- **Steps** have a `label()`, a `description()`, a `submitLabel()`, and can be `optional()`: the user can skip them. An optional step the user can't do is passed over; a required one keeps them from starting the flow (`abilities.start`).
+- **`next()`** on the flow picks the step after a submitted one: the next one in order by default.
+- **`resumable()`**, true by default: the user comes back to their open run. With false, starting again cancels it, keeping what it saved.
+- **Where a flow starts:** a dashboard widget, `Widget::flow('festival', SetUpFestivalFlow::class)`, whose data is the user's open run; a menu entry, `MenuItem::flow(SetUpFestivalFlow::class)`; the create button of a resource, `createFlows()` on the resource; and an action in the header of a list, `FlowAction::make('set-up')->flow(SetUpFestivalFlow::class)`.
+- **Runs** belong to their user: another user's run is a `404`. Each submission runs in a database transaction. A run expires after `panneau.flows.lifetime` from its last submission: an open run is then cancelled, keeping what it saved. The routes are under `/flows`: `POST /flows/{flow}/runs`, `GET /flows/{flow}/runs/{run}`, `POST /flows/{flow}/runs/{run}/steps/{step}`, `DELETE /flows/{flow}/runs/{run}` (`?discard=1`) and `GET /flows/runs?status=open&flow=`.
+
 ## Theme
 
 `config('panneau.theme')` is sent as the definition's `theme`, the protocol's `DefinitionTheme` ([panneau-js decision 0024](https://github.com/folkloreinc/panneau-js/blob/v5.x/docs/decisions/0024-theme-model.md)). Its keys are the protocol's, as they appear in JSON:
@@ -1787,6 +1867,7 @@ A field type of a plugin or a site extends `Field`, or a built-in type:
 - **`ResourcePolicy`:** a policy sets `$resource`, and overrides its abilities or falls back on `permits()`. `$roles` and `$resources` are `@internal`.
 - **The page of an item:** `Resource::show()` and the builders of `ResourceShow` (`widgets()`, `period()`, `fields()`), the contract `FindsItemHeaders`, `EloquentRepository::findWithout()`, `SourceUnavailableException`, and `WidgetRequest::$item` and `$itemId`. The getters of `ResourceShow`, `ShowItemHeader`, `ItemWidgetController` and `ResourceRoutes` are `@internal`.
 - **The actions of the users:** `Panneau\Auth\Actions\InviteUser`, `ResendInvitation` and `SendPasswordResetLink`, listed by class in `actions()`. They are `final`: their ids, parameters and gates are the API. `RoleManager::forget()`, which the resource of users of `panneau:install --users` calls, is public; the rest of `RoleManager`, and `Invitations`, `PasswordResetLinks` and `AdminUsers`, stay `@internal`.
+- **Flows:** `Flow`, `FlowStep`, `ResourceStep`, `FlowRun`, `FlowResult` and `FlowValues`, with `FlowAction`, `MenuItem::flow()`, `Widget::flow()` and `Resource::createFlows()`. The methods of `FlowRun` and `ResourceStep` marked `@internal`, `FlowRuns`, `FlowRegistry`, `FlowAbilities` and `StoredFlowRun` are `@internal`.
 - **Helpers** are `@internal`: `Media::idOf()`, `Select::normalizeOptions()`, `Slug::copyValue()` and `Field::regex()`.
 
 ## laravel-folklore

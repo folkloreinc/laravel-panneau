@@ -3,12 +3,18 @@
 namespace Panneau\Dashboard;
 
 use Closure;
+use Illuminate\Container\Container;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Http\Request;
 use InvalidArgumentException;
 use Panneau\Aggregates\Group;
 use Panneau\Aggregates\Interval;
 use Panneau\Aggregates\Measure;
 use Panneau\Contracts\WidgetData;
+use Panneau\Flows\Flow;
+use Panneau\Flows\FlowAbilities;
+use Panneau\Flows\FlowRegistry;
+use Panneau\Flows\FlowRuns;
 
 /**
  * A widget of a dashboard (panneau-js decisions 0064, 0084 and 0089): a `stat`, a `series`, a
@@ -234,6 +240,26 @@ class Widget
     public static function table(string $id): TableWidget
     {
         return new TableWidget($id, 'table');
+    }
+
+    /**
+     * A card that starts a guided flow, by class or by id (panneau-js decision 0132): its icon,
+     * its label, its description and "Start", or "Continue" when the user has an open run of it,
+     * which is its data. Shown to the users who can start the flow.
+     */
+    public static function flow(string $id, string $flow): self
+    {
+        $flowId = Flow::idOf($flow);
+
+        return (new self($id, 'flow'))
+            ->settings(['flow' => $flowId])
+            ->using(fn (?Authenticatable $user, Request $request, FlowRuns $runs): array => $runs->widgetData($user, $flowId, $request))
+            ->can(function (?Authenticatable $user) use ($flowId): bool {
+                $container = Container::getInstance();
+                $flow = $container->make(FlowRegistry::class)->find($flowId);
+
+                return $flow !== null && $container->make(FlowAbilities::class)->canStart($user, $flow);
+            });
     }
 
     /**

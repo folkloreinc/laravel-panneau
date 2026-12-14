@@ -352,6 +352,17 @@ return [
         'sync_limit' => 500,
     ],
 
+    // Guided flows (panneau-js decision 0132): tasks of several steps, each a form, declared with
+    // Panneau::flows(). Off by default: the routes, the `flows` of the definition and the
+    // migration of `panneau_flow_runs` exist only when enabled.
+    'flows' => [
+        'enabled' => false,
+        // Seconds an open run lives after its last step, before `panneau:expire-flow-runs`
+        // cancels it, keeping what it saved; and a finished or cancelled run, before it removes
+        // it. 30 days.
+        'lifetime' => 30 * 86400,
+    ],
+
     // Direct uploads: the browser sends files to an S3-compatible disk itself, in parts for
     // large ones, with URLs that Panneau signs (Uppy 6). Values reference them as
     // { "upload": "upl_…" }: a media, an import, a file field. Off by default: the routes exist

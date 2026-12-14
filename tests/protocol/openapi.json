@@ -1583,6 +1583,397 @@
                 }
             }
         },
+        "/flows/runs": {
+            "get": {
+                "operationId": "listFlowRuns",
+                "summary": "The current user's runs of flows (decision 0132), for the places that start a flow to offer \"Continue\": one request for every flow.",
+                "parameters": [
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "required": false,
+                        "description": "The runs in this state: `open` by default.",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "open",
+                                "finished",
+                                "cancelled"
+                            ],
+                            "default": "open"
+                        }
+                    },
+                    {
+                        "name": "flow",
+                        "in": "query",
+                        "required": false,
+                        "description": "Only the runs of this flow.",
+                        "schema": {
+                            "type": "string",
+                            "minLength": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Runs, newest first.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FlowRunsResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not allowed. A value of `Panneau-Context` that the user can't use is a problem of type `urn:panneau:problem:context`, with its `param`. With `auth.emailVerification`, a user whose email address isn't verified gets a problem of type `urn:panneau:problem:email-unverified` on every operation but those of the auth. A user who must have two-factor authentication and hasn't set it up gets a problem of type `urn:panneau:problem:two-factor-required` on every operation but those of the auth and of `/account/two-factor`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/Context"
+                }
+            ]
+        },
+        "/flows/{flow}/runs": {
+            "parameters": [
+                {
+                    "name": "flow",
+                    "in": "path",
+                    "required": true,
+                    "description": "Flow id, in `flows`.",
+                    "schema": {
+                        "type": "string"
+                    }
+                },
+                {
+                    "$ref": "#/components/parameters/Context"
+                }
+            ],
+            "post": {
+                "operationId": "startFlow",
+                "summary": "Starts a run of the flow for the current user, with the values of its first step. A user has at most one open run of a flow: when they have one, it answers that run with a `200`, rather than a new one.",
+                "responses": {
+                    "200": {
+                        "description": "The open run of the user, unchanged.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FlowRunResponse"
+                                }
+                            }
+                        }
+                    },
+                    "201": {
+                        "description": "The new run.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FlowRunResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not allowed. A value of `Panneau-Context` that the user can't use is a problem of type `urn:panneau:problem:context`, with its `param`. With `auth.emailVerification`, a user whose email address isn't verified gets a problem of type `urn:panneau:problem:email-unverified` on every operation but those of the auth. A user who must have two-factor authentication and hasn't set it up gets a problem of type `urn:panneau:problem:two-factor-required` on every operation but those of the auth and of `/account/two-factor`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/flows/{flow}/runs/{run}": {
+            "parameters": [
+                {
+                    "name": "flow",
+                    "in": "path",
+                    "required": true,
+                    "description": "Flow id, in `flows`.",
+                    "schema": {
+                        "type": "string"
+                    }
+                },
+                {
+                    "name": "run",
+                    "in": "path",
+                    "required": true,
+                    "description": "Run id.",
+                    "schema": {
+                        "type": "string"
+                    }
+                },
+                {
+                    "$ref": "#/components/parameters/Context"
+                }
+            ],
+            "get": {
+                "operationId": "getFlowRun",
+                "summary": "A run of the current user, to draw it again after a reload or to resume it. A run of another user is a `404`.",
+                "responses": {
+                    "200": {
+                        "description": "The run.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FlowRunResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not allowed. A value of `Panneau-Context` that the user can't use is a problem of type `urn:panneau:problem:context`, with its `param`. With `auth.emailVerification`, a user whose email address isn't verified gets a problem of type `urn:panneau:problem:email-unverified` on every operation but those of the auth. A user who must have two-factor authentication and hasn't set it up gets a problem of type `urn:panneau:problem:two-factor-required` on every operation but those of the auth and of `/account/two-factor`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "operationId": "cancelFlowRun",
+                "summary": "Cancels an open run, keeping what its steps saved. With `discard`, deletes it first, through the resources it was saved into: only when the run is `discardable`, a `409` otherwise.",
+                "parameters": [
+                    {
+                        "name": "discard",
+                        "in": "query",
+                        "required": false,
+                        "description": "Deletes what the steps of the run saved, then cancels it.",
+                        "schema": {
+                            "type": "boolean",
+                            "default": false
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The cancelled run.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FlowRunResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not allowed. A value of `Panneau-Context` that the user can't use is a problem of type `urn:panneau:problem:context`, with its `param`. With `auth.emailVerification`, a user whose email address isn't verified gets a problem of type `urn:panneau:problem:email-unverified` on every operation but those of the auth. A user who must have two-factor authentication and hasn't set it up gets a problem of type `urn:panneau:problem:two-factor-required` on every operation but those of the auth and of `/account/two-factor`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict with a business rule.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/flows/{flow}/runs/{run}/steps/{step}": {
+            "parameters": [
+                {
+                    "name": "flow",
+                    "in": "path",
+                    "required": true,
+                    "description": "Flow id, in `flows`.",
+                    "schema": {
+                        "type": "string"
+                    }
+                },
+                {
+                    "name": "run",
+                    "in": "path",
+                    "required": true,
+                    "description": "Run id.",
+                    "schema": {
+                        "type": "string"
+                    }
+                },
+                {
+                    "name": "step",
+                    "in": "path",
+                    "required": true,
+                    "description": "Step id, in the `steps` of the flow.",
+                    "schema": {
+                        "type": "string"
+                    }
+                },
+                {
+                    "$ref": "#/components/parameters/Context"
+                }
+            ],
+            "post": {
+                "operationId": "submitFlowStep",
+                "summary": "Submits a step with its values, or skips an `optional` one (`skip`). The step saves what it saves in one transaction, and the answer is the run, which names its next step and carries its values, or is `finished` with its `result`. The current step, and a step the run already went through (Back), can be submitted; a step after the current one, a run that is not open, or a required step that is skipped, are a `409`. Invalid values are a `422` keyed by the fields of the step.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/FlowStepRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The run.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FlowRunResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not allowed. A value of `Panneau-Context` that the user can't use is a problem of type `urn:panneau:problem:context`, with its `param`. With `auth.emailVerification`, a user whose email address isn't verified gets a problem of type `urn:panneau:problem:email-unverified` on every operation but those of the auth. A user who must have two-factor authentication and hasn't set it up gets a problem of type `urn:panneau:problem:two-factor-required` on every operation but those of the auth and of `/account/two-factor`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict with a business rule.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid values: messages are in `errors`, keyed by dot path.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/uploads/sign": {
             "post": {
                 "operationId": "signUpload",
@@ -3957,7 +4348,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "The widget's data, in the shape of its type: `StatWidgetData`, `SeriesWidgetData`, `ListWidgetData`, `BreakdownWidgetData`, `MetricWidgetData` and `TableWidgetData` for the built-in types, the plugin's own object for others. A `metric` that follows the period has `previous`, its value over the days of `getPreviousRange()`: the same number of days just before (`7d`, `30d`, `90d`), the same days of the month before (`month`), or of the year before (`year`).",
+                        "description": "The widget's data, in the shape of its type: `StatWidgetData`, `SeriesWidgetData`, `ListWidgetData`, `BreakdownWidgetData`, `MetricWidgetData` and `TableWidgetData` for the built-in types, `FlowWidgetData` for a `flow` widget (decision 0132), the plugin's own object for others. A `metric` that follows the period has `previous`, its value over the days of `getPreviousRange()`: the same number of days just before (`7d`, `30d`, `90d`), the same days of the month before (`month`), or of the year before (`year`).",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -3979,6 +4370,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/TableWidgetData"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/FlowWidgetData"
                                         },
                                         {
                                             "type": "object",
@@ -5668,12 +6062,13 @@
                     },
                     "kind": {
                         "default": "server",
-                        "description": "`server` calls the action endpoint; `link` navigates; `client` runs a plugin handler.",
+                        "description": "`server` calls the action endpoint; `link` navigates; `client` runs a plugin handler; `flow` starts the flow of `flow` (decision 0132), or continues the user's open run of it.",
                         "type": "string",
                         "enum": [
                             "server",
                             "link",
-                            "client"
+                            "client",
+                            "flow"
                         ]
                     },
                     "scope": {
@@ -5740,6 +6135,11 @@
                     "component": {
                         "description": "`client`: the plugin handler.",
                         "type": "string"
+                    },
+                    "flow": {
+                        "description": "`flow`: the id of a flow of the definition (decision 0132). Its scope is only `resource`, and its `abilities.run` is the `abilities.start` of the flow.",
+                        "type": "string",
+                        "minLength": 1
                     },
                     "abilities": {
                         "description": "`run`: whether the current user can run the action on the resource.",
@@ -5853,6 +6253,30 @@
                             "required": [
                                 "component"
                             ]
+                        }
+                    },
+                    {
+                        "if": {
+                            "properties": {
+                                "kind": {
+                                    "const": "flow"
+                                }
+                            },
+                            "required": [
+                                "kind"
+                            ]
+                        },
+                        "then": {
+                            "required": [
+                                "flow"
+                            ],
+                            "properties": {
+                                "scope": {
+                                    "items": {
+                                        "const": "resource"
+                                    }
+                                }
+                            }
                         }
                     }
                 ]
@@ -6061,6 +6485,10 @@
                         "description": "One sentence that says what the resource holds and when to use it, in the language of the user (decision 0106): for agents, which `describe` answers it to, and for people, where the app shows it.",
                         "type": "string"
                     },
+                    "help": {
+                        "description": "How the resource works, for people who use it, in the language of the user (decision 0134): what its items are for, where they come from, and how its types differ, which `description` doesn't say. Plain text: paragraphs separated by a blank line, and lines that start with `- ` as a list. Clients show it behind a help button in the header of the list and of the form, not on the page.",
+                        "type": "string"
+                    },
                     "icon": {
                         "type": "string"
                     },
@@ -6141,6 +6569,15 @@
                             "$ref": "#/components/schemas/Action"
                         }
                     },
+                    "createFlows": {
+                        "description": "Flows that the create button of its list offers, in a menu next to it, in addition to the create page (decision 0132): ids of `flows`, usually flows over one item of the resource. The button still opens the create page.",
+                        "minItems": 1,
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "minLength": 1
+                        }
+                    },
                     "abilities": {
                         "$ref": "#/components/schemas/Abilities"
                     },
@@ -6176,6 +6613,111 @@
                 ],
                 "additionalProperties": {},
                 "description": "A set of items managed in the admin."
+            },
+            "FlowStep": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Unique in its flow: the `{step}` of its routes."
+                    },
+                    "label": {
+                        "type": "string",
+                        "description": "Its name in the progress, and its title."
+                    },
+                    "description": {
+                        "description": "A line under its title.",
+                        "type": "string"
+                    },
+                    "fields": {
+                        "description": "The fields of its form, drawn by the form engine with their client validation. Not with `component`.",
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Field"
+                        }
+                    },
+                    "layout": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/LayoutNode"
+                        }
+                    },
+                    "component": {
+                        "description": "A step that is not a form, drawn by a component of the app's plugins, which submits the step or skips it (an explanation, a connection to another service, a wait). Not with `fields`.",
+                        "type": "string",
+                        "minLength": 1
+                    },
+                    "optional": {
+                        "description": "The user can skip it (\"Skip\"). A required step can only be passed over by the server.",
+                        "type": "boolean"
+                    },
+                    "submitLabel": {
+                        "description": "The label of the button that submits it: \"Create the edition\". Defaults to Continue, and Finish on the last step.",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "label"
+                ],
+                "additionalProperties": {},
+                "description": "A step of a flow (decision 0132): a form, or a component of a plugin.",
+                "oneOf": [
+                    {
+                        "required": [
+                            "fields"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "component"
+                        ]
+                    }
+                ]
+            },
+            "Flow": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Unique in the definition: the `{flow}` of its routes."
+                    },
+                    "label": {
+                        "type": "string",
+                        "description": "The name of the task, in the places that start it and as the title of its page: \"New edition\"."
+                    },
+                    "icon": {
+                        "type": "string"
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "steps": {
+                        "minItems": 1,
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/FlowStep"
+                        },
+                        "description": "Every step, in order: the progress shows them all from the start. Their values come from the run."
+                    },
+                    "resumable": {
+                        "description": "Whether a run left open can be continued later (the default). With `false`, leaving the flow cancels its run, keeping what it saved.",
+                        "type": "boolean"
+                    },
+                    "abilities": {
+                        "description": "`start`: whether the user can start the flow. The backend sets it to `false` when a required step saves into a resource the user can't create in or update.",
+                        "$ref": "#/components/schemas/Abilities"
+                    }
+                },
+                "required": [
+                    "id",
+                    "label",
+                    "steps"
+                ],
+                "additionalProperties": {},
+                "description": "A guided flow (decision 0132): a task in several steps, each a form that the backend saves when it is submitted, into one or several resources."
             },
             "User": {
                 "type": "object",
@@ -6348,7 +6890,7 @@
                     "type": {
                         "type": "string",
                         "minLength": 1,
-                        "description": "Built-in: `resources`, `resource`, `page`, `link`, `separator`, `group`."
+                        "description": "Built-in: `resources`, `resource`, `page`, `flow`, `link`, `separator`, `group`."
                     },
                     "label": {
                         "type": "string"
@@ -6360,6 +6902,10 @@
                         "type": "string"
                     },
                     "page": {
+                        "type": "string"
+                    },
+                    "flow": {
+                        "description": "`flow`: the id of a flow of the definition, which the entry starts, or whose open run it continues (decision 0132).",
                         "type": "string"
                     },
                     "url": {
@@ -7016,6 +7562,11 @@
                         "description": "A `series` with several lines: stacks them, as areas.",
                         "type": "boolean"
                     },
+                    "flow": {
+                        "description": "A `flow` widget (decision 0132): the id of the flow it starts, or whose open run it continues. Its data is the user's open run of the flow.",
+                        "type": "string",
+                        "minLength": 1
+                    },
                     "wrap": {
                         "description": "A `list`: `true` shows the whole description of each item, on as many lines as it takes, instead of one line cut with an ellipsis.",
                         "type": "boolean"
@@ -7092,7 +7643,7 @@
                     "type": {
                         "type": "string",
                         "minLength": 1,
-                        "description": "Built-in: `stat` (a number), `series` (lines over days, weeks or months), `list` (a few items), `breakdown` (the parts of a total), `metric` (a number with its change, its trend and its parts) and `table` (rows of numbers). Other types are widgets of plugins."
+                        "description": "Built-in: `stat` (a number), `series` (lines over days, weeks or months), `list` (a few items), `breakdown` (the parts of a total), `metric` (a number with its change, its trend and its parts) and `table` (rows of numbers). `flow` starts a flow (decision 0132), with `settings.flow`. Other types are widgets of plugins."
                     },
                     "label": {
                         "type": "string"
@@ -7166,7 +7717,7 @@
                 "properties": {
                     "name": {
                         "type": "string",
-                        "pattern": "^(?!(?:resources|pages|media|search|account|auth)$)[A-Za-z_][A-Za-z0-9_]*$",
+                        "pattern": "^(?!(?:resources|pages|media|search|account|auth|flows)$)[A-Za-z_][A-Za-z0-9_]*$",
                         "description": "The name of the param, in the `Panneau-Context` header and in the client routes (`{basePath}/{name}/{value}/…`): an identifier, not a reserved first segment of the routes."
                     },
                     "label": {
@@ -7716,6 +8267,13 @@
                         "type": "array",
                         "items": {
                             "$ref": "#/components/schemas/Resource"
+                        }
+                    },
+                    "flows": {
+                        "description": "Guided flows (decision 0132): tasks in several steps, which belong to no resource. Started from a `flow` widget, a `flow` menu entry, the \"Flows\" group of the palette, the `createFlows` of a resource, a `flow` action, or their route.",
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Flow"
                         }
                     },
                     "blockTypeSets": {
@@ -8374,6 +8932,295 @@
                     "run"
                 ],
                 "additionalProperties": {}
+            },
+            "FlowRunItem": {
+                "type": "object",
+                "properties": {
+                    "resource": {
+                        "type": "string",
+                        "minLength": 1
+                    },
+                    "id": {
+                        "$ref": "#/components/schemas/Id"
+                    },
+                    "title": {
+                        "description": "The title of the item, as its `itemTitle` gives it, for its card.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "resource",
+                    "id"
+                ],
+                "additionalProperties": {},
+                "description": "An item that a step of a run saved."
+            },
+            "FlowRunStep": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "The id of a step of the flow."
+                    },
+                    "status": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "enum": [
+                                    "done",
+                                    "skipped"
+                                ]
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "`done`, `skipped`, or `null` while it is to do."
+                    },
+                    "reason": {
+                        "description": "Why a step is `skipped`: the user skipped it (`user`), the user can't do it (`forbidden`), or the server passed over it because it has nothing to do (`done`). The user can only go back to a step they skipped.",
+                        "type": "string",
+                        "enum": [
+                            "user",
+                            "forbidden",
+                            "done"
+                        ]
+                    },
+                    "values": {
+                        "description": "The values of its form: the starting values the server computes for the current step and those after it that it reached, the values the run holds for a step already done (read again from its item when it saved one).",
+                        "type": "object",
+                        "propertyNames": {
+                            "type": "string"
+                        },
+                        "additionalProperties": {}
+                    },
+                    "items": {
+                        "description": "The items it saved.",
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/FlowRunItem"
+                        }
+                    }
+                },
+                "required": [
+                    "id",
+                    "status"
+                ],
+                "additionalProperties": {},
+                "description": "Where a step of a run stands."
+            },
+            "FlowLink": {
+                "type": "object",
+                "properties": {
+                    "label": {
+                        "type": "string"
+                    },
+                    "to": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "$ref": "#/components/schemas/RouteReference"
+                            }
+                        ],
+                        "description": "A URL, or a route of the definition."
+                    }
+                },
+                "required": [
+                    "label",
+                    "to"
+                ],
+                "additionalProperties": {},
+                "description": "A link of the end screen of a flow: \"Open the selection\"."
+            },
+            "FlowResult": {
+                "type": "object",
+                "properties": {
+                    "message": {
+                        "description": "What the end screen says, translated.",
+                        "type": "string"
+                    },
+                    "links": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/FlowLink"
+                        }
+                    }
+                },
+                "additionalProperties": {},
+                "description": "What the end screen of a finished run shows, besides the items it saved."
+            },
+            "FlowRunStatus": {
+                "type": "string",
+                "enum": [
+                    "open",
+                    "finished",
+                    "cancelled"
+                ]
+            },
+            "FlowRunSummary": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "$ref": "#/components/schemas/Id"
+                    },
+                    "flow": {
+                        "type": "string",
+                        "minLength": 1
+                    },
+                    "status": {
+                        "$ref": "#/components/schemas/FlowRunStatus"
+                    },
+                    "step": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "minLength": 1
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "The id of the current step, or `null` once the run is finished or cancelled."
+                    },
+                    "createdAt": {
+                        "type": "string"
+                    },
+                    "updatedAt": {
+                        "type": "string"
+                    },
+                    "expiresAt": {
+                        "description": "When an open run is cancelled if it is left, keeping what it saved, and how long a finished one is kept. `null`: never.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "id",
+                    "flow",
+                    "status",
+                    "step"
+                ],
+                "additionalProperties": {},
+                "description": "A run of a flow, without its steps: for the places that offer to continue it (\"Continue · Step 2 of 3\")."
+            },
+            "FlowRun": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "$ref": "#/components/schemas/Id"
+                    },
+                    "flow": {
+                        "type": "string",
+                        "minLength": 1
+                    },
+                    "status": {
+                        "$ref": "#/components/schemas/FlowRunStatus"
+                    },
+                    "step": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "minLength": 1
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "The id of the current step, or `null` once the run is finished or cancelled."
+                    },
+                    "createdAt": {
+                        "type": "string"
+                    },
+                    "updatedAt": {
+                        "type": "string"
+                    },
+                    "expiresAt": {
+                        "description": "When an open run is cancelled if it is left, keeping what it saved, and how long a finished one is kept. `null`: never.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "steps": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/FlowRunStep"
+                        },
+                        "description": "Every step of the flow, in its order."
+                    },
+                    "discardable": {
+                        "description": "Whether cancelling it can delete what its steps saved (`DELETE …?discard=1`): something was saved, and every step that saved something can undo it. Cancel then offers \"Delete them\" next to \"Keep them\".",
+                        "type": "boolean"
+                    },
+                    "result": {
+                        "description": "Set once the run is finished.",
+                        "$ref": "#/components/schemas/FlowResult"
+                    }
+                },
+                "required": [
+                    "id",
+                    "flow",
+                    "status",
+                    "step",
+                    "steps"
+                ],
+                "additionalProperties": {},
+                "description": "A user's run of a flow (decision 0132): the server's record of where they stand, what each step saved, and the values of its steps. It belongs to the user who started it."
+            },
+            "FlowRunResponse": {
+                "type": "object",
+                "properties": {
+                    "run": {
+                        "$ref": "#/components/schemas/FlowRun"
+                    }
+                },
+                "required": [
+                    "run"
+                ],
+                "additionalProperties": {}
+            },
+            "FlowRunsResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/FlowRunSummary"
+                        },
+                        "description": "The newest first."
+                    }
+                },
+                "required": [
+                    "data"
+                ],
+                "additionalProperties": {}
+            },
+            "FlowStepRequest": {
+                "type": "object",
+                "properties": {
+                    "values": {
+                        "description": "The values of the form of the step.",
+                        "type": "object",
+                        "propertyNames": {
+                            "type": "string"
+                        },
+                        "additionalProperties": {}
+                    },
+                    "skip": {
+                        "description": "Skips an `optional` step instead of submitting it.",
+                        "type": "boolean"
+                    }
+                },
+                "additionalProperties": {},
+                "description": "Submits a step of a run, or skips it."
             },
             "MediaTransform": {
                 "type": "object",
@@ -9795,6 +10642,27 @@
                 ],
                 "additionalProperties": {},
                 "description": "The data of a `list` widget: a few items (decision 0064)."
+            },
+            "FlowWidgetData": {
+                "type": "object",
+                "properties": {
+                    "run": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/FlowRunSummary"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "The user's open run of the flow, or `null`: \"Continue · Step 2 of 3\", or \"Start\"."
+                    }
+                },
+                "required": [
+                    "run"
+                ],
+                "additionalProperties": {},
+                "description": "The data of a `flow` widget (decision 0132): its label, its icon and its description are those of the flow."
             },
             "BreakdownWidgetItem": {
                 "type": "object",

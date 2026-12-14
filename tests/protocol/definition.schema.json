@@ -52,6 +52,12 @@
                         "$ref": "#/$defs/Resource"
                     }
                 },
+                "flows": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/Flow"
+                    }
+                },
                 "blockTypeSets": {
                     "type": "object",
                     "propertyNames": {
@@ -235,6 +241,9 @@
                 "description": {
                     "type": "string"
                 },
+                "help": {
+                    "type": "string"
+                },
                 "icon": {
                     "type": "string"
                 },
@@ -305,6 +314,14 @@
                     "type": "array",
                     "items": {
                         "$ref": "#/$defs/Action"
+                    }
+                },
+                "createFlows": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "minLength": 1
                     }
                 },
                 "abilities": {
@@ -1366,7 +1383,8 @@
                     "enum": [
                         "server",
                         "link",
-                        "client"
+                        "client",
+                        "flow"
                     ]
                 },
                 "scope": {
@@ -1424,6 +1442,10 @@
                 },
                 "component": {
                     "type": "string"
+                },
+                "flow": {
+                    "type": "string",
+                    "minLength": 1
                 },
                 "abilities": {
                     "$ref": "#/$defs/Abilities"
@@ -1535,6 +1557,30 @@
                         "required": [
                             "component"
                         ]
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "kind": {
+                                "const": "flow"
+                            }
+                        },
+                        "required": [
+                            "kind"
+                        ]
+                    },
+                    "then": {
+                        "required": [
+                            "flow"
+                        ],
+                        "properties": {
+                            "scope": {
+                                "items": {
+                                    "const": "resource"
+                                }
+                            }
+                        }
                     }
                 }
             ]
@@ -1798,6 +1844,10 @@
                 },
                 "stacked": {
                     "type": "boolean"
+                },
+                "flow": {
+                    "type": "string",
+                    "minLength": 1
                 },
                 "wrap": {
                     "type": "boolean"
@@ -2333,6 +2383,97 @@
             ],
             "additionalProperties": {}
         },
+        "Flow": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "label": {
+                    "type": "string"
+                },
+                "icon": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "steps": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/FlowStep"
+                    }
+                },
+                "resumable": {
+                    "type": "boolean"
+                },
+                "abilities": {
+                    "$ref": "#/$defs/Abilities"
+                }
+            },
+            "required": [
+                "id",
+                "label",
+                "steps"
+            ],
+            "additionalProperties": {}
+        },
+        "FlowStep": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "label": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "fields": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/Field"
+                    }
+                },
+                "layout": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/LayoutNode"
+                    }
+                },
+                "component": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "optional": {
+                    "type": "boolean"
+                },
+                "submitLabel": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "id",
+                "label"
+            ],
+            "additionalProperties": {},
+            "oneOf": [
+                {
+                    "required": [
+                        "fields"
+                    ]
+                },
+                {
+                    "required": [
+                        "component"
+                    ]
+                }
+            ]
+        },
         "Page": {
             "type": "object",
             "properties": {
@@ -2416,6 +2557,9 @@
                     "type": "string"
                 },
                 "page": {
+                    "type": "string"
+                },
+                "flow": {
                     "type": "string"
                 },
                 "url": {
@@ -2584,7 +2728,7 @@
             "properties": {
                 "name": {
                     "type": "string",
-                    "pattern": "^(?!(?:resources|pages|media|search|account|auth)$)[A-Za-z_][A-Za-z0-9_]*$"
+                    "pattern": "^(?!(?:resources|pages|media|search|account|auth|flows)$)[A-Za-z_][A-Za-z0-9_]*$"
                 },
                 "label": {
                     "type": "string"

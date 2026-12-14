@@ -8,6 +8,7 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ### Added
 
+- Guided flows ([panneau-js decision 0132](https://github.com/folkloreinc/panneau-js/blob/v5.x/docs/decisions/0132-guided-flows.md), [decisions/0042](docs/decisions/0042-guided-flows.md)): tasks in several steps that the server drives, registered with `Panneau::flows()`. A `Flow` lists `ResourceStep`s, which create, update or collect an item through its resource (its rules, repository, hooks and policy), and `FlowStep`s of the site's own. Runs are stored in `panneau_flow_runs` (`vendor:publish --tag=panneau-flows-migrations`), belong to their user, and expire after `panneau.flows.lifetime`; `panneau:expire-flow-runs` cancels the expired ones. A flow starts from `Widget::flow()`, `MenuItem::flow()`, `Resource::createFlows()` or a `FlowAction`. Off by default: `panneau.flows.enabled`. Needs the `@panneau/*` version with the decision; an earlier one ignores `flows`, `createFlows`, the `flow` menu entries and widgets, and doesn't know the `flow` kind of action.
 - `Resource::help(): ?string`, the protocol's `help` of a resource ([panneau-js decision 0134](https://github.com/folkloreinc/panneau-js/blob/v5.x/docs/decisions/0134-the-help-of-a-resource.md)): how the resource works, for the people who use it, in plain text with paragraphs and `- ` lists. `@panneau/*` from the version with the decision shows it behind a help button in the header of the list and of the form; an earlier one ignores it. Null, the default, sends nothing.
 
 ## [5.0.0-alpha.46] - 2026-12-14

@@ -21,15 +21,24 @@ use TestApp\Conformance\Policies\UserPolicy;
 use TestApp\Dashboard\OverdueWidget;
 use TestApp\Models\Asset;
 use TestApp\Models\Author;
+use TestApp\Models\Edition;
+use TestApp\Models\Film;
 use TestApp\Models\Post;
 use TestApp\Models\Run;
+use TestApp\Models\Selection;
 use TestApp\Models\User;
+use TestApp\Panneau\Flows\NewEditionFlow;
+use TestApp\Panneau\Flows\SetUpFestivalFlow;
 use TestApp\Panneau\Resources\AuthorsResource;
+use TestApp\Panneau\Resources\EditionsResource;
+use TestApp\Panneau\Resources\FilmsResource;
 use TestApp\Panneau\Resources\ImagesResource;
 use TestApp\Panneau\Resources\RunsResource;
+use TestApp\Panneau\Resources\SelectionsResource;
 use TestApp\Panneau\Resources\TagsResource;
 use TestApp\Policies\AssetPolicy;
 use TestApp\Policies\AuthorPolicy;
+use TestApp\Policies\FestivalPolicy;
 use TestApp\Policies\PostPolicy;
 use TestApp\Policies\RunPolicy;
 
@@ -90,6 +99,9 @@ class ConformanceServiceProvider extends ServiceProvider
         // A second panel (decision 0033), with the settings of the default one: the kit runs
         // against it too, without the uploads and the agents, which are the default panel's
         $config->set('panneau.panels.second', ['path' => 'second', 'name' => 'Second']);
+        // Guided flows (panneau-js decision 0132): the kit lists the open runs, starts a run,
+        // submits its first step without its required fields, and cancels it
+        $config->set('panneau.flows.enabled', true);
     }
 
     public function boot(): void
@@ -104,6 +116,9 @@ class ConformanceServiceProvider extends ServiceProvider
         Gate::policy(Author::class, AuthorPolicy::class);
         Gate::policy(Asset::class, AssetPolicy::class);
         Gate::policy(Run::class, RunPolicy::class);
+        foreach ([Edition::class, Selection::class, Film::class] as $model) {
+            Gate::policy($model, FestivalPolicy::class);
+        }
         // The resource of users of `panneau:install --users`, as the command writes it
         Gate::policy(User::class, UserPolicy::class);
         Gate::define('invitePanneauUsers', fn ($user): bool => true);
@@ -124,7 +139,10 @@ class ConformanceServiceProvider extends ServiceProvider
         // sent once in `blockTypeSets`
         // The post statistics: the page of an item, with widgets and no fields (panneau-js
         // decision 0123), whose data and header the kit asks for
-        $panneau->resources([ConformancePostsResource::class, AuthorsResource::class, TagsResource::class, ImagesResource::class, RunsResource::class, ConformanceLandingsResource::class, ConformancePostStatsResource::class, UsersResource::class]);
+        $panneau->resources([ConformancePostsResource::class, AuthorsResource::class, TagsResource::class, ImagesResource::class, RunsResource::class, ConformanceLandingsResource::class, ConformancePostStatsResource::class, UsersResource::class, EditionsResource::class, SelectionsResource::class, FilmsResource::class]);
+        // Guided flows (panneau-js decision 0132): an edition, its selection and its films, and
+        // an edition over two steps, which the editions offer next to their create page
+        $panneau->flows([SetUpFestivalFlow::class, NewEditionFlow::class]);
         $panneau->pages([
             // Parents (panneau-js decision 0093): a page in a dashboard page, and a page with
             // params in the list of a resource
@@ -185,11 +203,14 @@ class ConformanceServiceProvider extends ServiceProvider
         $panneau->menu('main', [
             MenuItem::resources(),
             MenuItem::separator(),
+            MenuItem::flow(SetUpFestivalFlow::class),
             MenuItem::group('More', [MenuItem::page('activity'), MenuItem::page('reports'), MenuItem::link('Site', '/')->external()]),
         ]);
         // The dashboard (panneau-js decision 0064): the kit checks the data of the widgets with
         // data of their own, the lists of those on a resource, and a widget that isn't on it
         $panneau->dashboard([
+            // A flow widget (panneau-js decision 0132), whose data is the open run of the flow
+            Widget::flow('festival', SetUpFestivalFlow::class),
             Widget::stat('drafts')->label('Drafts')->resource(ConformancePostsResource::class, ['filter[status]' => 'draft']),
             Widget::list('latest')->label('Latest posts')->resource(ConformancePostsResource::class, ['sort' => '-published_at']),
             Widget::stat('overdue')->label('Overdue')->using(OverdueWidget::class),

@@ -7,6 +7,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Container\Container;
 use Panneau\Context\ContextParam;
 use Panneau\Dashboard\Widget;
+use Panneau\Flows\Flow;
 use Panneau\Navigation\MenuItem;
 use Panneau\Navigation\Page;
 use Panneau\Resources\Resource;
@@ -71,6 +72,15 @@ interface Panneau
      * @param  list<Widget>|Closure  $widgets
      */
     public function dashboard(array|Closure $widgets): static;
+
+    /**
+     * Registers guided flows (panneau-js decision 0132): `Panneau\Flows\Flow` classes, resolved
+     * from the container, or instances. Needs `panneau.flows.enabled`, for their routes and the
+     * table of their runs.
+     *
+     * @param  list<class-string<Flow>|Flow>  $flows
+     */
+    public function flows(array $flows): static;
 
     /**
      * Declares the params of the current context, in order, such as a client then a contest
