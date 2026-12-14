@@ -47,6 +47,7 @@ class OptionalKeysTest extends TestCase
         $articles = $this->resource(PlainArticlesResource::class);
 
         $this->assertArrayNotHasKey('itemStatus', $articles);
+        $this->assertArrayNotHasKey('help', $articles);
         $this->assertArrayNotHasKey('form', $articles);
         foreach ($articles['list']['filters'] as $filter) {
             $this->assertArrayNotHasKey('primary', $filter);
@@ -54,6 +55,13 @@ class OptionalKeysTest extends TestCase
             $this->assertArrayNotHasKey('control', $filter);
         }
         $this->assertSame(['id' => 'quote', 'label' => 'Quote', 'fields' => [['name' => 'text', 'type' => 'textarea']]], $articles['fields'][2]['types'][0]);
+    }
+
+    public function test_the_help_of_a_resource(): void
+    {
+        $articles = $this->resource(HelpedArticlesResource::class);
+
+        $this->assertSame("Articles are created by imports.\n\n- News\n- Features", $articles['help']);
     }
 
     public function test_the_status_of_items(): void
@@ -189,5 +197,13 @@ class ArticlesWithLayoutResource extends ArticlesResource
     public function layout(): array
     {
         return [Section::make('Content', [Field::make('title'), Field::make('state'), Field::make('blocks')])];
+    }
+}
+
+class HelpedArticlesResource extends PlainArticlesResource
+{
+    public function help(): ?string
+    {
+        return "Articles are created by imports.\n\n- News\n- Features";
     }
 }

@@ -134,6 +134,18 @@ abstract class Resource
     }
 
     /**
+     * How the resource works, for the people who use it, in their language: what its items are
+     * for, where they come from, how its types differ (panneau-js decision 0134). Plain text:
+     * paragraphs separated by a blank line, and a paragraph whose lines all start with `- ` is a
+     * list. The app shows it behind a help button in the header of the list and of the form.
+     * Null, the default, for none.
+     */
+    public function help(): ?string
+    {
+        return null;
+    }
+
+    /**
      * What the resource is, in the definition's `kind`: `media` for a media library
      * (`MediaResource`). Null for an ordinary resource.
      */
