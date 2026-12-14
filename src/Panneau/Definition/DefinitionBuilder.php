@@ -532,7 +532,7 @@ final class DefinitionBuilder
             $definition['kind'] = $resource->kind();
         }
         $definition['label'] = ['singular' => $resource->singularLabel(), 'plural' => $resource->pluralLabel()];
-        foreach (['description' => $resource->description(), 'icon' => $resource->icon(), 'parent' => $resource->parent(), 'itemTitle' => $resource->itemTitle(), 'itemSubtitle' => $resource->itemSubtitle(), 'itemImage' => $resource->itemImage(), 'itemStatus' => $resource->itemStatus()] as $key => $value) {
+        foreach (['description' => $resource->description(), 'help' => $resource->help(), 'icon' => $resource->icon(), 'parent' => $resource->parent(), 'itemTitle' => $resource->itemTitle(), 'itemSubtitle' => $resource->itemSubtitle(), 'itemImage' => $resource->itemImage(), 'itemStatus' => $resource->itemStatus()] as $key => $value) {
             if ($value !== null) {
                 $definition[$key] = $value;
             }

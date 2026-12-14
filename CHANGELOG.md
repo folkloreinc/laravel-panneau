@@ -6,6 +6,10 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
+### Added
+
+- `Resource::help(): ?string`, the protocol's `help` of a resource ([panneau-js decision 0134](https://github.com/folkloreinc/panneau-js/blob/v5.x/docs/decisions/0134-the-help-of-a-resource.md)): how the resource works, for the people who use it, in plain text with paragraphs and `- ` lists. `@panneau/*` from the version with the decision shows it behind a help button in the header of the list and of the form; an earlier one ignores it. Null, the default, sends nothing.
+
 ## [5.0.0-alpha.46] - 2026-12-14
 
 Goes with `@panneau/*` `5.0.0-alpha.75` or later, which reads `siteUrl` on items, has the `visit` action, and reads `grouping` on a `number` field. An earlier one still works: it ignores both, shows no "View on site" action, and keeps the grouping of the locale.
