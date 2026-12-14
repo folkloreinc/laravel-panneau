@@ -346,6 +346,18 @@ abstract class Resource
     }
 
     /**
+     * The guided flows that the create button of the list offers next to the create page, by
+     * class or by id (panneau-js decision 0132): a split button, whose menu holds the flows. The
+     * button still opens the create page.
+     *
+     * @return list<string>
+     */
+    public function createFlows(): array
+    {
+        return [];
+    }
+
+    /**
      * The built-in item actions the app shows, in their order: `show`, `edit`, `duplicate` and
      * `delete`, each on the items whose ability allows it (`view`, `update`, `duplicate`,
      * `delete`). Null, the default, shows all four; `[]` none.

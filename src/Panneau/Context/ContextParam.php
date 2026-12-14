@@ -28,7 +28,7 @@ final class ContextParam
      * The first segments of the client routes, which a name can't be: the values of the
      * context are a prefix of the routes (`{basePath}/{name}/{value}/…`).
      */
-    public const RESERVED_NAMES = ['resources', 'pages', 'media', 'search', 'account', 'auth'];
+    public const RESERVED_NAMES = ['resources', 'pages', 'media', 'search', 'account', 'auth', 'flows'];
 
     private ?string $label = null;
 

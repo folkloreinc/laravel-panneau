@@ -12,6 +12,7 @@ use LogicException;
 use Panneau\Actions\Action;
 use Panneau\Actions\ClientAction;
 use Panneau\Actions\DeleteAction;
+use Panneau\Actions\FlowAction;
 use Panneau\Agents\Connections;
 use Panneau\Aggregates\ResourceAggregates;
 use Panneau\Auth\AdminUsers;
@@ -23,6 +24,11 @@ use Panneau\Fields\Field;
 use Panneau\Fields\Group;
 use Panneau\Fields\Relation;
 use Panneau\Fields\Repeater;
+use Panneau\Flows\Flow;
+use Panneau\Flows\FlowAbilities;
+use Panneau\Flows\FlowRegistry;
+use Panneau\Flows\FlowStep;
+use Panneau\Flows\Step;
 use Panneau\Layout\Node;
 use Panneau\Navigation\Navigation;
 use Panneau\Panels\Panels;
@@ -62,6 +68,8 @@ final class DefinitionBuilder
         private readonly Dashboard $dashboard,
         private readonly InterfaceLocales $interfaceLocales,
         private readonly ResourceAggregates $aggregates,
+        private readonly FlowRegistry $flows,
+        private readonly FlowAbilities $flowAbilities,
     ) {}
 
     /**
@@ -113,6 +121,11 @@ final class DefinitionBuilder
         }
         if ($widgets !== []) {
             $definition['dashboard'] = ['widgets' => $widgets];
+        }
+        // Left out without flows, so that definitions stay as they were
+        $flows = $this->flows($user);
+        if ($flows !== []) {
+            $definition['flows'] = $flows;
         }
         $definition['auth'] = $this->auth();
         // Without it, the app doesn't call GET /search, which doesn't exist. Nor when no resource
@@ -197,6 +210,9 @@ final class DefinitionBuilder
                         throw new LogicException(sprintf('The menu "%s" links to the page "%s", which has params: a page about one thing can\'t be in a menu.', $menu, $page));
                     }
                     break;
+                case 'flow':
+                    $item['flow'] = $this->checkedFlow($item['flow'] ?? null, sprintf('The menu "%s"', $menu));
+                    break;
                 case 'link':
                     if (! is_string($item['url'] ?? null)) {
                         throw new LogicException(sprintf('The menu "%s" has a link without a URL: %s.', $menu, json_encode($item)));
@@ -211,6 +227,85 @@ final class DefinitionBuilder
 
             return $item;
         }, $items);
+    }
+
+    /**
+     * The guided flows of the panel for a user (panneau-js decision 0132): their steps, with the
+     * fields of each, and whether the user can start them. Empty when there are none.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function flows(?Authenticatable $user): array
+    {
+        if ($this->flows->isEmpty()) {
+            return [];
+        }
+        if ($this->config->get('panneau.flows.enabled') !== true) {
+            throw new LogicException('Flows are registered with Panneau::flows(), but panneau.flows.enabled is off: turn it on, for their routes and the table of their runs.');
+        }
+
+        return array_values(array_map(function (Flow $flow) use ($user): array {
+            $definition = ['id' => $flow->id(), 'label' => $flow->label()];
+            foreach (['icon' => $flow->icon(), 'description' => $flow->description()] as $key => $value) {
+                if ($value !== null) {
+                    $definition[$key] = $value;
+                }
+            }
+            if (! $flow->resumable()) {
+                $definition['resumable'] = false;
+            }
+            $definition['steps'] = array_map(fn (Step $step): array => $this->flowStep($step, $user), $this->flows->steps($flow));
+            $definition['abilities'] = ['start' => $this->flowAbilities->canStart($user, $flow)];
+
+            return $definition;
+        }, $this->flows->all()));
+    }
+
+    /**
+     * A step of a flow in the definition.
+     *
+     * @return array<string, mixed>
+     */
+    private function flowStep(Step $step, ?Authenticatable $user): array
+    {
+        $definition = ['id' => $step->id(), 'label' => $step->getLabel()];
+        if ($step->getDescription() !== null) {
+            $definition['description'] = $step->getDescription();
+        }
+        $fields = $this->flowAbilities->fields($step);
+        $component = $step instanceof FlowStep ? $step->component() : null;
+        if ($component !== null) {
+            $definition['component'] = $component;
+        }
+        if ($fields !== [] || $component === null) {
+            $definition['fields'] = array_map(fn (Field $field): array => $this->field($field, $user), $fields);
+        }
+        $layout = $this->flowAbilities->layout($step);
+        if ($layout !== []) {
+            $definition['layout'] = array_map(fn (Node $node): array => $node->toDefinition(), $layout);
+        }
+        if ($step->isOptional()) {
+            $definition['optional'] = true;
+        }
+        if ($step->getSubmitLabel() !== null) {
+            $definition['submitLabel'] = $step->getSubmitLabel();
+        }
+
+        return $definition;
+    }
+
+    /**
+     * A flow named by a menu entry, a widget, an action or `createFlows()`, by class or by id,
+     * checked: its id.
+     */
+    private function checkedFlow(mixed $flow, string $where): string
+    {
+        $id = is_string($flow) ? Flow::idOf($flow) : null;
+        if ($id === null || $this->flows->find($id) === null) {
+            throw new LogicException(sprintf('%s names the flow %s, which is not registered with Panneau::flows().', $where, json_encode($flow)));
+        }
+
+        return $id;
     }
 
     /**
@@ -619,6 +714,14 @@ final class DefinitionBuilder
         if (count($actions) > 0) {
             $definition['actions'] = $actions;
         }
+        // Left out without flows, so that definitions stay as they were
+        $createFlows = array_map(
+            fn (mixed $flow): string => $this->checkedFlow($flow, sprintf('The createFlows() of the resource "%s"', $resource->id())),
+            $resource->createFlows(),
+        );
+        if ($createFlows !== []) {
+            $definition['createFlows'] = $createFlows;
+        }
         $definition['abilities'] = $abilities;
         // Widgets above the list (panneau-js decision 0084), for a user who can list it
         $summary = $abilities['viewAny'] ? $this->dashboard->summaryDefinition($user, $resource) : null;
@@ -761,6 +864,10 @@ final class DefinitionBuilder
     public function action(ActionDeclaration $action, ?Authenticatable $user = null, bool $canViewResource = true, ?Resource $resource = null): array
     {
         $definition = $action->toDefinition();
+        if ($action instanceof FlowAction) {
+            $flow = $this->flows->find($this->checkedFlow($definition['flow'] ?? null, sprintf('The action "%s"', $action->id())));
+            $definition['abilities'] = ['run' => $canViewResource && $flow !== null && $this->flowAbilities->canStart($user, $flow)];
+        }
         if ($action instanceof Action || $action instanceof ClientAction) {
             $definition['abilities'] = ['run' => $canViewResource && $this->authorizer->allowsActionOnResource($user, $action, $resource)];
         }

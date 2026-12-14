@@ -32,6 +32,7 @@ use Panneau\Dashboard\Dashboard;
 use Panneau\Definition\DefinitionBuilder;
 use Panneau\Definition\InterfaceLocales;
 use Panneau\Exceptions\ContextRefusedException;
+use Panneau\Flows\FlowRegistry;
 use Panneau\Http\Controllers\AccountController;
 use Panneau\Http\Controllers\ActionController;
 use Panneau\Http\Controllers\AgentUploadController;
@@ -46,6 +47,7 @@ use Panneau\Http\Controllers\DefinitionController;
 use Panneau\Http\Controllers\EmailVerificationController;
 use Panneau\Http\Controllers\EmbedController;
 use Panneau\Http\Controllers\FieldCheckController;
+use Panneau\Http\Controllers\FlowRunController;
 use Panneau\Http\Controllers\InvitationController;
 use Panneau\Http\Controllers\ItemWidgetController;
 use Panneau\Http\Controllers\LocaleController;
@@ -139,6 +141,13 @@ class Panneau implements PanneauContract
         return $this;
     }
 
+    public function flows(array $flows): static
+    {
+        $this->inPanel(fn () => $this->container()->make(FlowRegistry::class)->register($flows));
+
+        return $this;
+    }
+
     /**
      * @param  list<ContextParam>|Closure  $params
      */
@@ -225,6 +234,9 @@ class Panneau implements PanneauContract
                         ->middleware(ThrottleRequests::using(EmbedController::RATE_LIMITER))
                         ->name('embeds');
                 }
+                if ($this->container()->make(Config::class)->get('panneau.flows.enabled') === true) {
+                    $this->registerFlowRoutes($router);
+                }
                 $this->registerResourceRoutes($router, null, self::RESOURCE_ROUTES);
                 // Direct uploads are the default panel's (decision 0033)
                 if ($this->panel === Panel::DEFAULT) {
@@ -306,6 +318,21 @@ class Panneau implements PanneauContract
             OAuth::check($config);
             OAuth::routes($this->container()->make(Router::class), $this->container()->make(Application::class));
         }
+    }
+
+    /**
+     * The routes of the runs of the flows (panneau-js decision 0132). `flows/runs` comes first:
+     * it isn't a flow.
+     */
+    private function registerFlowRoutes(Router $router): void
+    {
+        $router->prefix('flows')->as('flows.')->group(function (Router $router): void {
+            $router->get('runs', [FlowRunController::class, 'index'])->name('runs.index');
+            $router->post('{flow}/runs', [FlowRunController::class, 'store'])->name('runs.store');
+            $router->get('{flow}/runs/{run}', [FlowRunController::class, 'show'])->name('runs.show');
+            $router->delete('{flow}/runs/{run}', [FlowRunController::class, 'destroy'])->name('runs.destroy');
+            $router->post('{flow}/runs/{run}/steps/{step}', [FlowRunController::class, 'submit'])->name('runs.steps.submit');
+        });
     }
 
     /**

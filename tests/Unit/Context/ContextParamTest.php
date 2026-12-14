@@ -42,6 +42,7 @@ class ContextParamTest extends TestCase
             'a digit first' => ['1contest'],
             'a reserved segment' => ['resources'],
             'another reserved segment' => ['auth'],
+            'the segment of the flows' => ['flows'],
         ];
     }
 
