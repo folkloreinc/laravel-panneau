@@ -199,6 +199,12 @@ Row::make([LayoutField::make('year')->width(6), LayoutField::make('duration')->w
 
 A row without widths stacks its fields.
 
+A year is a `Number` without a thousands separator, or it reads "2,026" in the form and the list:
+
+```php
+Number::make('year')->label(__('Year'))->integer()->withoutGrouping();
+```
+
 ## The item's address on the site
 
 **When.** Every item with a page on the site. The address goes in the settings of the aside, as
