@@ -1475,6 +1475,9 @@
                 "undoable": {
                     "type": "boolean"
                 },
+                "related": {
+                    "type": "boolean"
+                },
                 "url": {
                     "type": "string"
                 },

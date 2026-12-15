@@ -45,6 +45,20 @@ final class ActionResult
     private ?array $undo = null;
 
     /**
+     * The groups of items the run also ran on (panneau-js decision 0137).
+     *
+     * @var list<array<string, mixed>>
+     */
+    private array $related = [];
+
+    /**
+     * The related items the undo puts back, by group.
+     *
+     * @var array<string, list<string>>
+     */
+    private array $undoRelated = [];
+
+    /**
      * @param  Closure(object): string  $idOf  Gives the public id of an item.
      */
     public function __construct(private Closure $idOf) {}
@@ -153,6 +167,25 @@ final class ActionResult
     }
 
     /**
+     * A group of items that went with the items of the run, as the protocol has it, with the
+     * ids of its items to put back with the undo, when it can.
+     *
+     * @internal
+     *
+     * @param  array<string, mixed>  $group
+     * @param  list<string>  $undo
+     */
+    public function related(array $group, array $undo = []): self
+    {
+        $this->related[] = $group;
+        if (count($undo) > 0 && is_string($group['id'] ?? null)) {
+            $this->undoRelated[$group['id']] = $undo;
+        }
+
+        return $this;
+    }
+
+    /**
      * The result in the protocol's form.
      *
      * @param  list<string>  $ids  The ids of the items the action ran on: those not reported
@@ -168,6 +201,7 @@ final class ActionResult
                 'action' => $this->undo['action'],
                 'items' => $undoItems,
                 'params' => $this->undo['params'] !== [] ? $this->undo['params'] : null,
+                'related' => $this->undoRelated !== [] ? $this->undoRelated : null,
             ], fn (mixed $value): bool => $value !== null)
             : null;
 
@@ -182,6 +216,7 @@ final class ActionResult
             'refresh' => $this->refresh?->value,
             'redirect' => $this->redirect,
             'download' => $this->download,
+            'related' => $this->related !== [] ? $this->related : null,
             'undo' => $undo,
         ], fn (mixed $value): bool => $value !== null);
     }

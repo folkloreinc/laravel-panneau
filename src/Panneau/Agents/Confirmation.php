@@ -30,11 +30,12 @@ final class Confirmation
     /**
      * @param  array<array-key, mixed>|null  $selection
      * @param  array<array-key, mixed>  $values
+     * @param  array<array-key, mixed>  $related  The related items to run it on too (panneau-js decision 0137).
      */
-    public function sign(?Authenticatable $user, ?AgentCaller $agent, string $resource, string $action, ?array $selection, array $values): string
+    public function sign(?Authenticatable $user, ?AgentCaller $agent, string $resource, string $action, ?array $selection, array $values, array $related = []): string
     {
         return $this->encrypter->encryptString((string) json_encode([
-            ...$this->claims($user, $agent, $resource, $action, $selection, $values),
+            ...$this->claims($user, $agent, $resource, $action, $selection, $values, $related),
             'expires' => Carbon::now()->getTimestamp() + self::TTL,
         ]));
     }
@@ -44,8 +45,9 @@ final class Confirmation
      *
      * @param  array<array-key, mixed>|null  $selection
      * @param  array<array-key, mixed>  $values
+     * @param  array<array-key, mixed>  $related
      */
-    public function verify(string $token, ?Authenticatable $user, ?AgentCaller $agent, string $resource, string $action, ?array $selection, array $values): bool
+    public function verify(string $token, ?Authenticatable $user, ?AgentCaller $agent, string $resource, string $action, ?array $selection, array $values, array $related = []): bool
     {
         try {
             $claims = json_decode($this->encrypter->decryptString($token), true);
@@ -57,15 +59,16 @@ final class Confirmation
         }
         unset($claims['expires']);
 
-        return $claims === $this->claims($user, $agent, $resource, $action, $selection, $values);
+        return $claims === $this->claims($user, $agent, $resource, $action, $selection, $values, $related);
     }
 
     /**
      * @param  array<array-key, mixed>|null  $selection
      * @param  array<array-key, mixed>  $values
+     * @param  array<array-key, mixed>  $related
      * @return array<string, mixed>
      */
-    private function claims(?Authenticatable $user, ?AgentCaller $agent, string $resource, string $action, ?array $selection, array $values): array
+    private function claims(?Authenticatable $user, ?AgentCaller $agent, string $resource, string $action, ?array $selection, array $values, array $related = []): array
     {
         $identifier = $user?->getAuthIdentifier();
 
@@ -76,7 +79,8 @@ final class Confirmation
             'context' => $this->container->make(Context::class)->all(),
             'resource' => $resource,
             'action' => $action,
-            'arguments' => hash('sha256', (string) json_encode(self::canonical(['selection' => $selection, 'values' => $values]))),
+            // Left out without related items, so that the arguments of other actions hash as before
+            'arguments' => hash('sha256', (string) json_encode(self::canonical(['selection' => $selection, 'values' => $values, ...($related !== [] ? ['related' => $related] : [])]))),
         ];
     }
 

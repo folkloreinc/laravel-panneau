@@ -62,6 +62,7 @@ final class RunAction extends BaseTool
         return 'Runs an action of a resource on a selection of items, or on the whole resource. '
             .'`describe` with `parts: ["actions"]` lists the actions of a resource and their fields, the `values` they take. '
             .'Use `dryRun` to see what an action would do without running it. '
+            .'The dry run of an action with `related` lists the items that go with the selection, by group: pass the ones the user chose in `related`. '
             .'An action that needs a confirmation, such as a destructive one, runs nothing at first: '
             .'it answers `confirmation_required`, with a message and a preview to show the user. '
             .'Only when the user agrees, call again with the same arguments and its `confirmation`.';
@@ -103,6 +104,11 @@ final class RunAction extends BaseTool
                 ],
                 'values' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'The values of the fields of the action.'],
                 'dryRun' => ['type' => 'boolean', 'description' => 'Counts the items the action would run on and those it would skip, without running it. Only for actions with `dryRun`.'],
+                'related' => [
+                    'type' => 'object',
+                    'description' => 'For an action with `related`: the items that go with the selection to run it on too, by the id of their group in its dry run: `{"events": ["12"]}`.',
+                    'additionalProperties' => $ids,
+                ],
                 'confirmation' => ['type' => 'string', 'minLength' => 1, 'description' => 'The `confirmation` of a `confirmation_required` answer: runs what it previewed, with the same arguments, within 5 minutes.'],
             ],
             'required' => ['resource', 'action'],
@@ -118,6 +124,7 @@ final class RunAction extends BaseTool
             'selection' => ['sometimes', 'array'],
             'values' => ['sometimes', 'array'],
             'dryRun' => ['sometimes', 'boolean'],
+            'related' => ['sometimes', 'array'],
             'confirmation' => ['sometimes', 'string', 'min:1'],
         ];
     }
@@ -144,26 +151,35 @@ final class RunAction extends BaseTool
             return $this->duplicate($call, $resource, $selection, $values, $dryRun, $confirmation);
         }
 
-        $payload = array_filter(['selection' => $selection, 'values' => $values, 'dryRun' => $dryRun ?: null], fn (mixed $value): bool => $value !== null);
+        /** @var array<string, mixed> $related */
+        $related = $arguments['related'] ?? [];
+        $payload = array_filter(['selection' => $selection, 'values' => $values, 'dryRun' => $dryRun ?: null, 'related' => $related ?: null], fn (mixed $value): bool => $value !== null);
         $described = $this->describedAction($call->user, $resource, $arguments['action']);
         // An action the user can't run isn't described: it asks first, and the operation refuses it
         $needsConfirmation = $described === null || ($described['confirmation'] ?? false) === true;
+        // The app asks before a delete that items go with (panneau-js decision 0137): its dry run
+        // lists them, for the user to choose
+        $dryRunResult = null;
+        if (! $dryRun && ! $needsConfirmation && ($described['related'] ?? false) === true) {
+            $dryRunResult = $this->runAction->handle($call->user, $resource, $arguments['action'], [...array_diff_key($payload, ['related' => true]), 'dryRun' => true], $call->request, $call->agent);
+            $needsConfirmation = ($dryRunResult['related'] ?? []) !== [];
+        }
 
         if (! $dryRun && $confirmation === null && $needsConfirmation) {
             $count = $this->runAction->count($call->user, $resource, $arguments['action'], $payload, $call->request);
-            $preview = ($described['dryRun'] ?? false) === true
-                ? $this->runAction->handle($call->user, $resource, $arguments['action'], [...$payload, 'dryRun' => true], $call->request, $call->agent)
-                : array_filter(['count' => $count], fn (?int $value): bool => $value !== null);
+            $preview = $dryRunResult ?? (($described['dryRun'] ?? false) === true
+                ? $this->runAction->handle($call->user, $resource, $arguments['action'], [...array_diff_key($payload, ['related' => true]), 'dryRun' => true], $call->request, $call->agent)
+                : array_filter(['count' => $count], fn (?int $value): bool => $value !== null));
 
             return [
                 'status' => 'confirmation_required',
                 'message' => $this->confirmationMessage($resource, $arguments['action'], $described, $count),
                 'preview' => $preview === [] ? (object) [] : $preview,
-                'confirmation' => $this->confirmation->sign($call->user, $call->agent, $resource->id(), $arguments['action'], $selection, $values),
+                'confirmation' => $this->confirmation->sign($call->user, $call->agent, $resource->id(), $arguments['action'], $selection, $values, $related),
             ];
         }
         if ($confirmation !== null) {
-            $this->verify($call, $resource, $arguments['action'], $selection, $values, $confirmation, $needsConfirmation);
+            $this->verify($call, $resource, $arguments['action'], $selection, $values, $related, $confirmation, $needsConfirmation);
         }
 
         $run = $this->runAction->run($call->user, $resource, $arguments['action'], $payload, $call->request, $call->agent);
@@ -273,15 +289,16 @@ final class RunAction extends BaseTool
     /**
      * @param  array<string, mixed>|null  $selection
      * @param  array<string, mixed>  $values
+     * @param  array<string, mixed>  $related
      *
      * @throws ValidationException When the confirmation isn't one of these arguments.
      */
-    private function verify(ToolCall $call, Resource $resource, string $action, ?array $selection, array $values, string $confirmation, bool $needed): void
+    private function verify(ToolCall $call, Resource $resource, string $action, ?array $selection, array $values, array $related, string $confirmation, bool $needed): void
     {
         if (! $needed) {
             throw ValidationException::withMessages(['confirmation' => [__('This action runs without a confirmation.')]]);
         }
-        if (! $this->confirmation->verify($confirmation, $call->user, $call->agent, $resource->id(), $action, $selection, $values)) {
+        if (! $this->confirmation->verify($confirmation, $call->user, $call->agent, $resource->id(), $action, $selection, $values, $related)) {
             throw ValidationException::withMessages(['confirmation' => [__('This confirmation is not valid for these arguments, or it expired: ask the user again.')]]);
         }
     }

@@ -11,6 +11,7 @@ use InvalidArgumentException;
 use LogicException;
 use Panneau\Actions\Action;
 use Panneau\Actions\BuiltInLink;
+use Panneau\Actions\DeletesWith;
 use Panneau\Context\Context;
 use Panneau\Contracts\ActionDeclaration;
 use Panneau\Dashboard\Summary;
@@ -341,6 +342,20 @@ abstract class Resource
      * @return list<class-string<Action>|class-string<BuiltInLink>|ActionDeclaration>
      */
     public function actions(): array
+    {
+        return [];
+    }
+
+    /**
+     * The groups of items that go with the items of the resource, which their delete offers to
+     * delete with them (panneau-js decision 0137): `DeletesWith::filter('events', 'orders')`, by
+     * a filter of the other list, or `DeletesWith::using()`, by a closure. The app asks before a
+     * delete that finds some, with a checkbox per group; the chosen items are deleted by the
+     * `delete` of their own resource, and put back by the undo when both resources have a trash.
+     *
+     * @return list<DeletesWith>
+     */
+    public function deletesWith(): array
     {
         return [];
     }

@@ -6120,6 +6120,10 @@
                         "description": "Its runs can be undone: the client runs it without a confirmation (unless it sets `confirm`), and shows \"Undo\" when its result has an `undo`. Above `UNDO_LIMIT` items (100), and for queued runs, the client confirms it first (decision 0063). The `delete` of a resource with a trash declares it, undone by `restore`.",
                         "type": "boolean"
                     },
+                    "related": {
+                        "description": "The action also runs on items that go with its items (decision 0137): its dry run lists them by group, in `related`, the request names the chosen ones, and each runs the action of the same id of its own resource. Only with `dryRun`, which the built-in `delete` has: the `delete` of a resource that declares related groups has it.",
+                        "type": "boolean"
+                    },
                     "url": {
                         "description": "`link`: URL template, with `{id}` for the item.",
                         "type": "string"
@@ -8710,6 +8714,10 @@
                     "dryRun": {
                         "description": "Answer what the action would do without running it: a `200` action result whose `summary` counts the items that would succeed and those that would be skipped. Only for actions with `dryRun: true`.",
                         "type": "boolean"
+                    },
+                    "related": {
+                        "description": "For an action with `related` (decision 0137): the items that go with the selection to run it on too, by group, among those of its dry run. The backend leaves alone those that no longer go with the selection or that the user can not run it on.",
+                        "$ref": "#/components/schemas/RelatedItems"
                     }
                 },
                 "additionalProperties": {}
@@ -8740,6 +8748,79 @@
                     "status"
                 ],
                 "additionalProperties": {}
+            },
+            "ActionRelatedGroup": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "The id of the group, the key of `related` in the request."
+                    },
+                    "resource": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "The resource of its items."
+                    },
+                    "label": {
+                        "type": "string",
+                        "description": "What its items are, such as \"Events\"."
+                    },
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "$ref": "#/components/schemas/Id"
+                                },
+                                "title": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "id"
+                            ],
+                            "additionalProperties": {}
+                        },
+                        "description": "In a dry run, the items the action would also run on, which the user may run it on: none when the group holds more than `UNDO_LIMIT` (100). In a run, the items it also ran on."
+                    },
+                    "total": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991,
+                        "description": "How many items the group holds."
+                    },
+                    "checked": {
+                        "description": "Dry run: the client offers the group checked. Unchecked by default: a group whose items exist only for the item declares it.",
+                        "type": "boolean"
+                    },
+                    "undoable": {
+                        "description": "Dry run: `false` when the undo of the action can not put the items of the group back (their resource has no trash).",
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "id",
+                    "resource",
+                    "label",
+                    "items",
+                    "total"
+                ],
+                "additionalProperties": {}
+            },
+            "RelatedItems": {
+                "type": "object",
+                "propertyNames": {
+                    "type": "string"
+                },
+                "additionalProperties": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/components/schemas/Id"
+                    }
+                },
+                "description": "Items that go with the items of an action (decision 0137), by the id of their group in the dry run: `{ \"events\": [\"12\"] }`."
             },
             "ActionResult": {
                 "type": "object",
@@ -8830,6 +8911,13 @@
                             }
                         ]
                     },
+                    "related": {
+                        "description": "For an action with `related` (decision 0137): in a dry run, the groups of items that go with the selection, which the client offers; in a run, the items it also ran on. A group without items is left out.",
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ActionRelatedGroup"
+                        }
+                    },
                     "undo": {
                         "description": "How to undo the run, for an `undoable` action (decision 0063): the client runs it as any action, through the action endpoint, when the user presses \"Undo\" in the toast of the result. Without it, the run can not be undone.",
                         "type": "object",
@@ -8855,6 +8943,10 @@
                                     "type": "string"
                                 },
                                 "additionalProperties": {}
+                            },
+                            "related": {
+                                "description": "The items that went with the run to put back with the undo, by group: the `related` of the request that runs it (decision 0137).",
+                                "$ref": "#/components/schemas/RelatedItems"
                             }
                         },
                         "required": [

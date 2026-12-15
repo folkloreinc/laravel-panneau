@@ -207,6 +207,8 @@ final class ResourceDescription
                 'undoable' => $undoable ?: null,
                 // The built-in delete always answers a dry run
                 'dryRun' => (($action['dryRun'] ?? false) === true || $id === 'delete') ?: null,
+                // Its dry run lists the items that go with the selection (panneau-js decision 0137)
+                'related' => ($action['related'] ?? false) === true ?: null,
                 'confirmation' => (isset($action['confirm']) && $action['confirm'] !== false) || ($destructive && ! $undoable) ?: null,
             ]);
         }

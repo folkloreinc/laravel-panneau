@@ -28,6 +28,8 @@ const report = await runConformance({
     writes: {
         create: { title: 'Conformance', subtitle: { fr: 'Conformité', en: 'Conformance' }, status: 'draft', preview_password: 'conformance-preview' },
         update: { title: 'Conformance 2' },
+        // A comment goes with a post: the delete of posts offers it (panneau-js decision 0137)
+        related: { resource: 'comments', values: (id) => ({ body: 'About it', post_id: Number(id) }) },
     },
 });
 

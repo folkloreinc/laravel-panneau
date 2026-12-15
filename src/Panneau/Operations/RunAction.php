@@ -11,6 +11,7 @@ use Panneau\Actions\Action;
 use Panneau\Actions\ActionContext;
 use Panneau\Actions\ActionResult;
 use Panneau\Actions\ActionValues;
+use Panneau\Actions\RelatedItems;
 use Panneau\Agents\AgentCaller;
 use Panneau\Auth\Authorizer;
 use Panneau\Contracts\Repositories\Restorable;
@@ -35,7 +36,9 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  * items it would run on and those it would skip, without running it.
  *
  * The built-in `delete` and `restore` are reached as any other action, through
- * `ResourceRegistry::action()`.
+ * `ResourceRegistry::action()`. On a resource with `deletesWith()` (panneau-js decision 0137), the
+ * dry run of `delete` lists the items that go with its items, its run deletes the chosen ones
+ * (`related`) with the `delete` of their own resource, and `restore` puts them back with theirs.
  */
 final class RunAction
 {
@@ -49,11 +52,12 @@ final class RunAction
         private readonly ValidationFactory $validator,
         private readonly Panels $panels,
         private readonly Uploads $uploads,
+        private readonly RelatedItems $related,
     ) {}
 
     /**
-     * @param  array<string, mixed>  $payload  As the body of the request: `selection`, `values`
-     *                                         and `dryRun`.
+     * @param  array<string, mixed>  $payload  As the body of the request: `selection`, `values`,
+     *                                         `dryRun` and `related`.
      * @param  Request  $request  For the scope of the resource, the media of the values, and
      *                            the context of the action.
      * @param  AgentCaller|null  $agent  The connection of the agent, for a run through a tool:
@@ -113,14 +117,31 @@ final class RunAction
             : [];
         $ids = array_map(fn (object $item): string => $repository->id($item), $items);
 
+        $context = new ActionContext($resource, $repository, $scope, $request, $user, $agent);
+        // The items that go with the items of a delete (panneau-js decision 0137)
+        $offersRelated = $action->id() === 'delete' && $this->related->offers($resource);
         if ($dryRun) {
             // The items the action would run on count as succeeded; nothing runs.
+            if ($offersRelated) {
+                foreach ($this->related->groups($resource, $items, $context) as $group) {
+                    $result->related($this->related->toArray($group, $this->related->undoable($resource, $group['resource'])));
+                }
+            }
+
             return ['result' => $result->toArray($ids), 'items' => []];
         }
 
-        $action->setContext(new ActionContext($resource, $repository, $scope, $request, $user, $agent));
+        $action->setContext($context);
         $values = new ActionValues($values, $uploads);
         $result = $action->handle(collect($items), $values, $result);
+        $chosen = $this->chosenRelated($payload);
+        if ($offersRelated && $chosen !== []) {
+            $succeeded = $result->succeededIds($ids);
+            $deleted = array_values(array_filter($items, fn (object $item): bool => in_array($repository->id($item), $succeeded, true)));
+            $this->deleteRelated($user, $resource, $deleted, $chosen, $context, $result, $agent);
+        } elseif ($action->id() === 'restore' && $chosen !== []) {
+            $this->restoreRelated($user, $resource, $chosen, $request, $result, $agent);
+        }
         // What can be undone says how: the inverse action, on the items that succeeded, up to
         // Action::UNDO_LIMIT of them (panneau-js decision 0063).
         $inverse = $action->inverse();
@@ -129,6 +150,102 @@ final class RunAction
         }
 
         return ['result' => $result->toArray($ids), 'items' => $result->succeededIds($ids)];
+    }
+
+    /**
+     * The related items of a payload, by group: `{ "events": ["12"] }`.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, list<string>>
+     */
+    private function chosenRelated(array $payload): array
+    {
+        $related = is_array($payload['related'] ?? null) ? $payload['related'] : [];
+        $chosen = [];
+        foreach ($related as $group => $ids) {
+            $ids = is_array($ids) ? array_values(array_unique(array_map(strval(...), array_filter($ids, is_scalar(...))))) : [];
+            if (count($ids) > 0) {
+                $chosen[(string) $group] = $ids;
+            }
+        }
+
+        return $chosen;
+    }
+
+    /**
+     * Deletes the chosen items that still go with the deleted ones, with the `delete` of their
+     * own resource, as if the user deleted them there: an item they can't delete, or that is in
+     * use, is left alone.
+     *
+     * @param  list<object>  $deleted
+     * @param  array<string, list<string>>  $chosen
+     */
+    private function deleteRelated(?Authenticatable $user, Resource $resource, array $deleted, array $chosen, ActionContext $context, ActionResult $result, ?AgentCaller $agent): void
+    {
+        foreach ($this->related->groups($resource, $deleted, $context) as $group) {
+            $related = $group['resource'];
+            $relatedRepository = $this->resources->repository($related);
+            $ids = array_values(array_filter(
+                array_map(fn (object $item): string => $relatedRepository->id($item), $group['items']),
+                fn (string $id): bool => in_array($id, $chosen[$group['id']] ?? [], true),
+            ));
+            $done = $this->runOnRelated($user, $related, 'delete', $ids, $context->request, $agent);
+            if (count($done) === 0) {
+                continue;
+            }
+            $items = array_values(array_filter($group['items'], fn (object $item): bool => in_array($relatedRepository->id($item), $done, true)));
+            $result->related(
+                $this->related->toArray([...$group, 'items' => $items, 'total' => count($items)]),
+                $this->related->undoable($resource, $related) ? $done : [],
+            );
+        }
+    }
+
+    /**
+     * Puts back the chosen items of the groups of the resource, with the `restore` of their own
+     * resource: the undo of a delete that deleted them.
+     *
+     * @param  array<string, list<string>>  $chosen
+     */
+    private function restoreRelated(?Authenticatable $user, Resource $resource, array $chosen, Request $request, ActionResult $result, ?AgentCaller $agent): void
+    {
+        foreach ($resource->deletesWith() as $declaration) {
+            $related = $this->resources->resolve($declaration->resource());
+            if ($related === null) {
+                continue;
+            }
+            $id = $declaration->id() ?? $related->id();
+            $done = $this->runOnRelated($user, $related, 'restore', $chosen[$id] ?? [], $request, $agent);
+            if (count($done) > 0) {
+                $result->related([
+                    'id' => $id,
+                    'resource' => $related->id(),
+                    'label' => $declaration->labelOrNull() ?? $related->pluralLabel(),
+                    'items' => array_map(fn (string $item): array => ['id' => $item], $done),
+                    'total' => count($done),
+                ]);
+            }
+        }
+    }
+
+    /**
+     * Runs an action of a related resource on some of its items, as its own request would: by
+     * its policies, its hooks and its trash. A run that is refused, or whose only item isn't
+     * found, does nothing.
+     *
+     * @param  list<string>  $ids
+     * @return list<string> The ids of the items it succeeded on.
+     */
+    private function runOnRelated(?Authenticatable $user, Resource $related, string $action, array $ids, Request $request, ?AgentCaller $agent): array
+    {
+        if (count($ids) === 0 || $this->resources->action($related, $action) === null) {
+            return [];
+        }
+        try {
+            return $this->run($user, $related, $action, ['selection' => ['ids' => $ids]], $request, $agent)['items'];
+        } catch (AuthorizationException|NotFoundHttpException|ValidationException) {
+            return [];
+        }
     }
 
     /**
@@ -218,6 +335,13 @@ final class RunAction
             'selection' => [$action->appliesToResource() ? 'nullable' : 'required', 'array'],
             'values' => ['sometimes', 'array'],
             'dryRun' => ['sometimes', 'boolean'],
+            'related' => ['sometimes', 'array'],
+            'related.*' => ['array', 'max:'.Action::UNDO_LIMIT],
+            'related.*.*' => [function (string $attribute, mixed $value, \Closure $fail): void {
+                if (! is_string($value) && ! is_int($value)) {
+                    $fail(__('The :attribute must be an id.'));
+                }
+            }],
         ];
         if (is_array($payload['selection'] ?? null)) {
             $rules += [

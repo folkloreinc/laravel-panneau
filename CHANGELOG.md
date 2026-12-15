@@ -6,6 +6,10 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
+### Added
+
+- The items that go with an item, offered with its delete ([panneau-js decision 0137](https://github.com/folkloreinc/panneau-js/blob/v5.x/docs/decisions/0137-deleting-the-items-that-go-with-an-item.md)): `Resource::deletesWith()` returns `DeletesWith` groups, found by a filter of another resource's list on the item (`DeletesWith::filter('events', 'orders')`) or by a closure (`DeletesWith::using()`), with `label()` and `checked()`. The definition then declares the delete `"dryRun": true, "related": true`; its dry run lists, in `related`, the items of each group that the user may delete; a run with `related` deletes the chosen ones that still go with the selection, by the `delete` of their own resource, and its `undo` puts back those with a trash. `run_action` of agents takes `related`, and asks for a confirmation when the dry run finds related items. Needs a `@panneau/*` version with decision 0137 to show them; an earlier one deletes the item alone, as before.
+
 ## [5.0.0-alpha.47] - 2026-12-14
 
 Goes with `@panneau/*` `5.0.0-alpha.76` or later, which runs guided flows, shows the help of a resource and reads how to connect an agent. An earlier one still works: it ignores the flows, the help, `agents.mcp.oauth` and `agents.mcp.helpUrl`.
