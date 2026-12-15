@@ -3,6 +3,7 @@
 namespace Panneau\Actions;
 
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use LogicException;
 use Panneau\Auth\Authorizer;
 use Panneau\Contracts\Repositories\Restorable;
@@ -157,7 +158,14 @@ final class RelatedItems
     {
         $closure = $declaration->closure();
         if ($closure !== null) {
-            $found = array_values(collect($closure(collect($items), $context))->all());
+            $given = $closure(collect($items), $context);
+            // A page of them, with the total of all: the closure needn't read them all
+            if ($given instanceof LengthAwarePaginator) {
+                $found = array_values(collect($given->items())->all());
+
+                return [$found, $given->total() > Action::UNDO_LIMIT ? $given->total() : null];
+            }
+            $found = array_values(collect($given)->all());
 
             return [$found, count($found) > Action::UNDO_LIMIT ? count($found) : null];
         }

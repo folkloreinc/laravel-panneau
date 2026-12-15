@@ -2,6 +2,7 @@
 
 namespace Panneau\Tests\Feature\Http;
 
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Panneau\Actions\Action;
@@ -88,6 +89,22 @@ class RelatedItemsTest extends HttpTestCase
             public function deletesWith(): array
             {
                 return [DeletesWith::filter('comments', 'document_uid')];
+            }
+        }, new class extends DocumentsTrashResource
+        {
+            public function id(): string
+            {
+                return 'ledgers';
+            }
+
+            public function deletesWith(): array
+            {
+                // A page of the comments, with the total of all
+                return [DeletesWith::using('comments', fn () => new LengthAwarePaginator(
+                    Comment::query()->orderBy('id')->limit(Action::UNDO_LIMIT + 1)->get(),
+                    Comment::query()->count(),
+                    Action::UNDO_LIMIT + 1,
+                ))];
             }
         }, new class extends DocumentsInUseResource
         {
@@ -319,6 +336,17 @@ class RelatedItemsTest extends HttpTestCase
         $result = $this->runAction('binders', 'delete', ['selection' => ['ids' => [$document->uid]], 'related' => ['comments' => [(string) $comment->id]]]);
         $this->assertSame([(string) $comment->id], array_column($result['related'][0]['items'], 'id'));
         $this->assertNull(Comment::query()->find($comment->id));
+    }
+
+    public function test_a_closure_gives_the_total_of_a_large_group_with_a_page_of_its_items(): void
+    {
+        $document = Document::query()->create(['name' => 'Report']);
+        Comment::query()->insert(array_fill(0, 250, ['body' => 'Comment']));
+
+        $preview = $this->runAction('ledgers', 'delete', ['selection' => ['ids' => [$document->uid]], 'dryRun' => true]);
+
+        $this->assertSame(250, $preview['related'][0]['total']);
+        $this->assertSame([], $preview['related'][0]['items']);
     }
 
     public function test_the_related_items_of_an_item_that_isnt_deleted_are_left_alone(): void

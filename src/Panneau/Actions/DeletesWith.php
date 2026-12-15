@@ -3,6 +3,7 @@
 namespace Panneau\Actions;
 
 use Closure;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use LogicException;
 
@@ -41,7 +42,7 @@ final class DeletesWith
     private ?string $exclusiveField = null;
 
     /**
-     * @param  (Closure(Collection<int, object>, ActionContext): iterable<object>)|null  $using
+     * @param  (Closure(Collection<int, object>, ActionContext): (iterable<object>|LengthAwarePaginator<int, object>))|null  $using
      */
     private function __construct(
         private readonly string $resource,
@@ -66,11 +67,12 @@ final class DeletesWith
 
     /**
      * The items of a resource that a closure gives for the items: those that exist only for
-     * them, without the shared ones, for instance.
+     * them, without the shared ones, for instance. Above `Action::UNDO_LIMIT` items, the group
+     * shows only their count: a closure that would read many can return a page of them, a
+     * `LengthAwarePaginator` of `UNDO_LIMIT + 1` items with the total of all.
      *
      * @param  string  $resource  The id or the class of the resource of the related items.
-     * @param  Closure(Collection<int, object>, ActionContext): iterable<object>  $items  Gets the
-     *                                                                                    items being deleted, and the context of the action.
+     * @param  Closure(Collection<int, object>, ActionContext): (iterable<object>|LengthAwarePaginator<int, object>)  $items  Gets the items being deleted, and the context of the action.
      * @param  string|null  $id  The id of the group, in requests: the resource's id by default.
      */
     public static function using(string $resource, Closure $items, ?string $id = null): self
@@ -139,7 +141,7 @@ final class DeletesWith
     /**
      * @internal
      *
-     * @return (Closure(Collection<int, object>, ActionContext): iterable<object>)|null
+     * @return (Closure(Collection<int, object>, ActionContext): (iterable<object>|LengthAwarePaginator<int, object>))|null
      */
     public function closure(): ?Closure
     {
