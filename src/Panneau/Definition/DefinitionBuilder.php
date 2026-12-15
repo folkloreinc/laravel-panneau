@@ -735,6 +735,17 @@ final class DefinitionBuilder
                 }
             }
         }
+        // A resource whose items have others that go with them: its delete offers them, from its
+        // dry run (panneau-js decision 0137).
+        if (in_array('delete', $itemActions ?? Resource::ITEM_ACTIONS, true) && count($resource->deletesWith()) > 0) {
+            $declared = array_search('delete', array_column($actions, 'id'), true);
+            if ($declared === false) {
+                $actions[] = ['id' => 'delete', 'kind' => 'server', 'scope' => ['item', 'selection'], 'dryRun' => true, 'related' => true];
+            } else {
+                $actions[$declared]['dryRun'] = true;
+                $actions[$declared]['related'] = true;
+            }
+        }
         if (count($actions) > 0) {
             $definition['actions'] = $actions;
         }

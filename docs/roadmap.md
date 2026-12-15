@@ -103,6 +103,7 @@ In the order the contests platform moves its admin ([its tranches](https://githu
 - [x] `link` actions that open in a new tab, `LinkAction::newTab()` (folkloreinc/panneau-js#640) — 5.0.0-alpha.41
 - [x] The column a filter filters, `Filter::column()` (folkloreinc/panneau-js#667, [#429](https://github.com/folkloreinc/laravel-panneau/pull/429)) — 5.0.0-alpha.42
 - [x] Where an item is used: filters without a control (`Filter::withoutControl()`), filters named after a relation applied by that relation in `EloquentRepository`, and `MediaFilter`, which the `usages` panel of a form reads (panneau-js decisions 0129 and 0130, [#433](https://github.com/folkloreinc/laravel-panneau/pull/433), [#434](https://github.com/folkloreinc/laravel-panneau/pull/434), [#435](https://github.com/folkloreinc/laravel-panneau/pull/435)) — 5.0.0-alpha.43
+- [ ] The items that go with an item, offered with its delete: `Resource::deletesWith()`, `DeletesWith` (panneau-js decision 0137)
 - [x] Dashboard tables of more than 8 rows, `TableWidget::maxRows()` (panneau-js decision 0128, [#431](https://github.com/folkloreinc/laravel-panneau/issues/431)) — 5.0.0-alpha.44
 - [x] Several panels per app: each with its domain or path, its resources, pages, menus and dashboard, and its authentication ([decisions/0033](decisions/0033-several-panels.md), [#316](https://github.com/folkloreinc/laravel-panneau/issues/316))
     - the decision, the current panel and the config of each panel — 5.0.0-alpha.33;

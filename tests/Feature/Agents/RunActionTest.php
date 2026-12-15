@@ -259,7 +259,7 @@ class RunActionTest extends HttpTestCase
 
         $this->assertSame('run_action', $tool->name());
         $this->assertFalse($tool->readOnly());
-        $this->assertSame(['resource', 'action', 'selection', 'values', 'dryRun', 'confirmation'], array_keys($tool->inputSchema()['properties']));
+        $this->assertSame(['resource', 'action', 'selection', 'values', 'dryRun', 'related', 'confirmation'], array_keys($tool->inputSchema()['properties']));
     }
 
     /**

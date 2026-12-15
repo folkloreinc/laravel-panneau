@@ -21,6 +21,7 @@ use TestApp\Conformance\Policies\UserPolicy;
 use TestApp\Dashboard\OverdueWidget;
 use TestApp\Models\Asset;
 use TestApp\Models\Author;
+use TestApp\Models\Comment;
 use TestApp\Models\Edition;
 use TestApp\Models\Film;
 use TestApp\Models\Post;
@@ -30,6 +31,7 @@ use TestApp\Models\User;
 use TestApp\Panneau\Flows\NewEditionFlow;
 use TestApp\Panneau\Flows\SetUpFestivalFlow;
 use TestApp\Panneau\Resources\AuthorsResource;
+use TestApp\Panneau\Resources\CommentsResource;
 use TestApp\Panneau\Resources\EditionsResource;
 use TestApp\Panneau\Resources\FilmsResource;
 use TestApp\Panneau\Resources\ImagesResource;
@@ -38,6 +40,7 @@ use TestApp\Panneau\Resources\SelectionsResource;
 use TestApp\Panneau\Resources\TagsResource;
 use TestApp\Policies\AssetPolicy;
 use TestApp\Policies\AuthorPolicy;
+use TestApp\Policies\CommentPolicy;
 use TestApp\Policies\FestivalPolicy;
 use TestApp\Policies\PostPolicy;
 use TestApp\Policies\RunPolicy;
@@ -113,6 +116,7 @@ class ConformanceServiceProvider extends ServiceProvider
         Gate::define('viewPanneau:second', fn ($user): bool => true);
         Gate::define('uploadPanneauFiles', fn ($user): bool => true);
         Gate::policy(Post::class, PostPolicy::class);
+        Gate::policy(Comment::class, CommentPolicy::class);
         Gate::policy(Author::class, AuthorPolicy::class);
         Gate::policy(Asset::class, AssetPolicy::class);
         Gate::policy(Run::class, RunPolicy::class);
@@ -139,7 +143,7 @@ class ConformanceServiceProvider extends ServiceProvider
         // sent once in `blockTypeSets`
         // The post statistics: the page of an item, with widgets and no fields (panneau-js
         // decision 0123), whose data and header the kit asks for
-        $panneau->resources([ConformancePostsResource::class, AuthorsResource::class, TagsResource::class, ImagesResource::class, RunsResource::class, ConformanceLandingsResource::class, ConformancePostStatsResource::class, UsersResource::class, EditionsResource::class, SelectionsResource::class, FilmsResource::class]);
+        $panneau->resources([ConformancePostsResource::class, AuthorsResource::class, TagsResource::class, ImagesResource::class, RunsResource::class, ConformanceLandingsResource::class, ConformancePostStatsResource::class, UsersResource::class, EditionsResource::class, SelectionsResource::class, FilmsResource::class, CommentsResource::class]);
         // Guided flows (panneau-js decision 0132): an edition, its selection and its films, and
         // an edition over two steps, which the editions offer next to their create page
         $panneau->flows([SetUpFestivalFlow::class, NewEditionFlow::class]);
