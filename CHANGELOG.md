@@ -6,9 +6,15 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
+## [5.0.0-alpha.48] - 2026-12-15
+
+Goes with `@panneau/*` `5.0.0-alpha.79` or later, which offers the items that go with an item in the confirmation of its delete. An earlier one still works: it ignores `related` on the delete, which deletes the item alone, as before.
+
+The delete of an item offers the items that go with it: children, dependents, a parent that exists only for it.
+
 ### Added
 
-- The items that go with an item, offered with its delete ([panneau-js decision 0137](https://github.com/folkloreinc/panneau-js/blob/v5.x/docs/decisions/0137-deleting-the-items-that-go-with-an-item.md)): `Resource::deletesWith()` returns `DeletesWith` groups, found by a filter of another resource's list on the item (`DeletesWith::filter('events', 'orders')`) or by a closure (`DeletesWith::using()`, which may return a `LengthAwarePaginator` for the total of a large group), with `label()`, `checked()` and `exclusive()`, which leaves out the items that also go with an item outside the selection. The definition then declares the delete `"dryRun": true, "related": true`; its dry run lists, in `related`, the items of each group that the user may delete; a run with `related` deletes the chosen ones that still go with the selection, by the `delete` of their own resource, says why it left out the others (`results` of their group), counts as deleted those that the delete of the selection took with it (a foreign key that cascades), and its `undo` puts back those with a trash. `run_action` of agents takes `related`, and asks for a confirmation when the dry run finds related items. Needs a `@panneau/*` version with decision 0137 to show them; an earlier one deletes the item alone, as before.
+- The items that go with an item, offered with its delete ([panneau-js decision 0137](https://github.com/folkloreinc/panneau-js/blob/v5.x/docs/decisions/0137-deleting-the-items-that-go-with-an-item.md)): `Resource::deletesWith()` returns `DeletesWith` groups, found by a filter of another resource's list on the item (`DeletesWith::filter('events', 'orders')`) or by a closure (`DeletesWith::using()`, which may return a `LengthAwarePaginator` for the total of a large group), with `label()`, `checked()` and `exclusive()`, which leaves out the items that also go with an item outside the selection. The definition then declares the delete `"dryRun": true, "related": true`; its dry run lists, in `related`, the items of each group that the user may delete; a run with `related` deletes the chosen ones that still go with the selection, by the `delete` of their own resource, says why it left out the others (`results` of their group), counts as deleted those that the delete of the selection took with it (a foreign key that cascades), and its `undo` puts back those with a trash. `run_action` of agents takes `related`, and asks for a confirmation when the dry run finds related items. Needs `@panneau/*` 5.0.0-alpha.79 or later to show them; an earlier one deletes the item alone, as before.
 
 ## [5.0.0-alpha.47] - 2026-12-14
 
@@ -844,7 +850,8 @@ Goes with `@panneau/*` `5.0.0-alpha.1`. A rewrite: the reference implementation 
 - Contract tests against the protocol's OpenAPI document, and its conformance kit in CI (#67, #68).
 - `php artisan panneau:install`, and the admin page with its JS entry (#69, #70, #71, #72).
 
-[Unreleased]: https://github.com/folkloreinc/laravel-panneau/compare/v5.0.0-alpha.47...v5.x
+[Unreleased]: https://github.com/folkloreinc/laravel-panneau/compare/v5.0.0-alpha.48...v5.x
+[5.0.0-alpha.48]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.48
 [5.0.0-alpha.47]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.47
 [5.0.0-alpha.46]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.46
 [5.0.0-alpha.45]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.45
