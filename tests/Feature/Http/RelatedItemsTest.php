@@ -349,6 +349,34 @@ class RelatedItemsTest extends HttpTestCase
         $this->assertSame([], $preview['related'][0]['items']);
     }
 
+    public function test_the_items_that_go_with_the_item_by_a_cascade_count_as_deleted(): void
+    {
+        // As a foreign key that cascades: the comments are erased with their document
+        Document::deleting(fn (Document $document) => Comment::query()->where('document_uid', $document->uid)->forceDelete());
+        $document = Document::query()->create(['name' => 'Report']);
+        $comment = Comment::query()->create(['body' => 'First', 'document_uid' => $document->uid]);
+
+        $result = $this->runAction('documents', 'delete', ['selection' => ['ids' => [$document->uid]], 'related' => ['comments' => [(string) $comment->id]]]);
+
+        $this->assertSame([(string) $comment->id], array_column($result['related'][0]['items'], 'id'));
+        $this->assertArrayNotHasKey('results', $result['related'][0]);
+        // Erased: the undo can't put it back
+        $this->assertArrayNotHasKey('related', $result['undo']);
+    }
+
+    public function test_the_items_that_go_to_the_trash_with_the_item_are_put_back_by_its_undo(): void
+    {
+        // A hook of the model sends the comments to the trash with their document
+        Document::deleting(fn (Document $document) => Comment::query()->where('document_uid', $document->uid)->delete());
+        $document = Document::query()->create(['name' => 'Report']);
+        $comment = Comment::query()->create(['body' => 'First', 'document_uid' => $document->uid]);
+
+        $result = $this->runAction('documents', 'delete', ['selection' => ['ids' => [$document->uid]], 'related' => ['comments' => [(string) $comment->id]]]);
+
+        $this->assertSame([(string) $comment->id], array_column($result['related'][0]['items'], 'id'));
+        $this->assertSame(['comments' => [(string) $comment->id]], $result['undo']['related']);
+    }
+
     public function test_the_related_items_of_an_item_that_isnt_deleted_are_left_alone(): void
     {
         $document = Document::query()->create(['name' => 'Report']);

@@ -183,7 +183,8 @@ final class RunAction
      * Deletes the chosen items that still go with the deleted ones, with the `delete` of their
      * own resource, as if the user deleted them there. The others are left alone, and the result
      * says why, in the `results` of their group: `not_found` for an item that no longer goes with
-     * them, `forbidden`, `in_use`, or a failure.
+     * them, `forbidden`, `in_use`, or a failure. Those that the delete of the selection took
+     * with it (a foreign key that cascades) count as deleted.
      *
      * @param  list<array{id: string, resource: resource, label: string, items: list<object>, total: int, checked: bool, forbidden: list<string>}>  $found  The groups of
      *                                                                                                                                                      the items, found before the delete.
@@ -214,7 +215,10 @@ final class RunAction
             foreach (array_diff($ids, $offered) as $item) {
                 $leftOut[] = ['id' => $item, 'status' => 'skipped', 'reason' => in_array($item, $group['forbidden'], true) ? 'forbidden' : 'not_found'];
             }
-            [$done, $results] = $this->runOnRelated($user, $related, 'delete', array_values(array_intersect($ids, $offered)), $context->request, $agent);
+            $toDelete = array_values(array_intersect($ids, $offered));
+            [$gone, $erased] = $this->goneWith($related, $toDelete, $context);
+            [$done, $results] = $this->runOnRelated($user, $related, 'delete', array_values(array_diff($toDelete, $gone)), $context->request, $agent);
+            $done = [...$gone, ...$done];
             $leftOut = [...$leftOut, ...$results];
             if (count($done) === 0 && count($leftOut) === 0) {
                 continue;
@@ -222,9 +226,36 @@ final class RunAction
             $items = array_values(array_filter($group['items'], fn (object $item): bool => in_array($relatedRepository->id($item), $done, true)));
             $result->related(
                 [...$this->related->toArray([...$group, 'items' => $items, 'total' => count($items)]), ...(count($leftOut) > 0 ? ['results' => $leftOut] : [])],
-                $this->related->undoable($resource, $related) ? $done : [],
+                $this->related->undoable($resource, $related) ? array_values(array_diff($done, $erased)) : [],
             );
         }
+    }
+
+    /**
+     * The chosen items that the delete of the selection took with it: a foreign key that
+     * cascades, or a hook of the model. They went with it, and are not deleted again; those
+     * that aren't in the trash can't be put back.
+     *
+     * @param  list<string>  $ids
+     * @return array{0: list<string>, 1: list<string>} The items gone, and those of them erased.
+     */
+    private function goneWith(Resource $related, array $ids, ActionContext $context): array
+    {
+        $repository = $this->resources->repository($related);
+        $scope = $related->repositoryScope($context->request);
+        $gone = [];
+        $erased = [];
+        foreach ($ids as $id) {
+            if ($repository->find($id, $scope) !== null) {
+                continue;
+            }
+            $gone[] = $id;
+            if (! $repository instanceof Restorable || $repository->findDeleted($id, $scope) === null) {
+                $erased[] = $id;
+            }
+        }
+
+        return [$gone, $erased];
     }
 
     /**
