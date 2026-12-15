@@ -17,6 +17,9 @@ return new class extends Migration
             $table->string('body');
             $table->unsignedBigInteger('post_id')->nullable()->index();
             $table->string('document_uid')->nullable()->index();
+            // By the primary key of the document, which isn't its route key: a filter by the
+            // relation is a whereHas(), which leaves out the documents in the trash
+            $table->unsignedBigInteger('document_id')->nullable()->index();
             $table->timestamps();
             $table->softDeletes();
         });

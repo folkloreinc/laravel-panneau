@@ -4,6 +4,7 @@ namespace Panneau\Actions;
 
 use Closure;
 use Illuminate\Support\Collection;
+use LogicException;
 
 /**
  * A group of items that go with the items of a resource, which their delete offers to delete with
@@ -16,6 +17,8 @@ use Illuminate\Support\Collection;
  *     return [
  *         // The events whose list filter `orders` finds the order
  *         DeletesWith::filter('events', 'orders')->checked(),
+ *         // Without those another product shares
+ *         DeletesWith::filter('bundles', 'products')->exclusive(),
  *         // Or the items the resource gives itself
  *         DeletesWith::using('variants', fn (Collection $products) => Variant::whereIn('product_id', $products->pluck('id'))->get()),
  *     ];
@@ -32,6 +35,10 @@ final class DeletesWith
     private ?string $label = null;
 
     private bool $checked = false;
+
+    private bool $exclusive = false;
+
+    private ?string $exclusiveField = null;
 
     /**
      * @param  (Closure(Collection<int, object>, ActionContext): iterable<object>)|null  $using
@@ -94,6 +101,26 @@ final class DeletesWith
     }
 
     /**
+     * Leaves out the items that also go with an item outside the selection: an event shared by
+     * two orders is offered only when both are deleted. The other items an item goes with are
+     * the value of its field of the related resource, read as the item's own form reads it: the
+     * field named after the filter by default, ids or references, one or a list. Give the field
+     * to a group with a closure. That value leaves out the items in the trash: an item that also
+     * goes with one in the trash is offered, and its restore doesn't bring it back with it. When
+     * that matters, use a closure that reads the links themselves.
+     *
+     * @param  string|null  $field  The field of the related resource that holds the ids of the
+     *                              items of this resource it goes with.
+     */
+    public function exclusive(?string $field = null): self
+    {
+        $this->exclusive = true;
+        $this->exclusiveField = $field;
+
+        return $this;
+    }
+
+    /**
      * @internal
      */
     public function resource(): string
@@ -141,5 +168,23 @@ final class DeletesWith
     public function isChecked(): bool
     {
         return $this->checked;
+    }
+
+    /**
+     * The field that holds the items an item of the group goes with, for an exclusive group:
+     * null when the group isn't exclusive.
+     *
+     * @internal
+     *
+     * @throws LogicException For an exclusive group with a closure and no field.
+     */
+    public function exclusiveField(): ?string
+    {
+        if (! $this->exclusive) {
+            return null;
+        }
+
+        return $this->exclusiveField ?? $this->filter
+            ?? throw new LogicException(sprintf('The exclusive group of "%s" gives its items itself: give exclusive() the field that holds the items they go with.', $this->resource));
     }
 }

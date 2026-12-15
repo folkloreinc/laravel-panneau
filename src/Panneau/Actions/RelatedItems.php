@@ -8,6 +8,7 @@ use Panneau\Auth\Authorizer;
 use Panneau\Contracts\Repositories\Restorable;
 use Panneau\Query\ResourceQuery;
 use Panneau\Resources\ItemReference;
+use Panneau\Resources\ItemSerializer;
 use Panneau\Resources\Resource;
 use Panneau\Resources\ResourceRegistry;
 
@@ -23,6 +24,7 @@ final class RelatedItems
     public function __construct(
         private readonly ResourceRegistry $resources,
         private readonly Authorizer $authorizer,
+        private readonly ItemSerializer $serializer,
     ) {}
 
     /**
@@ -41,9 +43,13 @@ final class RelatedItems
      * than `Action::UNDO_LIMIT` items has its total and no items.
      *
      * @param  list<object>  $items  Items of the resource.
-     * @return list<array{id: string, resource: resource, label: string, items: list<object>, total: int, checked: bool}>
+     * @param  bool  $keepEmpty  Keeps the groups without items too, for a run to say why it left
+     *                           out the chosen ones.
+     * @param  bool  $exclusive  False: every item that goes with the items, in exclusive groups
+     *                           too, even if it goes with others.
+     * @return list<array{id: string, resource: resource, label: string, items: list<object>, total: int, checked: bool, forbidden: list<string>}>
      */
-    public function groups(Resource $resource, array $items, ActionContext $context): array
+    public function groups(Resource $resource, array $items, ActionContext $context, bool $keepEmpty = false, bool $exclusive = true): array
     {
         if (count($items) === 0) {
             return [];
@@ -60,21 +66,29 @@ final class RelatedItems
             }
             [$candidates, $total] = $this->candidates($declaration, $resource, $related, $items, $ids, $context);
             $relatedRepository = $this->resources->repository($related);
+            $exclusiveField = $exclusive ? $declaration->exclusiveField() : null;
             $allowed = [];
+            $forbidden = [];
             foreach ($candidates as $candidate) {
                 $id = $relatedRepository->id($candidate);
                 // An item already being deleted isn't offered again
                 if (isset($allowed[$id]) || ($related->id() === $resource->id() && in_array($id, $ids, true))) {
                     continue;
                 }
+                // Nor one that goes with another item too, in an exclusive group
+                if ($exclusiveField !== null && ! $this->onlyWith($related, $candidate, $exclusiveField, $ids)) {
+                    continue;
+                }
                 if ($this->authorizer->allowsAction($context->user, $related, $delete, $candidate)) {
                     $allowed[$id] = $candidate;
+                } else {
+                    $forbidden[] = $id;
                 }
             }
             // Every item found was read: the count is exact. Above the limit, it is the count of the
             // items found, before the policies.
             $total = $total === null ? count($allowed) : $total;
-            if ($total === 0) {
+            if ($total === 0 && ! $keepEmpty) {
                 continue;
             }
             $groups[] = [
@@ -84,6 +98,7 @@ final class RelatedItems
                 'items' => $total <= Action::UNDO_LIMIT ? array_slice(array_values($allowed), 0, Action::UNDO_LIMIT) : [],
                 'total' => $total,
                 'checked' => $declaration->isChecked(),
+                'forbidden' => $forbidden,
             ];
         }
 
@@ -93,7 +108,7 @@ final class RelatedItems
     /**
      * A group as a result gives it: its items by their ids and titles.
      *
-     * @param  array{id: string, resource: resource, label: string, items: list<object>, total: int, checked: bool}  $group
+     * @param  array{id: string, resource: resource, label: string, items: list<object>, total: int, checked: bool, forbidden?: list<string>}  $group
      * @param  bool|null  $undoable  Whether the undo can put its items back, in a dry run.
      * @return array<string, mixed>
      */
@@ -173,6 +188,33 @@ final class RelatedItems
         }
 
         return [$found, $complete ? null : $total];
+    }
+
+    /**
+     * Whether an item of an exclusive group goes with none but the given items: the ids that the
+     * value of its field holds, as the item is sent to the client (the public ids of a
+     * `relation`, one or a list), are all among them.
+     *
+     * @param  list<string>  $ids
+     *
+     * @throws LogicException When the related resource has no such field.
+     */
+    private function onlyWith(Resource $related, object $item, string $field, array $ids): bool
+    {
+        $values = $this->serializer->serialize($related, $item, [$field]);
+        if (! array_key_exists($field, $values)) {
+            throw new LogicException(sprintf('The exclusive group of "%s" reads its field "%s", which its items don\'t have.', $related->id(), $field));
+        }
+        $value = $values[$field];
+        $list = is_array($value) && array_is_list($value) ? $value : [$value];
+        foreach ($list as $entry) {
+            $id = is_array($entry) ? ($entry['id'] ?? null) : $entry;
+            if ($id !== null && $id !== '' && is_scalar($id) && ! in_array((string) $id, $ids, true)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private function canDelete(?Authenticatable $user, Resource $related, Action $delete): bool

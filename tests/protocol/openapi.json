@@ -8798,6 +8798,13 @@
                     "undoable": {
                         "description": "Dry run: `false` when the undo of the action can not put the items of the group back (their resource has no trash).",
                         "type": "boolean"
+                    },
+                    "results": {
+                        "description": "Run: the chosen items of the group that the action did not run on, and why: `skipped` with `not_found` (no longer goes with the selection), `forbidden` or `in_use`, or `failed`. The client says so in its toast. Omitted without any.",
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ActionItemResult"
+                        }
                     }
                 },
                 "required": [
@@ -8912,7 +8919,7 @@
                         ]
                     },
                     "related": {
-                        "description": "For an action with `related` (decision 0137): in a dry run, the groups of items that go with the selection, which the client offers; in a run, the items it also ran on. A group without items is left out.",
+                        "description": "For an action with `related` (decision 0137): in a dry run, the groups of items that go with the selection, which the client offers; in a run, the items it also ran on, and those it could not run on (`results`). A group without any is left out.",
                         "type": "array",
                         "items": {
                             "$ref": "#/components/schemas/ActionRelatedGroup"

@@ -93,7 +93,10 @@ final class RunAction
 
         // Refused before anything else: an action that doesn't answer dry runs never runs on one.
         $dryRun = filter_var($payload['dryRun'] ?? false, FILTER_VALIDATE_BOOLEAN);
-        if ($dryRun && ! $action->supportsDryRun()) {
+        // A delete that offers the items that go with its items answers one, even one of the
+        // project's own: the definition says so (panneau-js decision 0137).
+        $answersDryRun = $action->supportsDryRun() || ($action->id() === 'delete' && $this->related->offers($resource));
+        if ($dryRun && ! $answersDryRun) {
             throw new BadRequestHttpException(__('This action does not answer dry runs.'));
         }
 
@@ -123,22 +126,26 @@ final class RunAction
         if ($dryRun) {
             // The items the action would run on count as succeeded; nothing runs.
             if ($offersRelated) {
+                // The undo of a run on more than UNDO_LIMIT items puts nothing back
+                $undoable = count($items) <= Action::UNDO_LIMIT;
                 foreach ($this->related->groups($resource, $items, $context) as $group) {
-                    $result->related($this->related->toArray($group, $this->related->undoable($resource, $group['resource'])));
+                    $result->related($this->related->toArray($group, $undoable && $this->related->undoable($resource, $group['resource'])));
                 }
             }
 
             return ['result' => $result->toArray($ids), 'items' => []];
         }
 
+        $chosen = $this->chosenRelated($payload);
+        // Found before the delete: a filter by a relation no longer finds the items in the trash
+        $groups = $offersRelated && $chosen !== [] ? $this->related->groups($resource, $items, $context, keepEmpty: true) : null;
         $action->setContext($context);
         $values = new ActionValues($values, $uploads);
         $result = $action->handle(collect($items), $values, $result);
-        $chosen = $this->chosenRelated($payload);
-        if ($offersRelated && $chosen !== []) {
+        if ($groups !== null) {
             $succeeded = $result->succeededIds($ids);
-            $deleted = array_values(array_filter($items, fn (object $item): bool => in_array($repository->id($item), $succeeded, true)));
-            $this->deleteRelated($user, $resource, $deleted, $chosen, $context, $result, $agent);
+            $kept = array_values(array_filter($items, fn (object $item): bool => ! in_array($repository->id($item), $succeeded, true)));
+            $this->deleteRelated($user, $resource, $this->withoutKept($resource, $groups, $kept, $context), count($succeeded) > 0, $chosen, $context, $result, $agent);
         } elseif ($action->id() === 'restore' && $chosen !== []) {
             $this->restoreRelated($user, $resource, $chosen, $request, $result, $agent);
         }
@@ -174,30 +181,109 @@ final class RunAction
 
     /**
      * Deletes the chosen items that still go with the deleted ones, with the `delete` of their
-     * own resource, as if the user deleted them there: an item they can't delete, or that is in
-     * use, is left alone.
+     * own resource, as if the user deleted them there. The others are left alone, and the result
+     * says why, in the `results` of their group: `not_found` for an item that no longer goes with
+     * them, `forbidden`, `in_use`, or a failure.
      *
-     * @param  list<object>  $deleted
+     * @param  list<array{id: string, resource: resource, label: string, items: list<object>, total: int, checked: bool, forbidden: list<string>}>  $found  The groups of
+     *                                                                                                                                                      the items, found before the delete.
      * @param  array<string, list<string>>  $chosen
      */
-    private function deleteRelated(?Authenticatable $user, Resource $resource, array $deleted, array $chosen, ActionContext $context, ActionResult $result, ?AgentCaller $agent): void
+    private function deleteRelated(?Authenticatable $user, Resource $resource, array $found, bool $deleted, array $chosen, ActionContext $context, ActionResult $result, ?AgentCaller $agent): void
     {
-        foreach ($this->related->groups($resource, $deleted, $context) as $group) {
+        // Nothing was deleted: nothing goes with it, and the result already says why
+        if (! $deleted) {
+            return;
+        }
+        $groups = [];
+        foreach ($found as $group) {
+            $groups[$group['id']] = $group;
+        }
+        foreach ($chosen as $id => $ids) {
+            $group = $groups[$id] ?? null;
+            if ($group === null) {
+                // A group whose items the user can't delete; one the resource doesn't declare is ignored
+                $this->forbiddenRelated($resource, $id, $ids, $result);
+
+                continue;
+            }
             $related = $group['resource'];
             $relatedRepository = $this->resources->repository($related);
-            $ids = array_values(array_filter(
-                array_map(fn (object $item): string => $relatedRepository->id($item), $group['items']),
-                fn (string $id): bool => in_array($id, $chosen[$group['id']] ?? [], true),
-            ));
-            $done = $this->runOnRelated($user, $related, 'delete', $ids, $context->request, $agent);
-            if (count($done) === 0) {
+            $offered = array_map(fn (object $item): string => $relatedRepository->id($item), $group['items']);
+            $leftOut = [];
+            foreach (array_diff($ids, $offered) as $item) {
+                $leftOut[] = ['id' => $item, 'status' => 'skipped', 'reason' => in_array($item, $group['forbidden'], true) ? 'forbidden' : 'not_found'];
+            }
+            [$done, $results] = $this->runOnRelated($user, $related, 'delete', array_values(array_intersect($ids, $offered)), $context->request, $agent);
+            $leftOut = [...$leftOut, ...$results];
+            if (count($done) === 0 && count($leftOut) === 0) {
                 continue;
             }
             $items = array_values(array_filter($group['items'], fn (object $item): bool => in_array($relatedRepository->id($item), $done, true)));
             $result->related(
-                $this->related->toArray([...$group, 'items' => $items, 'total' => count($items)]),
+                [...$this->related->toArray([...$group, 'items' => $items, 'total' => count($items)]), ...(count($leftOut) > 0 ? ['results' => $leftOut] : [])],
                 $this->related->undoable($resource, $related) ? $done : [],
             );
+        }
+    }
+
+    /**
+     * The groups of the items of a delete without the related items that go with an item it
+     * didn't delete (forbidden, in use): they stay with it. Exclusive or not, and whoever may
+     * delete them; a group too large to list for those items keeps none of its items.
+     *
+     * @param  list<array{id: string, resource: resource, label: string, items: list<object>, total: int, checked: bool, forbidden: list<string>}>  $groups
+     * @param  list<object>  $kept
+     * @return list<array{id: string, resource: resource, label: string, items: list<object>, total: int, checked: bool, forbidden: list<string>}>
+     */
+    private function withoutKept(Resource $resource, array $groups, array $kept, ActionContext $context): array
+    {
+        if ($kept === []) {
+            return $groups;
+        }
+        $staying = [];
+        foreach ($this->related->groups($resource, $kept, $context, exclusive: false) as $group) {
+            $repository = $this->resources->repository($group['resource']);
+            $staying[$group['id']] = $group['items'] === [] && $group['total'] > 0
+                ? null
+                : [...array_map(fn (object $item): string => $repository->id($item), $group['items']), ...$group['forbidden']];
+        }
+
+        return array_map(function (array $group) use ($staying): array {
+            if (! array_key_exists($group['id'], $staying)) {
+                return $group;
+            }
+            $stay = $staying[$group['id']];
+            $repository = $this->resources->repository($group['resource']);
+            $items = $stay === null ? [] : array_values(array_filter($group['items'], fn (object $item): bool => ! in_array($repository->id($item), $stay, true)));
+
+            return [...$group, 'items' => $items, 'total' => count($items)];
+        }, $groups);
+    }
+
+    /**
+     * Says that the chosen items of a group were left out because the user can't delete items
+     * of its resource, when the resource declares the group.
+     *
+     * @param  list<string>  $ids
+     */
+    private function forbiddenRelated(Resource $resource, string $id, array $ids, ActionResult $result): void
+    {
+        foreach ($resource->deletesWith() as $declaration) {
+            $related = $this->resources->resolve($declaration->resource());
+            if ($related === null || ($declaration->id() ?? $related->id()) !== $id) {
+                continue;
+            }
+            $result->related([
+                'id' => $id,
+                'resource' => $related->id(),
+                'label' => $declaration->labelOrNull() ?? $related->pluralLabel(),
+                'items' => [],
+                'total' => 0,
+                'results' => array_map(fn (string $item): array => ['id' => $item, 'status' => 'skipped', 'reason' => 'forbidden'], $ids),
+            ]);
+
+            return;
         }
     }
 
@@ -215,7 +301,7 @@ final class RunAction
                 continue;
             }
             $id = $declaration->id() ?? $related->id();
-            $done = $this->runOnRelated($user, $related, 'restore', $chosen[$id] ?? [], $request, $agent);
+            [$done] = $this->runOnRelated($user, $related, 'restore', $chosen[$id] ?? [], $request, $agent);
             if (count($done) > 0) {
                 $result->related([
                     'id' => $id,
@@ -230,22 +316,40 @@ final class RunAction
 
     /**
      * Runs an action of a related resource on some of its items, as its own request would: by
-     * its policies, its hooks and its trash. A run that is refused, or whose only item isn't
-     * found, does nothing.
+     * its policies, its hooks and its trash.
      *
      * @param  list<string>  $ids
-     * @return list<string> The ids of the items it succeeded on.
+     * @return array{0: list<string>, 1: list<array<string, mixed>>} The ids of the items it
+     *                                                               succeeded on, and the results of the others.
      */
     private function runOnRelated(?Authenticatable $user, Resource $related, string $action, array $ids, Request $request, ?AgentCaller $agent): array
     {
         if (count($ids) === 0 || $this->resources->action($related, $action) === null) {
-            return [];
+            return [[], []];
         }
+        $leftOut = fn (string $status, ?string $reason = null): array => array_map(
+            fn (string $id): array => array_filter(['id' => $id, 'status' => $status, 'reason' => $reason], fn (?string $value): bool => $value !== null),
+            $ids,
+        );
         try {
-            return $this->run($user, $related, $action, ['selection' => ['ids' => $ids]], $request, $agent)['items'];
-        } catch (AuthorizationException|NotFoundHttpException|ValidationException) {
-            return [];
+            $run = $this->run($user, $related, $action, ['selection' => ['ids' => $ids]], $request, $agent);
+        } catch (AuthorizationException) {
+            return [[], $leftOut('skipped', 'forbidden')];
+        } catch (NotFoundHttpException) {
+            return [[], $leftOut('skipped', 'not_found')];
+        } catch (ValidationException) {
+            return [[], $leftOut('failed')];
         }
+        $done = $run['items'];
+        /** @var list<array<string, mixed>> $results */
+        $results = is_array($run['result']['results'] ?? null) ? array_values($run['result']['results']) : [];
+        // The results of a run are capped: the items it reports nothing for didn't succeed either
+        $reported = array_map(fn (array $entry): string => (string) ($entry['id'] ?? ''), $results);
+        foreach (array_diff($ids, $done, $reported) as $id) {
+            $results[] = ['id' => $id, 'status' => 'skipped', 'reason' => 'not_found'];
+        }
+
+        return [$done, $results];
     }
 
     /**

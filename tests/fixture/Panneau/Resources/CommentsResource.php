@@ -11,7 +11,7 @@ use TestApp\Models\Comment;
 
 /**
  * The comments of posts and documents, with a trash. Its list is filtered on a post (`post_id`,
- * several at once) or a document (`document_uid`, one at a time), without a control: the filters
+ * several at once) or a document (`document_uid`, one at a time, or `document`, by the relation), without a control: the filters
  * by which posts and documents find the comments that go with them (panneau-js decision 0137).
  */
 class CommentsResource extends Resource
@@ -45,6 +45,8 @@ class CommentsResource extends Resource
         return $list->filters([
             RelationFilter::make('post_id')->resource('posts')->multiple()->withoutControl(),
             RelationFilter::make('document_uid')->resource('documents')->withoutControl(),
+            // By the relation `document`, applied as a whereHas()
+            RelationFilter::make('document')->resource('documents')->multiple()->withoutControl(),
         ]);
     }
 }
