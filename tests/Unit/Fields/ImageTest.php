@@ -124,4 +124,58 @@ class ImageTest extends TestCase
         $this->expectException(LogicException::class);
         Image::make('cover')->crop(required: true)->transforms(false);
     }
+
+    public function test_fields_keep_transforms_by_default(): void
+    {
+        $this->assertTrue(config('panneau.media.transforms'));
+        $this->assertTrue(Image::make('cover')->keepsTransforms());
+        $this->assertSame(['16:9'], Image::make('cover')->ratios(['16:9'])->toDefinition()['ratios']);
+    }
+
+    public function test_fields_without_transforms_by_default_have_no_editor(): void
+    {
+        config()->set('panneau.media.transforms', false);
+
+        $field = Image::make('cover')
+            ->resource('images', 'photos')
+            ->ratios(['16:9'])
+            ->rotate(false)
+            ->crop(['1200:630'], required: true);
+
+        $this->assertFalse($field->keepsTransforms());
+        $this->assertSame([
+            'name' => 'cover',
+            'type' => 'image',
+            'rules' => [['rule' => 'accept', 'value' => ['image/*']]],
+            'accept' => ['image/*'],
+            'resource' => ['images', 'photos'],
+            'transforms' => false,
+        ], $field->toDefinition());
+        // Without another rule, no rules at all
+        $this->assertSame(['name' => 'gallery', 'type' => 'media', 'transforms' => false], Media::make('gallery')->crop(['16:9'], required: true)->toDefinition());
+        // The values keep their shape, without the transform
+        $this->assertSame(['id' => 'med_1', 'resource' => 'photos'], $field->serialize(['id' => 'med_1', 'resource' => 'photos', 'transform' => ['rotate' => 90]]));
+    }
+
+    public function test_a_field_s_own_transforms_win_over_the_default(): void
+    {
+        config()->set('panneau.media.transforms', false);
+
+        $field = Image::make('share')->transforms()->ratios(['16:9'])->crop(['1200:630'], required: true);
+        $this->assertTrue($field->keepsTransforms());
+        $this->assertSame(['16:9'], $field->toDefinition()['ratios']);
+        $this->assertArrayNotHasKey('transforms', $field->toDefinition());
+        $this->assertContains(['rule' => 'crop', 'value' => ['ratios' => ['1200:630'], 'required' => true]], $field->toDefinition()['rules']);
+
+        config()->set('panneau.media.transforms', true);
+        $this->assertSame(false, Media::make('file')->transforms(false)->toDefinition()['transforms']);
+    }
+
+    public function test_a_field_s_own_transforms_false_still_refuses_a_crop_rule(): void
+    {
+        config()->set('panneau.media.transforms', false);
+
+        $this->expectException(LogicException::class);
+        Image::make('cover')->crop(required: true)->transforms(false);
+    }
 }

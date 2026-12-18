@@ -429,6 +429,16 @@ return [
         'url_ttl' => 3600,
     ],
 
+    // Media and image fields (Panneau\Fields\Media, Panneau\Fields\Image).
+    'media' => [
+        // Whether the fields without transforms() keep the edits of an image for each use
+        // (crop, rotation, flips, focal point), with the image editor. False, for a site whose
+        // pages don't render them: those fields have no editor, their values keep no transform
+        // (one stored before is dropped on the next save), and their ratios() and crop() rule
+        // are ignored. A field's own transforms() wins.
+        'transforms' => true,
+    ],
+
     // The agents (decisions 0022 and 0025): tools that a model calls as the signed-in user.
     'agents' => [
         // The tools of the agents, Panneau\Agents\Tool classes resolved by the container. A
@@ -512,7 +522,7 @@ return [
     // reads its own value first, then the one at the root of this file: a section (`auth`,
     // `app`, `list`…) is merged key by key, and a value inside it replaces the root's whole.
     // A panel doesn't inherit `path` (its id by default), `domain`, `resources`, `pages` or
-    // `menus`. `roles`, `uploads`, `agents`, `phones`, `money` and `addresses` are the app's,
+    // `menus`. `roles`, `uploads`, `agents`, `phones`, `money`, `addresses` and `media` are the app's,
     // set at the root only. The root is the default panel's. Another panel lets in the users
     // that the `viewPanneau:<id>` gate allows (or the ability of its `gate` key): nobody until
     // the project defines it.

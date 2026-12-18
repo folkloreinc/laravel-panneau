@@ -19,7 +19,8 @@ use Panneau\Media\MediaTransform;
  *   (`choose`).
  * - `transforms(false)`: values keep no transform, and the field has no editor (panneau-js
  *   decision 0087). It can't have `ratios()` or the `crop()` rule, and the definition leaves out
- *   the options of the editor.
+ *   the options of the editor. Without transforms by default (`panneau.media.transforms` false),
+ *   `ratios()` and the `crop()` rule are ignored instead.
  */
 class Image extends Media
 {
@@ -123,10 +124,11 @@ class Image extends Media
 
     /**
      * A field without transforms has no editor to suggest ratios to (`transforms(false)`).
+     * Without transforms by default (`panneau.media.transforms`), they are ignored instead.
      */
     private function checkRatios(): void
     {
-        if (! $this->keepsTransforms() && $this->ratios !== null && count($this->ratios) > 0) {
+        if ($this->transforms === false && $this->ratios !== null && count($this->ratios) > 0) {
             throw new LogicException(sprintf(
                 'The image field "%s" keeps no transform (transforms(false)), so it has no editor to suggest ratios.',
                 $this->name,

@@ -20,7 +20,7 @@ use Panneau\Http\Middleware\SetCurrentPanel;
  *   `middleware`, `theme`.
  * - **Not inherited**: `path` (the id by default), `domain`, `api` (its `base_url`), `gate`,
  *   `resources`, `pages` and `menus`. A panel doesn't get the admin's content, address or door.
- * - **App-wide**: `panels`, `roles`, `uploads`, `agents`, `phones`, `money` and `addresses`
+ * - **App-wide**: `panels`, `roles`, `uploads`, `agents`, `phones`, `money`, `addresses` and `media`
  *   are read from the root, and are an error under `panneau.panels.<id>`.
  *
  * The config is read on each call, so a value set at runtime is seen.
@@ -42,7 +42,7 @@ final class Panel
     /**
      * Sections of the config that are the app's, the same for every panel.
      */
-    public const SHARED = ['panels', 'roles', 'uploads', 'agents', 'phones', 'money', 'addresses'];
+    public const SHARED = ['panels', 'roles', 'uploads', 'agents', 'phones', 'money', 'addresses', 'media'];
 
     /**
      * The sections a panel merges key by key with the root's.
