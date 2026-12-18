@@ -9,10 +9,12 @@ use Illuminate\Support\Collection;
 use InvalidArgumentException;
 use LogicException;
 use Panneau\Contracts\Fields\ReferencesItems;
+use Panneau\Contracts\MediaValueReader;
 use Panneau\Contracts\Resources\References;
 use Panneau\Fields\Concerns\AcceptsFiles;
 use Panneau\Forms\RuleSet;
 use Panneau\Forms\ValidationContext;
+use Panneau\Media\DefaultMediaValueReader;
 use Panneau\Media\MediaTransform;
 use Panneau\Resources\ResourceRegistry;
 
@@ -45,7 +47,9 @@ use Panneau\Resources\ResourceRegistry;
  * - **Items** give the protocol's `MediaReference`: `{ "id", "resource", "label", "media",
  *   "transform" }`, where `resource` is the media's library, `label` its `itemTitle` and `media`
  *   its `MediaInfo`, at every level: in groups and blocks too. A media given as an item of its
- *   library (a model) is referenced by the id its library finds it with.
+ *   library (a model) is referenced by the id its library finds it with, and one given with its
+ *   transform for this use (`{ "id": <item>, "transform" }`) keeps it when the field keeps
+ *   transforms. Objects of the app are read by the `MediaValueReader` of the container.
  */
 class Media extends Field implements ReferencesItems
 {
@@ -360,17 +364,16 @@ class Media extends Field implements ReferencesItems
 
     private function serializeEntry(mixed $value): mixed
     {
-        if ($value instanceof ArrayObject) {
-            $value = $value->getArrayCopy();
-        }
+        $value = $this->readMedia($value);
         if (is_object($value)) {
             return $value;
         }
-        $id = self::idOf($value);
-        if ($id === null) {
+        $item = is_array($value) && is_object($value['id'] ?? null) ? $value['id'] : null;
+        $id = $item === null ? self::idOf($value) : null;
+        if ($item === null && $id === null) {
             return null;
         }
-        $reference = ['id' => $id];
+        $reference = ['id' => $item ?? $id];
         if ($this->keepsEntries() && is_array($value) && is_string($value['resource'] ?? null) && $value['resource'] !== '') {
             $reference['resource'] = $value['resource'];
         }
@@ -379,7 +382,48 @@ class Media extends Field implements ReferencesItems
             $reference['transform'] = $transform;
         }
 
-        return $reference;
+        // A media item without a transform or a library is referenced as it is
+        return $item !== null && count($reference) === 1 ? $item : $reference;
+    }
+
+    /**
+     * One media of a value read from an item, through the `MediaValueReader`: the media item, or
+     * `{ "id", "resource", "transform" }` whose `id` is the item or its id, as the reader gives
+     * them (the transform isn't normalized yet). Null for a media that is gone. A value the
+     * reader doesn't read, an id or a stored reference, is kept as it is.
+     *
+     * @internal Used by the field and by `MediaReferences`.
+     */
+    public function readMedia(mixed $value): mixed
+    {
+        $container = Container::getInstance();
+        $reader = $container->bound(MediaValueReader::class) ? $container->make(MediaValueReader::class) : new DefaultMediaValueReader;
+        $read = $reader->read($value);
+        if ($read === null) {
+            return $value instanceof ArrayObject ? $value->getArrayCopy() : $value;
+        }
+        if ($read->media === null) {
+            return null;
+        }
+        if (is_object($read->media) && $read->transform === null && $read->resource === null) {
+            return $read->media;
+        }
+
+        return array_filter(
+            ['id' => is_int($read->media) ? (string) $read->media : $read->media, 'resource' => $read->resource, 'transform' => $read->transform],
+            fn (mixed $entry): bool => $entry !== null,
+        );
+    }
+
+    /**
+     * A stored value is read as the item gives it, through the `MediaValueReader`: an object of
+     * the app references the media it holds, never its own `id`.
+     *
+     * @internal
+     */
+    protected function readStoredReference(mixed $value): mixed
+    {
+        return $this->readMedia($value);
     }
 
     /**

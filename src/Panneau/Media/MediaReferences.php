@@ -103,6 +103,7 @@ final class MediaReferences implements References
     {
         $libraries = $this->libraries($field);
         foreach (self::entries($field, $value) as $entry) {
+            $entry = $field->readMedia($entry);
             $id = is_array($entry) ? Media::idOf($entry) : null;
             $library = is_array($entry) ? self::libraryOf($libraries, $entry) : null;
             if ($id !== null && $library !== null) {
@@ -200,7 +201,9 @@ final class MediaReferences implements References
 
     /**
      * The library of a media item, such as the model of a relation: the first of the libraries
-     * whose items are of its class, or the only one.
+     * whose items are of its class, or the only one when it doesn't say the class of its items.
+     * An object of another class (an object of the app that no `MediaValueReader` read) is in
+     * none.
      *
      * @param  array<string, MediaResource>  $libraries
      */
@@ -212,8 +215,9 @@ final class MediaReferences implements References
                 return $library;
             }
         }
+        $only = count($libraries) === 1 ? reset($libraries) : null;
 
-        return count($libraries) === 1 ? reset($libraries) : null;
+        return $only !== null && $only->itemClass() === null ? $only : null;
     }
 
     /**
@@ -222,36 +226,64 @@ final class MediaReferences implements References
     private function convert(Media $field, array $libraries, mixed $value): mixed
     {
         if (! $field->isMultiple()) {
-            return $this->convertEntry($libraries, $value);
+            return $this->convertEntry($field, $libraries, $value);
         }
 
-        return is_array($value) ? array_values(array_map(fn (mixed $entry): mixed => $this->convertEntry($libraries, $entry), $value)) : [];
+        if (! is_array($value)) {
+            return [];
+        }
+        // A media that is gone is left out, as the field leaves it out of the values it reads
+        $references = array_map(fn (mixed $entry): mixed => $this->convertEntry($field, $libraries, $entry), $value);
+
+        return array_values(array_filter($references, fn (mixed $reference): bool => $reference !== null));
     }
 
     /**
+     * One media of a value: a media item, `{ "id", "resource", "transform" }` whose `id` is an
+     * item or an id, or what the field's `MediaValueReader` reads. The transform is kept when
+     * the field keeps transforms.
+     *
      * @param  array<string, MediaResource>  $libraries
      */
-    private function convertEntry(array $libraries, mixed $entry): mixed
+    private function convertEntry(Media $field, array $libraries, mixed $entry): mixed
     {
+        $entry = $field->readMedia($entry);
         if (is_object($entry)) {
-            $library = self::libraryOfItem($libraries, $entry);
-            if ($library !== null) {
-                return $this->mediaReference($library, $entry);
-            }
-            // Not a media of the field's libraries: its id only, never the object
-            $id = Media::idOf(data_get($entry, 'id'));
-
-            return $id !== null ? ['id' => $id] : null;
+            $entry = ['id' => $entry];
         }
-        $id = is_array($entry) ? Media::idOf($entry) : null;
-        $library = is_array($entry) ? self::libraryOf($libraries, $entry) : null;
-        $item = $id !== null && $library !== null ? $this->find($library, $id) : null;
-        if (! is_array($entry) || $library === null || $item === null) {
+        if (! is_array($entry)) {
             return $entry;
         }
+        $transform = $field->keepsTransforms() ? MediaTransform::normalize($entry['transform'] ?? null) : null;
+        if (is_object($entry['id'] ?? null)) {
+            $item = $entry['id'];
+            $library = is_string($entry['resource'] ?? null) ? ($libraries[$entry['resource']] ?? null) : null;
+            $class = $library?->itemClass();
+            if ($class !== null && ! $item instanceof $class) {
+                // The library named holds items of another class: chosen by the item's class
+                $library = null;
+            }
+            $library ??= self::libraryOfItem($libraries, $item);
+            if ($library === null) {
+                // Not a media of the field's libraries: its id only, never the object
+                $id = Media::idOf(data_get($item, 'id'));
+
+                return $id !== null ? ['id' => $id] : null;
+            }
+        } else {
+            $id = Media::idOf($entry);
+            $library = self::libraryOf($libraries, $entry);
+            $item = $id !== null && $library !== null ? $this->find($library, $id) : null;
+            if ($library === null || $item === null) {
+                // Not in its library anymore: its id, library and transform
+                unset($entry['transform']);
+
+                return $transform !== null ? $entry + ['transform' => $transform] : $entry;
+            }
+        }
         $reference = $this->mediaReference($library, $item);
-        if (isset($entry['transform'])) {
-            $reference['transform'] = $entry['transform'];
+        if ($transform !== null) {
+            $reference['transform'] = $transform;
         }
 
         return $reference;
