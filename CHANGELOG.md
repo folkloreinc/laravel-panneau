@@ -6,6 +6,12 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
+## [5.0.0-alpha.49] - 2026-12-18
+
+Goes with `@panneau/*` `5.0.0-alpha.79` or later, as alpha.48: nothing new on the front. Media fields without an editor (`"transforms": false`) need 5.0.0-alpha.38 or later.
+
+A site can turn off the image editor of its media fields by default, and a resource can give a media field its media with the transform of this use, which Panneau reads itself.
+
 ### Added
 
 - `panneau.media.transforms` ([#462](https://github.com/folkloreinc/laravel-panneau/issues/462)), the default of the `media` and `image` fields without `transforms()`: true, as before. False, for a site whose public pages don't render the edits of an image, those fields give `"transforms": false` (no editor, panneau-js decision 0087) and keep no transform: one stored before is left out of the items and dropped on the next save. Unlike `transforms(false)`, their values keep their shape (`{ "id" }`, with the `resource` when the field allows several libraries), and their `crop()` rule and `ratios()` are ignored instead of throwing a `LogicException`: left out of the definition and never checked. A field's own `transforms()` wins. Works with any `@panneau/*` that knows `transforms` (5.0.0-alpha.38 or later).
@@ -859,7 +865,8 @@ Goes with `@panneau/*` `5.0.0-alpha.1`. A rewrite: the reference implementation 
 - Contract tests against the protocol's OpenAPI document, and its conformance kit in CI (#67, #68).
 - `php artisan panneau:install`, and the admin page with its JS entry (#69, #70, #71, #72).
 
-[Unreleased]: https://github.com/folkloreinc/laravel-panneau/compare/v5.0.0-alpha.48...v5.x
+[Unreleased]: https://github.com/folkloreinc/laravel-panneau/compare/v5.0.0-alpha.49...v5.x
+[5.0.0-alpha.49]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.49
 [5.0.0-alpha.48]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.48
 [5.0.0-alpha.47]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.47
 [5.0.0-alpha.46]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.46
