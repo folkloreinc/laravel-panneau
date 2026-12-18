@@ -134,6 +134,43 @@ class ImageFieldTest extends HttpTestCase
         $this->assertSame((string) $image->id, Article::query()->findOrFail($response->json('data.id'))->attachment);
     }
 
+    public function test_fields_without_transforms_by_default(): void
+    {
+        config()->set('panneau.media.transforms', false);
+        $definition = $this->getJson(self::API.'/definition')->assertOk()->json();
+
+        $this->assertValidDefinition($definition);
+        $fields = collect(collect($definition['resources'])->firstWhere('id', 'features')['fields'])->keyBy('name');
+        // No editor, and the crop rule and the ratios are ignored
+        $this->assertSame([
+            'name' => 'cover',
+            'type' => 'image',
+            'rules' => [['rule' => 'accept', 'value' => ['image/*']]],
+            'accept' => ['image/*'],
+            'resource' => 'images',
+            'transforms' => false,
+        ], $fields['cover']);
+        $this->assertSame(['name' => 'gallery', 'type' => 'media', 'multiple' => true, 'resource' => 'images', 'transforms' => false], $fields['gallery']);
+
+        // A required crop isn't required, and a transform is dropped: the value keeps its shape
+        $image = $this->image();
+        $response = $this->postJson(self::API.'/resources/features', ['title' => 'A', 'cover' => (string) $image->id, 'gallery' => [$this->cover($image, ['crop' => self::crop(800, 800)])]])
+            ->assertCreated()
+            ->assertJsonPath('data.cover.id', (string) $image->id)
+            ->assertJsonMissingPath('data.cover.transform')
+            ->assertJsonMissingPath('data.gallery.0.transform');
+        $article = Article::query()->findOrFail($response->json('data.id'));
+        $this->assertSame(['id' => (string) $image->id], $article->cover);
+        $this->assertSame([['id' => (string) $image->id]], $article->gallery);
+
+        // A transform stored before is left out of the item, and dropped on the next save
+        $article->update(['cover' => $this->cover($image, ['crop' => self::crop(1600, 900)])]);
+        $this->getJson(self::API.'/resources/features/'.$article->id)
+            ->assertOk()
+            ->assertJsonPath('data.cover.id', (string) $image->id)
+            ->assertJsonMissingPath('data.cover.transform');
+    }
+
     public function test_a_required_crop(): void
     {
         $image = $this->image();

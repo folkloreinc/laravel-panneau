@@ -64,7 +64,7 @@ A panel reads its own settings first, then those at the root of `config/panneau.
 - **A value inside a section replaces the root's whole.** `'auth' => ['providers' => ['google' => [...]]]` is the panel's list of providers, not added to the admin's.
 - **Other values are replaced whole:** `name`, `logo`, `locales`, `interface_locales`, `middleware`, `theme`.
 - **Not inherited:** `path` (the panel's id by default, also when it is `null`), `domain`, `api.base_url`, `gate`, `resources`, `pages` and `menus`. A new panel starts with none of the admin's content.
-- **The app's, set at the root only:** `roles`, `uploads`, `agents`, `phones`, `money` and `addresses`. One of them under a panel is an error.
+- **The app's, set at the root only:** `roles`, `uploads`, `agents`, `phones`, `money`, `addresses` and `media`. One of them under a panel is an error.
 
 ## Routes
 

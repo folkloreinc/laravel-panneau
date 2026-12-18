@@ -34,6 +34,11 @@ use Panneau\Resources\ResourceRegistry;
  *   `multiple()`. With Eloquent, the attribute needs a JSON column with the `array` cast. With
  *   `transforms(false)`, it receives the ids only (a string, or a list of them), for a column
  *   of ids, and transforms are ignored: the field then allows one library only.
+ * - **Without transforms by default** (`panneau.media.transforms` false, for a site whose public
+ *   pages don't render the edits of an image): a field without `transforms()` keeps no
+ *   transform and has no editor, but keeps the shape of its values (`{ "id", "resource" }`), so
+ *   it still allows several libraries. Its `crop()` rule and the `ratios()` of an `image` field
+ *   are ignored: left out of the definition and never checked.
  * - **The `crop` rule** (`crop()`) checks the transform of each media: a crop for this use
  *   when it is `required`, and one of its `ratios` once rendered (a quarter turn swaps the width
  *   and the height of the crop), within one pixel.
@@ -55,8 +60,13 @@ class Media extends Field implements ReferencesItems
      */
     protected array $resources = [];
 
-    /** @internal */
-    protected bool $transforms = true;
+    /**
+     * Whether values keep their transform, as set with `transforms()`. Null: the default of the
+     * config (`panneau.media.transforms`).
+     *
+     * @internal
+     */
+    protected ?bool $transforms = null;
 
     public function type(): string
     {
@@ -102,7 +112,8 @@ class Media extends Field implements ReferencesItems
      * Whether values keep the edits of the image for this use (`transform`). Without, the
      * repository receives ids only, so the field allows one library only, and the definition
      * says `"transforms": false`, so that clients send no transform and an `image` field has no
-     * editor (panneau-js decision 0087).
+     * editor (panneau-js decision 0087). Without `transforms()`, the field follows
+     * `panneau.media.transforms`, true by default.
      */
     public function transforms(bool $transforms = true): static
     {
@@ -133,9 +144,45 @@ class Media extends Field implements ReferencesItems
         return $this;
     }
 
+    /**
+     * Whether values keep the edits of the image for this use: as set with `transforms()`, or
+     * else as `panneau.media.transforms` says (true by default).
+     */
     public function keepsTransforms(): bool
     {
-        return $this->transforms;
+        return $this->transforms ?? self::transformsByDefault();
+    }
+
+    /**
+     * Whether the field drops transforms because of `panneau.media.transforms`, not because of
+     * its own `transforms(false)`: its `crop()` rule and its `ratios()` are then ignored, and its
+     * values keep their shape (`{ "id", "resource" }`).
+     *
+     * @internal
+     */
+    protected function dropsTransformsByDefault(): bool
+    {
+        return $this->transforms === null && ! self::transformsByDefault();
+    }
+
+    /**
+     * Whether values are objects that can keep the library of each media: all but those of a
+     * field with `transforms(false)`, which keeps ids only.
+     */
+    private function keepsEntries(): bool
+    {
+        return $this->transforms !== false;
+    }
+
+    /**
+     * `panneau.media.transforms`: whether the fields without `transforms()` keep transforms. True
+     * without the config, as when fields are built without an app (definitions in tests, exports).
+     */
+    private static function transformsByDefault(): bool
+    {
+        $container = Container::getInstance();
+
+        return ! $container->bound('config') || $container->make('config')->get('panneau.media.transforms', true) !== false;
     }
 
     protected function typeDefinition(): array
@@ -144,8 +191,12 @@ class Media extends Field implements ReferencesItems
         if (count($this->resources) > 0) {
             $definition['resource'] = count($this->resources) === 1 ? $this->resources[0] : $this->resources;
         }
-        if (! $this->transforms) {
+        if (! $this->keepsTransforms()) {
             $definition['transforms'] = false;
+        }
+        // The crop rule of a field without transforms by default is ignored, so not sent
+        if ($this->dropsTransformsByDefault() && $this->hasRule('crop')) {
+            $definition['rules'] = array_values(array_filter($this->portableRules, fn (array $rule): bool => $rule['rule'] !== 'crop'));
         }
 
         return $definition;
@@ -157,7 +208,7 @@ class Media extends Field implements ReferencesItems
     public function example(): mixed
     {
         $entry = '1';
-        if ($this->transforms && count($this->resources) > 1) {
+        if ($this->keepsEntries() && count($this->resources) > 1) {
             $entry = ['id' => '1', 'resource' => Container::getInstance()->make(ResourceRegistry::class)->idOf($this->resources[0])];
         }
 
@@ -292,14 +343,14 @@ class Media extends Field implements ReferencesItems
     private function extractEntry(mixed $value, bool $keepsLibrary): array|string|null
     {
         $id = self::idOf($value);
-        if ($id === null || ! $this->transforms) {
+        if ($id === null || ! $this->keepsEntries()) {
             return $id;
         }
         $entry = ['id' => $id];
         if ($keepsLibrary && is_array($value) && is_string($value['resource'] ?? null)) {
             $entry['resource'] = $value['resource'];
         }
-        $transform = is_array($value) ? MediaTransform::normalize($value['transform'] ?? null) : null;
+        $transform = $this->keepsTransforms() && is_array($value) ? MediaTransform::normalize($value['transform'] ?? null) : null;
         if ($transform !== null) {
             $entry['transform'] = $transform;
         }
@@ -320,10 +371,10 @@ class Media extends Field implements ReferencesItems
             return null;
         }
         $reference = ['id' => $id];
-        if ($this->transforms && is_array($value) && is_string($value['resource'] ?? null) && $value['resource'] !== '') {
+        if ($this->keepsEntries() && is_array($value) && is_string($value['resource'] ?? null) && $value['resource'] !== '') {
             $reference['resource'] = $value['resource'];
         }
-        $transform = $this->transforms && is_array($value) ? MediaTransform::normalize($value['transform'] ?? null) : null;
+        $transform = $this->keepsTransforms() && is_array($value) ? MediaTransform::normalize($value['transform'] ?? null) : null;
         if ($transform !== null) {
             $reference['transform'] = $transform;
         }
@@ -356,7 +407,7 @@ class Media extends Field implements ReferencesItems
 
                 return;
             }
-            if ($this->transforms && is_array($value) && ($error = MediaTransform::error($value['transform'] ?? null)) !== null) {
+            if ($this->keepsTransforms() && is_array($value) && ($error = MediaTransform::error($value['transform'] ?? null)) !== null) {
                 $fail(__('The transform of the :attribute is invalid: :error.', ['error' => $error]));
 
                 return;
@@ -376,6 +427,10 @@ class Media extends Field implements ReferencesItems
      */
     private function cropRules(): array
     {
+        // A field without transforms keeps no crop to check: its crop rule is ignored
+        if (! $this->keepsTransforms()) {
+            return [];
+        }
         $checks = [];
         foreach ($this->portableRules as $rule) {
             $value = $rule['value'] ?? null;
@@ -447,11 +502,12 @@ class Media extends Field implements ReferencesItems
 
     /**
      * A field that keeps ids only (`transforms(false)`) keeps no crop, so it can't have the
-     * `crop` rule.
+     * `crop` rule. Without transforms by default (`panneau.media.transforms`), the rule is
+     * ignored instead.
      */
     private function checkCrop(): void
     {
-        if (! $this->transforms && $this->hasRule('crop')) {
+        if ($this->transforms === false && $this->hasRule('crop')) {
             throw new LogicException(sprintf(
                 'The media field "%s" keeps ids only (transforms(false)), so it keeps no crop for the crop rule.',
                 $this->name,
@@ -465,7 +521,7 @@ class Media extends Field implements ReferencesItems
      */
     private function checkLibraries(int $count): void
     {
-        if (! $this->transforms && $count > 1) {
+        if ($this->transforms === false && $count > 1) {
             throw new LogicException(sprintf(
                 'The media field "%s" keeps ids only (transforms(false)), so it allows one library only: name it with resource().',
                 $this->name,

@@ -795,6 +795,10 @@ abstract class Field
             $definition['visibleWhen'] = $this->visibleWhen->toArray();
         }
         $definition = array_merge($definition, $this->typeDefinition());
+        // A type can leave out rules (`typeDefinition()`): no `rules` rather than an empty list
+        if (($definition['rules'] ?? null) === []) {
+            unset($definition['rules']);
+        }
         if ($this->hasCheck()) {
             $definition['check'] = true;
         }
