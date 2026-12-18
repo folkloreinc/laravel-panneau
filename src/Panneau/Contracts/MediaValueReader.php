@@ -22,6 +22,12 @@ interface MediaValueReader
      * multiple one. Null when the value holds no media this reader reads: the field then reads
      * it as an id or a stored reference. A `MediaValue` without a media is a media that is gone,
      * which the item gives as null.
+     *
+     * Reading must be idempotent: the field reads a value again once read (to find its media, and
+     * to check what an item stores), so a media item it gets back, or the
+     * `{ "id": <item>, "transform", "resource" }` it read, must read as the same media. It is
+     * called for each entry: an object of the app should hold its media already, rather than
+     * query it here (one query per entry).
      */
     public function read(mixed $value): ?MediaValue;
 }

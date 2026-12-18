@@ -416,6 +416,17 @@ class Media extends Field implements ReferencesItems
     }
 
     /**
+     * A stored value is read as the item gives it, through the `MediaValueReader`: an object of
+     * the app references the media it holds, never its own `id`.
+     *
+     * @internal
+     */
+    protected function readStoredReference(mixed $value): mixed
+    {
+        return $this->readMedia($value);
+    }
+
+    /**
      * Checks that a value is an id, or an object with an `id`, the `resource` of the media among
      * the field's libraries (required when it allows several), and an optional `transform`, of a
      * media of that library, within its scope.

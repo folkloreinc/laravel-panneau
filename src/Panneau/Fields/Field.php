@@ -931,17 +931,29 @@ abstract class Field
             $stored = data_get($context->item, implode('.', $segments));
         }
 
-        return in_array($id, self::referencedIds($stored, $resource), true);
+        return in_array($id, $this->referencedIds($stored, $resource), true);
+    }
+
+    /**
+     * One part of a stored value as `storesReference()` reads it: as it is. The `media` field
+     * reads it with its `MediaValueReader`, so that an object of the app is the media it holds.
+     *
+     * @internal
+     */
+    protected function readStoredReference(mixed $value): mixed
+    {
+        return $value;
     }
 
     /**
      * The ids that a stored value references: ids, objects with an `id` (an entity, a model, a
-     * reference), and lists or locales of them.
+     * reference), and lists or locales of them, each read by `readStoredReference()` first.
      *
      * @return list<string>
      */
-    private static function referencedIds(mixed $value, ?string $resource): array
+    private function referencedIds(mixed $value, ?string $resource): array
     {
+        $value = $this->readStoredReference($value);
         if (is_int($value) || is_string($value) && $value !== '') {
             return [(string) $value];
         }
@@ -957,11 +969,11 @@ abstract class Field
             }
             if (is_object($id) && ! is_iterable($id)) {
                 // `{ "id": <item>, "transform" }`: the item of a stored reference
-                return self::referencedIds($id, $resource);
+                return $this->referencedIds($id, $resource);
             }
             if ($value instanceof \stdClass) {
                 // The locales of a value decoded from JSON
-                return self::referencedIds(get_object_vars($value), $resource);
+                return $this->referencedIds(get_object_vars($value), $resource);
             }
 
             return [];
@@ -969,7 +981,7 @@ abstract class Field
         if (is_iterable($value)) {
             $ids = [];
             foreach ($value as $entry) {
-                array_push($ids, ...self::referencedIds($entry, $resource));
+                array_push($ids, ...$this->referencedIds($entry, $resource));
             }
 
             return $ids;

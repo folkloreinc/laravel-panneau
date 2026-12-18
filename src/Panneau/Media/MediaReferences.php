@@ -258,6 +258,11 @@ final class MediaReferences implements References
         if (is_object($entry['id'] ?? null)) {
             $item = $entry['id'];
             $library = is_string($entry['resource'] ?? null) ? ($libraries[$entry['resource']] ?? null) : null;
+            $class = $library?->itemClass();
+            if ($class !== null && ! $item instanceof $class) {
+                // The library named holds items of another class: chosen by the item's class
+                $library = null;
+            }
             $library ??= self::libraryOfItem($libraries, $item);
             if ($library === null) {
                 // Not a media of the field's libraries: its id only, never the object

@@ -1525,6 +1525,8 @@ Media::make('image'),                                                           
   ```
 
   where `ImageEntityReader::read()` returns `new MediaValue($image->getModel(), $image->transform())` for its entities, and `$reader->read($value)` for the rest.
+
+  A media given as an object, by `toItem()`, `resolveUsing()` or the reader, is trusted as in the scope of its library, like the models of a relation: its `MediaInfo` comes from the object, without a query through `repositoryScope()`. It belongs to the field's library whose items are of its class (`itemClass()`); a `resource` that names a library of another class is ignored. The reader runs for each media of each item, and again on what it returned: `read()` must be idempotent (a media item it gets back reads as itself), and an object of the app should hold its media already rather than query it in `read()`, which would make one query per media. Validation reads what the item stores through the reader too, so that an object of the app keeps the media it holds without the `view` check, never one named by the object's own `id`.
 - **Image edits** are rendered by `folklore/laravel-image` 2 URLs, from the media and the transform.
 
 ### The `image` field

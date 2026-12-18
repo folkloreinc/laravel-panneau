@@ -3,6 +3,8 @@
 namespace Panneau\Tests\Feature\Http;
 
 use Closure;
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Panneau\Contracts\MediaValueReader;
 use Panneau\Fields\BlockType;
@@ -20,6 +22,7 @@ use TestApp\Media\PlacedImageReader;
 use TestApp\Models\Article;
 use TestApp\Models\Asset;
 use TestApp\Panneau\Resources\ImagesResource;
+use TestApp\Policies\AssetPolicy;
 
 /**
  * The media that an item gives with their transform for this use, as a media item rather than
@@ -276,5 +279,64 @@ class MediaValuesTest extends HttpTestCase
         $this->patchJson(self::API.'/resources/features/'.$article->id, array_intersect_key($item, $stored))->assertOk();
 
         $this->assertSame($stored, Article::query()->findOrFail($article->id)->only(array_keys($stored)));
+    }
+
+    /**
+     * Assets named "Hidden" are not for the user to view.
+     */
+    private function hideAssets(): void
+    {
+        Gate::policy(Asset::class, AssetPolicy::class);
+        Gate::before(fn (?Authenticatable $user, string $ability, array $arguments): ?bool => $ability === 'view'
+            && ($arguments[0] ?? null) instanceof Asset && $arguments[0]->name === 'Hidden' ? false : null);
+    }
+
+    public function test_a_stored_media_held_by_an_object_of_the_app_does_not_stop_a_save(): void
+    {
+        $this->app->extend(MediaValueReader::class, fn (MediaValueReader $reader): MediaValueReader => new PlacedImageReader($reader));
+        $this->hideAssets();
+        $hidden = $this->asset('Hidden');
+        Panneau::resources([ImagesResource::class, $this->resource(
+            fn (array $entry): PlacedImage => new PlacedImage(Asset::query()->findOrFail($entry['id']), $entry['transform'] ?? null),
+        )]);
+        $article = Article::query()->create(['title' => 'A feature', 'cover' => ['id' => (string) $hidden->id, 'transform' => self::TRANSFORM]]);
+        $url = self::API.'/resources/features/'.$article->id;
+
+        // The form sends the stored media back with the change
+        $this->patchJson($url, ['title' => 'Changed', 'cover' => ['id' => (string) $hidden->id, 'transform' => self::TRANSFORM]])->assertOk();
+        $this->assertSame('Changed', $article->refresh()->title);
+        // Another media the user can't view is still refused
+        $other = $this->asset('Hidden');
+        $this->patchJson($url, ['cover' => ['id' => (string) $other->id]])
+            ->assertUnprocessable()->assertJsonValidationErrors(['cover'], 'errors');
+    }
+
+    public function test_the_own_id_of_an_object_of_the_app_is_not_a_stored_media(): void
+    {
+        $this->app->extend(MediaValueReader::class, fn (MediaValueReader $reader): MediaValueReader => new PlacedImageReader($reader));
+        $this->hideAssets();
+        $visible = $this->asset('Visible');
+        $hidden = $this->asset('Hidden');
+        // A placement of the visible media, whose own id is the hidden media's
+        Panneau::resources([ImagesResource::class, $this->resource(
+            fn (array $entry): PlacedImage => new PlacedImage(Asset::query()->findOrFail($entry['id']), null, $hidden->id),
+        )]);
+        $article = Article::query()->create(['title' => 'A feature', 'cover' => ['id' => (string) $visible->id]]);
+
+        $this->patchJson(self::API.'/resources/features/'.$article->id, ['cover' => ['id' => (string) $hidden->id]])
+            ->assertUnprocessable()->assertJsonValidationErrors(['cover'], 'errors');
+        $this->assertSame(['id' => (string) $visible->id], $article->refresh()->cover);
+    }
+
+    public function test_a_library_named_for_an_object_of_another_class_is_ignored(): void
+    {
+        $first = $this->asset('First');
+        // Read by the default reader: an object that isn't an item of the library it names
+        Panneau::resources([ImagesResource::class, $this->resource(
+            fn (array $entry): array => ['id' => new PlacedImage(Asset::query()->findOrFail($entry['id'])), 'resource' => 'images'],
+        )]);
+        $article = Article::query()->create(['title' => 'A feature', 'cover' => ['id' => (string) $first->id]]);
+
+        $this->getJson(self::API.'/resources/features/'.$article->id)->assertOk()->assertJsonPath('data.cover', null);
     }
 }

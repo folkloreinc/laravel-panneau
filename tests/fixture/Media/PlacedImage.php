@@ -12,10 +12,12 @@ final class PlacedImage
 {
     /**
      * @param  array<string, mixed>|null  $edits
+     * @param  int|null  $id  The id of the placement itself, not of its media.
      */
     public function __construct(
         private readonly Asset $asset,
         private readonly ?array $edits = null,
+        public readonly ?int $id = null,
     ) {}
 
     public function asset(): Asset
