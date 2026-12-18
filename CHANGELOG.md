@@ -8,7 +8,7 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ### Added
 
-- `panneau.media.transforms`, the default of the `media` and `image` fields without `transforms()`: true, as before. False, for a site whose public pages don't render the edits of an image, those fields give `"transforms": false` (no editor, panneau-js decision 0087) and keep no transform: one stored before is left out of the items and dropped on the next save. Unlike `transforms(false)`, their values keep their shape (`{ "id" }`, with the `resource` when the field allows several libraries), and their `crop()` rule and `ratios()` are ignored instead of throwing a `LogicException`: left out of the definition and never checked. A field's own `transforms()` wins. Works with any `@panneau/*` that knows `transforms` (5.0.0-alpha.38 or later).
+- `panneau.media.transforms` ([#462](https://github.com/folkloreinc/laravel-panneau/issues/462)), the default of the `media` and `image` fields without `transforms()`: true, as before. False, for a site whose public pages don't render the edits of an image, those fields give `"transforms": false` (no editor, panneau-js decision 0087) and keep no transform: one stored before is left out of the items and dropped on the next save. Unlike `transforms(false)`, their values keep their shape (`{ "id" }`, with the `resource` when the field allows several libraries), and their `crop()` rule and `ratios()` are ignored instead of throwing a `LogicException`: left out of the definition and never checked. A field's own `transforms()` wins. Works with any `@panneau/*` that knows `transforms` (5.0.0-alpha.38 or later).
 
 ## [5.0.0-alpha.48] - 2026-12-15
 
