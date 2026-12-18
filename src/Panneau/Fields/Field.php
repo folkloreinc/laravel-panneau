@@ -955,6 +955,10 @@ abstract class Field
             if (is_int($id) || is_string($id) && $id !== '') {
                 return [(string) $id];
             }
+            if (is_object($id) && ! is_iterable($id)) {
+                // `{ "id": <item>, "transform" }`: the item of a stored reference
+                return self::referencedIds($id, $resource);
+            }
             if ($value instanceof \stdClass) {
                 // The locales of a value decoded from JSON
                 return self::referencedIds(get_object_vars($value), $resource);

@@ -33,6 +33,7 @@ use Panneau\Console\UserCommand;
 use Panneau\Context\Context;
 use Panneau\Context\ContextRegistry;
 use Panneau\Contracts\EmbedResolver;
+use Panneau\Contracts\MediaValueReader;
 use Panneau\Contracts\UploadStorage;
 use Panneau\Dashboard\Dashboard;
 use Panneau\Embeds\OEmbedResolver;
@@ -47,6 +48,7 @@ use Panneau\Http\Middleware\Authenticate;
 use Panneau\Http\Middleware\AuthorizeAgents;
 use Panneau\Http\Middleware\ResolveContext;
 use Panneau\Http\Middleware\SetCurrentPanel;
+use Panneau\Media\DefaultMediaValueReader;
 use Panneau\Navigation\Navigation;
 use Panneau\Panels\Panel;
 use Panneau\Panels\Panels;
@@ -115,6 +117,7 @@ class ServiceProvider extends BaseServiceProvider
         $this->app->singletonIf(UploadStorage::class, S3UploadStorage::class);
         $this->app->singleton(Uploads::class);
         $this->app->singletonIf(EmbedResolver::class, OEmbedResolver::class);
+        $this->app->singletonIf(MediaValueReader::class, DefaultMediaValueReader::class);
         // Fortify's TOTP provider, when Fortify's own service provider isn't loaded
         $this->app->singletonIf(TwoFactorAuthenticationProvider::class, fn ($app): FortifyTwoFactorProvider => new FortifyTwoFactorProvider($app->make(Google2FA::class), $app->make(CacheRepository::class)));
 

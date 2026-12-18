@@ -9,6 +9,11 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 ### Added
 
 - `panneau.media.transforms` ([#462](https://github.com/folkloreinc/laravel-panneau/issues/462)), the default of the `media` and `image` fields without `transforms()`: true, as before. False, for a site whose public pages don't render the edits of an image, those fields give `"transforms": false` (no editor, panneau-js decision 0087) and keep no transform: one stored before is left out of the items and dropped on the next save. Unlike `transforms(false)`, their values keep their shape (`{ "id" }`, with the `resource` when the field allows several libraries), and their `crop()` rule and `ratios()` are ignored instead of throwing a `LogicException`: left out of the definition and never checked. A field's own `transforms()` wins. Works with any `@panneau/*` that knows `transforms` (5.0.0-alpha.38 or later).
+- Media values read from an item ([#TODO](https://github.com/folkloreinc/laravel-panneau/issues/TODO)): `toItem()` or `resolveUsing()` can give a media item with its transform for this use, `{ "id": <media item>, "transform" }` (with its `resource` if it has it), which becomes a `MediaReference` with its transform when the field keeps transforms, and without it otherwise, at every level (groups, blocks, locales, multiple values). It used to give null. `{ "id": null }` is a media that is gone. Objects of the app that aren't media items are read by `Panneau\Contracts\MediaValueReader` (`read(mixed $value): ?Panneau\Media\MediaValue`), which a site binds or decorates (`$this->app->extend(MediaValueReader::class, …)`); the default, `Panneau\Media\DefaultMediaValueReader`, reads objects as media items and the shape above.
+
+### Fixed
+
+- A `media` value that is an object of another class than the items of the field's only library (`itemClass()`) gives its `id`, or null, instead of a `500` from the library's repository ([#TODO](https://github.com/folkloreinc/laravel-panneau/issues/TODO)). A multiple value read by a `toItem()` of the resource's own leaves out its media that are gone, as one read by the field does.
 
 ## [5.0.0-alpha.48] - 2026-12-15
 
