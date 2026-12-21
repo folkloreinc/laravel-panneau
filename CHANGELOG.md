@@ -6,6 +6,10 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
+### Fixed
+
+- An action whose `scope()` has `item` but not `selection` refuses a selection by query, or of more than one id, with a `422` on `selection` (`This action takes one item.`), before any item is read or the action runs ([#468](https://github.com/folkloreinc/laravel-panneau/issues/468)). It used to run on up to `actions.sync_limit` items when a request asked for them.
+
 ## [5.0.0-alpha.49] - 2026-12-18
 
 Goes with `@panneau/*` `5.0.0-alpha.79` or later, as alpha.48: nothing new on the front. Media fields without an editor (`"transforms": false`) need 5.0.0-alpha.38 or later.
