@@ -6,6 +6,10 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
+### Added
+
+- `FlowStep::cancelled(FlowRun $run)` ([#467](https://github.com/folkloreinc/laravel-panneau/issues/467)), called whenever a run ends without finishing: cancelled by the user, keeping what it saved or deleting it (after `discard()`), expired (in `panneau:expire-flow-runs`, or when an expired open run is read), or cancelled by starting again a flow that can't be resumed. A step removes there what it keeps outside the database for the run, such as a file it staged. It is called on every step that declares it, the last first, after the run is saved as cancelled; an exception is reported and the run stays cancelled. `panneau:expire-flow-runs` cancels the runs of the flows whose steps declare it one by one, in chunks of 100, without a user (`$run->user()` is null); the others still in one update.
+
 ## [5.0.0-alpha.49] - 2026-12-18
 
 Goes with `@panneau/*` `5.0.0-alpha.79` or later, as alpha.48: nothing new on the front. Media fields without an editor (`"transforms": false`) need 5.0.0-alpha.38 or later.

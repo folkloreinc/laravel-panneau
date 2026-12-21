@@ -81,6 +81,20 @@ abstract class FlowStep extends Step
     public function discard(FlowRun $run): void {}
 
     /**
+     * Called once the run is cancelled, however it is: by the user, keeping what it saved or
+     * deleting it (after `discard()`), when it expires (in `panneau:expire-flow-runs`, or when an
+     * expired run is read), or when a flow that can't be resumed is started again. Removes what
+     * the step keeps outside the database for the run, such as a file it staged: find it in the
+     * run (`$run->remembered($this->id())`, `$run->values($this->id())`).
+     *
+     * It is called on every step that declares it, the last first, whether the step was done or
+     * not, after the run is saved as cancelled: an exception is reported and the run stays
+     * cancelled. `$run->user()` is null when the run expires in `panneau:expire-flow-runs`. A run
+     * that finishes doesn't call it: clean up in the last step, or in `Flow::finished()`.
+     */
+    public function cancelled(FlowRun $run): void {}
+
+    /**
      * Whether the user can do the step. A required step the user can't do keeps them from
      * starting the flow; an optional one is passed over (`skipped`, reason `forbidden`).
      */
@@ -96,6 +110,21 @@ abstract class FlowStep extends Step
      */
     public function discards(): bool
     {
-        return (new ReflectionMethod($this, 'discard'))->getDeclaringClass()->getName() !== self::class;
+        return $this->declares('discard');
+    }
+
+    /**
+     * Whether the step declares `cancelled()`.
+     *
+     * @internal
+     */
+    public function hasCancelled(): bool
+    {
+        return $this->declares('cancelled');
+    }
+
+    private function declares(string $method): bool
+    {
+        return (new ReflectionMethod($this, $method))->getDeclaringClass()->getName() !== self::class;
     }
 }

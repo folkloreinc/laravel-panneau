@@ -12,6 +12,7 @@ use Panneau\Tests\TestCase;
 use TestApp\Panneau\Flows\AddFilmsStep;
 use TestApp\Panneau\Flows\NewEditionFlow;
 use TestApp\Panneau\Flows\SetUpFestivalFlow;
+use TestApp\Panneau\Flows\StageFileStep;
 
 class FlowTest extends TestCase
 {
@@ -31,6 +32,9 @@ class FlowTest extends TestCase
         $this->assertSame([ResourceStep::COLLECT, 'edition'], [$step->mode(), $step->item()]);
         $this->assertSame('selection', ResourceStep::create('selection', 'selections')->item());
         $this->assertTrue(AddFilmsStep::make('films')->discards());
+        $this->assertFalse(AddFilmsStep::make('films')->hasCancelled());
+        $this->assertTrue(StageFileStep::make('file')->hasCancelled());
+        $this->assertFalse(StageFileStep::make('file')->discards());
 
         $this->expectException(InvalidArgumentException::class);
         ResourceStep::create('', 'editions');

@@ -6,9 +6,9 @@ use Illuminate\Console\Command;
 use Panneau\Flows\FlowRuns;
 
 /**
- * Cancels the open runs of flows that expired, keeping what they saved, and removes the finished
- * and cancelled runs that expired (panneau-js decision 0132). Schedule it:
- * `Schedule::command('panneau:expire-flow-runs')->daily()`.
+ * Cancels the open runs of flows that expired, keeping what they saved, and calls the
+ * `cancelled()` of their steps, then removes the finished and cancelled runs that expired
+ * (panneau-js decision 0132). Schedule it: `Schedule::command('panneau:expire-flow-runs')->daily()`.
  */
 final class ExpireFlowRunsCommand extends Command
 {
