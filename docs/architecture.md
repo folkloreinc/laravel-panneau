@@ -865,7 +865,8 @@ final class PublishPages extends Action
     ```
 
   - **Rows.** `row()` for a row that will succeed, `failed($values, $message)` and `skipped($values, $message)` for the others, which the summary counts. Values are given by column id: a string, a number, a boolean or null; an enum, a date or a stringable object is written as a string, and anything else throws an `InvalidArgumentException`. Keys that aren't columns are left out.
-  - **Limit.** A review sends at most `ActionReview::ROW_LIMIT` rows (500), and counts the others in `total` and the summary.
+  - **Limit.** A review sends the first `ActionReview::ROW_LIMIT` rows (500), and counts the others in `total` and the summary. Past them, it still sends the rows that will fail or be skipped, up to as many again, so that what to fix shows wherever it is in the file. Every value is checked, sent or not.
+  - **Columns first.** Rows keep only the values of the columns set before them, and a review with rows and no columns throws a `LogicException`.
   - **`blocked()`**: the action won't run as reviewed, such as an import that a failed row stops. The app disables its button and shows `message()` next to it. `handle()` must refuse the same values: the app doesn't send the review again before the run.
   - **Refusing what a parameter holds.** `review()` and `handle()` throw a `ValidationException` keyed by the parameter (`file`), shown on its field, for a file that can't be read.
   - A review of an action that doesn't answer them, or a request with both `review` and `dryRun`, is a `400`, and nothing runs.

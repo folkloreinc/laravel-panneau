@@ -5,6 +5,8 @@ namespace Panneau\Actions;
 use BackedEnum;
 use DateTimeInterface;
 use InvalidArgumentException;
+use LogicException;
+use stdClass;
 use Stringable;
 
 /**
@@ -22,7 +24,9 @@ use Stringable;
 final class ActionReview
 {
     /**
-     * The rows a review sends at most. Those above are counted, in `total` and the summary.
+     * The rows a review sends at most. Those above are counted, in `total` and the summary, but
+     * not sent, except the rows that will fail or be skipped, which are sent up to as many again:
+     * the person sees what to fix, wherever it is in the file.
      */
     public const ROW_LIMIT = 500;
 
@@ -32,7 +36,7 @@ final class ActionReview
     private array $columns = [];
 
     /**
-     * @var list<array{values: array<string, string|int|float|bool|null>, status?: string, message?: string}>
+     * @var list<array{values: array<string, string|int|float|bool|null>|stdClass, status?: string, message?: string}>
      */
     private array $rows = [];
 
@@ -47,12 +51,18 @@ final class ActionReview
     private ?string $message = null;
 
     /**
-     * The columns of the table, in order: their labels by id.
+     * The columns of the table, in order: their labels by id. Set them before the rows, which
+     * keep only the values of these columns.
      *
      * @param  array<string, string>  $columns
      */
     public function columns(array $columns): static
     {
+        foreach ($columns as $id => $label) {
+            if ((string) $id === '') {
+                throw new InvalidArgumentException('The id of a column must not be empty.');
+            }
+        }
         $this->columns = $columns;
 
         return $this;
@@ -119,14 +129,21 @@ final class ActionReview
     /**
      * The action result that answers the review.
      *
+     * @internal
+     *
      * @return array<string, mixed>
+     *
+     * @throws LogicException When the review has rows but no columns.
      */
     public function toArray(): array
     {
+        if ($this->columns === [] && $this->rows !== []) {
+            throw new LogicException('A review with rows needs its columns().');
+        }
         $total = $this->succeeded + $this->failed + $this->skipped;
         $review = [
             'columns' => array_map(
-                fn (string $id, string $label): array => ['id' => $id, 'label' => $label],
+                fn (string|int $id, string $label): array => ['id' => (string) $id, 'label' => $label],
                 array_keys($this->columns),
                 array_values($this->columns),
             ),
@@ -151,17 +168,20 @@ final class ActionReview
      */
     private function add(array $values, ?string $status, ?string $message): static
     {
-        if (count($this->rows) >= self::ROW_LIMIT) {
-            return $this;
-        }
+        // Checked for every row, sent or not: a wrong value shows whatever the size of the file
         $cells = [];
         foreach ($values as $column => $value) {
-            if ($this->columns !== [] && ! array_key_exists($column, $this->columns)) {
-                continue;
+            $cell = self::cell((string) $column, $value);
+            if ($this->columns === [] || array_key_exists($column, $this->columns)) {
+                $cells[(string) $column] = $cell;
             }
-            $cells[(string) $column] = self::cell((string) $column, $value);
         }
-        $row = ['values' => $cells];
+        $shown = count($this->rows);
+        if ($shown >= self::ROW_LIMIT && ($status === null || $shown >= 2 * self::ROW_LIMIT)) {
+            return $this;
+        }
+        // An object, even without cells: `values` is a record in the protocol
+        $row = ['values' => $cells === [] ? new stdClass : $cells];
         if ($status !== null) {
             $row['status'] = $status;
         }

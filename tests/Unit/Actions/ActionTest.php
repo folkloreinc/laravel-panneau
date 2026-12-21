@@ -237,6 +237,8 @@ class ActionTest extends TestCase
         fclose($stream);
         $this->assertNull($values->file('note'));
         $this->assertNull($values->file('missing'));
+        $failed = new UploadedFile(__FILE__, 'partial.csv', 'text/csv', UPLOAD_ERR_PARTIAL, true);
+        $this->assertNull((new ActionValues(['file' => $failed]))->file('file'));
     }
 
     public function test_an_action_that_answers_reviews_says_so(): void
@@ -288,11 +290,49 @@ class ActionTest extends TestCase
         $review->failed(['line' => 0], 'Too late.');
 
         $answer = $review->toArray();
-        $this->assertCount(ActionReview::ROW_LIMIT, $answer['review']['rows']);
+        // The ready rows past the limit are left out, not the failed one
+        $this->assertCount(ActionReview::ROW_LIMIT + 1, $answer['review']['rows']);
+        $this->assertSame('failed', $answer['review']['rows'][ActionReview::ROW_LIMIT]['status']);
         $this->assertSame(ActionReview::ROW_LIMIT + 11, $answer['review']['total']);
         $this->assertTrue($answer['review']['blocked']);
         $this->assertSame(['succeeded' => ActionReview::ROW_LIMIT + 10, 'failed' => 1, 'skipped' => 0], $answer['summary']);
         $this->assertArrayNotHasKey('message', $answer);
+    }
+
+    public function test_a_row_without_cells_is_an_object(): void
+    {
+        $answer = (new ActionReview)->columns(['title' => 'Title'])->row(['other' => 'Left out'])->toArray();
+
+        $this->assertSame('{"values":{}}', json_encode($answer['review']['rows'][0]));
+    }
+
+    public function test_a_review_sends_the_rows_to_fix_after_its_limit(): void
+    {
+        $review = (new ActionReview)->columns(['line' => 'Line']);
+        for ($line = 1; $line <= ActionReview::ROW_LIMIT; $line++) {
+            $review->row(['line' => $line]);
+        }
+        $review->row(['line' => 501])->failed(['line' => 502], 'Unknown.')->skipped(['line' => 503]);
+
+        $rows = $review->toArray()['review']['rows'];
+        $this->assertCount(ActionReview::ROW_LIMIT + 2, $rows);
+        $this->assertSame([502, 503], array_map(fn (array $row): int => $row['values']['line'], array_slice($rows, -2)));
+    }
+
+    public function test_a_review_checks_every_value_and_needs_columns(): void
+    {
+        $review = (new ActionReview)->columns(['line' => 'Line']);
+        for ($line = 1; $line <= ActionReview::ROW_LIMIT; $line++) {
+            $review->row(['line' => $line]);
+        }
+        try {
+            $review->row(['line' => ['not', 'a', 'cell']]);
+            $this->fail('A value past the limit is checked too.');
+        } catch (InvalidArgumentException) {
+        }
+
+        $this->expectException(LogicException::class);
+        (new ActionReview)->row(['line' => 1])->toArray();
     }
 
     public function test_a_review_refuses_a_value_that_is_not_a_cell(): void

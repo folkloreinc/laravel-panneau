@@ -55,7 +55,8 @@ final readonly class ActionValues
     /**
      * The file of a parameter, such as the file of an import, or null: a direct upload that the
      * parameter references, or a file sent in the request (`multipart/form-data`, without direct
-     * uploads). Read it with `readStream()` or `contents()`.
+     * uploads). Read it with `readStream()` or `contents()`. Null for a parameter that holds
+     * several files (`multiple()`): read each one at its index, `file('files.0')`.
      */
     public function file(string $key): ?ActionFile
     {

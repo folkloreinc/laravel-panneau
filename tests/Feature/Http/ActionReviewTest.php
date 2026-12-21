@@ -89,6 +89,32 @@ class ActionReviewTest extends HttpTestCase
         $this->assertSame(['Harbour', 'The long shore'], Post::query()->orderBy('title')->pluck('title')->all());
     }
 
+    public function test_a_review_on_a_selection_reviews_the_items_the_user_may_run_it_on(): void
+    {
+        $first = $this->createPost(['title' => 'First']);
+        $untitled = $this->createPost(['title' => '']);
+        $other = $this->createPost(['title' => 'Other team', 'team_id' => 2]);
+
+        $this->postJson(self::API.'/resources/posts-with-import/actions/reviewed-publish-posts', [
+            'selection' => ['ids' => [(string) $first->id, (string) $untitled->id, (string) $other->id]],
+            'values' => ['notify' => true],
+            'review' => true,
+        ])->assertOk()->assertExactJson([
+            'summary' => ['succeeded' => 1, 'failed' => 1, 'skipped' => 0],
+            'review' => [
+                'columns' => [['id' => 'title', 'label' => 'Title'], ['id' => 'resource', 'label' => 'Resource']],
+                'rows' => [
+                    ['values' => ['title' => 'First', 'resource' => 'posts-with-import']],
+                    ['values' => ['title' => '', 'resource' => 'posts-with-import'], 'status' => 'failed', 'message' => 'The title is required.'],
+                ],
+            ],
+        ]);
+
+        // handle() didn't run
+        $this->assertSame('draft', $first->refresh()->status);
+        $this->assertNull($first->body);
+    }
+
     public function test_a_review_validates_the_values(): void
     {
         $this->postJson(self::API.'/resources/posts-with-import/actions/import-posts', ['values' => [], 'review' => true])
