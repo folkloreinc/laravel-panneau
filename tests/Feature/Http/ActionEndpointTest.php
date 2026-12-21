@@ -2,10 +2,16 @@
 
 namespace Panneau\Tests\Feature\Http;
 
+use Illuminate\Support\Collection;
 use Illuminate\Testing\TestResponse;
+use Panneau\Actions\Action;
+use Panneau\Actions\ActionResult;
+use Panneau\Actions\ActionScope;
+use Panneau\Actions\ActionValues;
 use Panneau\Http\Problem;
 use Panneau\Support\Facade as Panneau;
 use TestApp\Models\Post;
+use TestApp\Panneau\Resources\PostsResource;
 use TestApp\Panneau\Resources\PostsWithHiddenTabResource;
 use TestApp\Policies\PostPolicy;
 
@@ -134,6 +140,27 @@ class ActionEndpointTest extends HttpTestCase
         $this->runAction('publish-posts', ['selection' => ['query' => []]])->assertStatus(422)->assertJsonStructure(['errors' => ['selection']]);
         $this->runAction('publish-posts', ['selection' => ['ids' => ['1', '2', '3']]])->assertStatus(422);
         $this->assertSame(0, Post::query()->where('status', 'published')->count());
+    }
+
+    public function test_an_action_on_one_item_refuses_a_selection(): void
+    {
+        Panneau::resources([ItemActionPostsResource::class]);
+        PinPost::$handled = [];
+        $post = $this->createPost();
+        $other = $this->createPost();
+        $run = fn (array $selection): TestResponse => $this->postJson(self::API.'/resources/item-action-posts/actions/pin-post', ['selection' => $selection]);
+
+        // Refused before any item is read: a missing id is not a 404
+        foreach ([['query' => []], ['query' => ['q' => 'title']], ['ids' => [(string) $post->id, (string) $other->id]], ['ids' => [(string) $post->id, '999']]] as $selection) {
+            $run($selection)
+                ->assertStatus(422)
+                ->assertHeader('Content-Type', Problem::CONTENT_TYPE)
+                ->assertJsonPath('errors.selection.0', 'This action takes one item.');
+        }
+        $this->assertSame([], PinPost::$handled);
+
+        $run(['ids' => [(string) $post->id]])->assertOk();
+        $this->assertSame([[(string) $post->id]], PinPost::$handled);
     }
 
     public function test_unknown_and_client_side_actions_are_not_found(): void
@@ -288,5 +315,44 @@ class ActionEndpointTest extends HttpTestCase
         $this->assertArrayNotHasKey('delete', $actions);
         $this->assertTrue($actions['archive-posts']['dryRun']);
         $this->assertArrayNotHasKey('dryRun', $actions['publish-posts']);
+    }
+}
+
+/**
+ * The posts, with an action on one post.
+ */
+class ItemActionPostsResource extends PostsResource
+{
+    public function id(): string
+    {
+        return 'item-action-posts';
+    }
+
+    public function actions(): array
+    {
+        return [...parent::actions(), PinPost::class];
+    }
+}
+
+/**
+ * An action on one post only: records the ids it runs on.
+ */
+class PinPost extends Action
+{
+    /**
+     * @var list<list<string>>
+     */
+    public static array $handled = [];
+
+    public function scope(): array
+    {
+        return [ActionScope::Item];
+    }
+
+    public function handle(Collection $items, ActionValues $values, ActionResult $result): ActionResult
+    {
+        self::$handled[] = $items->map(fn (Post $post): string => (string) $post->id)->values()->all();
+
+        return $result;
     }
 }

@@ -830,6 +830,7 @@ final class PublishPages extends Action
 - **Selection:**
   - The controller resolves the selection through the resource's repository and `scope()`: it applies the ids, or the list filters and search of a query selection, then the exclusions.
   - A selection never reaches items outside the resource's scope.
+  - The server holds to the action's `scope()`: an action without `item` nor `selection` refuses a selection, and an action with `item` but not `selection` refuses a query selection or more than one id, with a `422` on `selection`, before any item is read or the action runs ([#468](https://github.com/folkloreinc/laravel-panneau/issues/468)).
 - **Authorization:**
   - `authorize()` runs for every item. By default it calls the Policy method named after the action (`publishPages`), and falls back to `update`.
   - Items that are not allowed are reported as `skipped` with the reason `forbidden`.
