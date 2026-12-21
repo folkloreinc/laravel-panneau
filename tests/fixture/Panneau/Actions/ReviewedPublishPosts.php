@@ -7,7 +7,7 @@ use Panneau\Actions\ActionReview;
 use Panneau\Actions\ActionValues;
 
 /**
- * Publishes posts, and says which before it does (panneau-js decision 0144): a review on a
+ * Publishes posts, and says which before it does (panneau-js decision 0145): a review on a
  * selection.
  */
 class ReviewedPublishPosts extends PublishPosts

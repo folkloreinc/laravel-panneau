@@ -35,7 +35,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  * of items, or on the whole resource. The user must be able to list the resource (`viewAny`)
  * and to run the action; items they can't run it on are skipped. With `dryRun`, counts the
  * items it would run on and those it would skip, without running it. With `review`, answers what
- * it will do with the values, as rows in a table, without running it (panneau-js decision 0144).
+ * it will do with the values, as rows in a table, without running it (panneau-js decision 0145).
  *
  * The built-in `delete` and `restore` are reached as any other action, through
  * `ResourceRegistry::action()`. On a resource with `deletesWith()` (panneau-js decision 0137), the
@@ -102,7 +102,7 @@ final class RunAction
         if ($dryRun && ! $answersDryRun) {
             throw new BadRequestHttpException(__('This action does not answer dry runs.'));
         }
-        // A review answers what the action will do with the values (panneau-js decision 0144)
+        // A review answers what the action will do with the values (panneau-js decision 0145)
         $review = filter_var($payload['review'] ?? false, FILTER_VALIDATE_BOOLEAN);
         if ($review && ! $action->supportsReview()) {
             throw new BadRequestHttpException(__('This action does not answer reviews.'));

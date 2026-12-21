@@ -11,7 +11,7 @@ use Stringable;
 
 /**
  * What an action will do with the values of its parameters, as rows in a table, before it runs
- * (panneau-js decision 0144): an import says what it read, one row per line, with the lines that
+ * (panneau-js decision 0145): an import says what it read, one row per line, with the lines that
  * will fail or be skipped. `Action::review()` fills it, and nothing runs.
  *
  * ```php

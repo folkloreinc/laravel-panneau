@@ -2,12 +2,12 @@
 
 - Status: proposed
 - Date: 2026-12-21
-- Implements: [panneau-js decision 0144](https://github.com/folkloreinc/panneau-js/blob/v5.x/docs/decisions/0144-reviewing-an-action-before-it-runs.md)
+- Implements: [panneau-js decision 0145](https://github.com/folkloreinc/panneau-js/blob/v5.x/docs/decisions/0145-reviewing-an-action-before-it-runs.md)
 - Issue: [#471](https://github.com/folkloreinc/laravel-panneau/issues/471)
 
 ## Context
 
-[panneau-js decision 0144](https://github.com/folkloreinc/panneau-js/blob/v5.x/docs/decisions/0144-reviewing-an-action-before-it-runs.md) adds the review of an action to the protocol: with the values of its parameters, the action says what it will do, as rows in a table, before it runs. An import is the first use: it shows what it read, and the lines that will fail or be skipped.
+[panneau-js decision 0145](https://github.com/folkloreinc/panneau-js/blob/v5.x/docs/decisions/0145-reviewing-an-action-before-it-runs.md) adds the review of an action to the protocol: with the values of its parameters, the action says what it will do, as rows in a table, before it runs. An import is the first use: it shows what it read, and the lines that will fail or be skipped.
 
 An import reads a file. Without direct uploads (no S3 storage), the app sends it in `multipart/form-data`, and the action receives an `UploadedFile` in its values. `ActionValues` only read direct uploads (`upload()`), so an action had to know which of the two it got.
 

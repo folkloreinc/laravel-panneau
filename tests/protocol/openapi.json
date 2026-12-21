@@ -5842,7 +5842,9 @@
                     "multiple": {
                         "type": "boolean"
                     },
-                    "default": {},
+                    "default": {
+                        "description": "The value the list opens with (decision 0144): a value, values for a `multiple` filter, or the bounds of a `date-range`. It applies to a query without filters or search, in the first request, the control and the chip, and the defaults alone are never written to the URL. A URL or a remembered view with a filter or a search opens as it says. Removing it shows every item, kept in the URL as an empty value (`filter[id]=`) that clients never send."
+                    },
                     "primary": {
                         "description": "Shown first, in the toolbar of the list. The others are behind \"More filters\". Without any filter that sets it, the first 3 are shown first. `false` always puts a filter behind \"More filters\". A filter with a value always shows it, as a chip.",
                         "type": "boolean"
@@ -6117,7 +6119,7 @@
                         "type": "boolean"
                     },
                     "review": {
-                        "description": "The backend answers reviews of this action (`review` in the request, decision 0144): with the values of its parameters, what it will do, as rows in a table, without running it. The parameters dialog shows them between its parameters and its run. Without it, the UI never sends `review`, since a backend that ignores it would run the action.",
+                        "description": "The backend answers reviews of this action (`review` in the request, decision 0145): with the values of its parameters, what it will do, as rows in a table, without running it. The parameters dialog shows them between its parameters and its run. Without it, the UI never sends `review`, since a backend that ignores it would run the action.",
                         "type": "boolean"
                     },
                     "undoable": {
@@ -8720,7 +8722,7 @@
                         "type": "boolean"
                     },
                     "review": {
-                        "description": "Answer what the action will do with these values, without running it (decision 0144): a `200` action result with `review`, the rows it read. The values are validated as for a run. Only for actions with `review: true`, and not with `dryRun`.",
+                        "description": "Answer what the action will do with these values, without running it (decision 0145): a `200` action result with `review`, the rows it read. The values are validated as for a run. Only for actions with `review: true`, and not with `dryRun`.",
                         "type": "boolean"
                     },
                     "related": {
@@ -8927,7 +8929,7 @@
                         ]
                     },
                     "review": {
-                        "description": "The answer to a review (`review` in the request, decision 0144): what the action will do, as rows in a table. `summary` counts its rows.",
+                        "description": "The answer to a review (`review` in the request, decision 0145): what the action will do, as rows in a table. `summary` counts its rows.",
                         "$ref": "#/components/schemas/ActionReview"
                     },
                     "related": {

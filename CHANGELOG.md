@@ -6,11 +6,11 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
-Goes with `@panneau/*` with panneau-js decision 0144 (folkloreinc/panneau-js#788) for the review step of the parameters dialog. An earlier one ignores `review` in the definition, and runs the action without a review.
+Goes with `@panneau/*` with panneau-js decision 0145 (folkloreinc/panneau-js#788) for the review step of the parameters dialog. An earlier one ignores `review` in the definition, and runs the action without a review.
 
 ### Added
 
-- Actions answer reviews ([#471](https://github.com/folkloreinc/laravel-panneau/issues/471), panneau-js decision 0144): an action whose `supportsReview()` is true declares `"review": true`, and a request with `"review": true` validates its parameters and calls `review(Collection $items, ActionValues $values, ActionReview $review)` instead of `handle()`. `ActionReview` holds the columns and the rows of the table (`row()`, `failed()`, `skipped()`), the first `ActionReview::ROW_LIMIT` (500) and the rows to fix past them, with all of them counted in `total`, `blocked()` and `message()`. A review of an action that doesn't answer them, or with `dryRun`, is a `400`.
+- Actions answer reviews ([#471](https://github.com/folkloreinc/laravel-panneau/issues/471), panneau-js decision 0145): an action whose `supportsReview()` is true declares `"review": true`, and a request with `"review": true` validates its parameters and calls `review(Collection $items, ActionValues $values, ActionReview $review)` instead of `handle()`. `ActionReview` holds the columns and the rows of the table (`row()`, `failed()`, `skipped()`), the first `ActionReview::ROW_LIMIT` (500) and the rows to fix past them, with all of them counted in `total`, `blocked()` and `message()`. A review of an action that doesn't answer them, or with `dryRun`, is a `400`.
 - `ActionValues::file($key)` gives the file of an action parameter as an `ActionFile` (`name`, `mime`, `size`, `readStream()`, `contents()`), whether it came as a direct upload or in a `multipart/form-data` request: an import works without direct uploads, and so without S3 storage ([#471](https://github.com/folkloreinc/laravel-panneau/issues/471)).
 
 ## [5.0.0-alpha.49] - 2026-12-18
