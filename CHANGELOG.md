@@ -6,7 +6,11 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
-Goes with `@panneau/*` `5.0.0-alpha.88` or later (panneau-js decision 0145) for the review step of the parameters dialog. An earlier one ignores `review` in the definition, and runs the action without a review.
+## [5.0.0-alpha.50] - 2026-12-21
+
+Goes with `@panneau/*` `5.0.0-alpha.88` or later, for the review step of the parameters dialog (panneau-js decision 0145). An earlier one ignores `review` in the definition, and runs the action without a review.
+
+An action can show what it will do in a table before it runs, and read the file of a parameter sent in the request itself, without direct uploads. A flow step can remove what it kept for a run that ends without finishing.
 
 ### Added
 
@@ -877,7 +881,8 @@ Goes with `@panneau/*` `5.0.0-alpha.1`. A rewrite: the reference implementation 
 - Contract tests against the protocol's OpenAPI document, and its conformance kit in CI (#67, #68).
 - `php artisan panneau:install`, and the admin page with its JS entry (#69, #70, #71, #72).
 
-[Unreleased]: https://github.com/folkloreinc/laravel-panneau/compare/v5.0.0-alpha.49...v5.x
+[Unreleased]: https://github.com/folkloreinc/laravel-panneau/compare/v5.0.0-alpha.50...v5.x
+[5.0.0-alpha.50]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.50
 [5.0.0-alpha.49]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.49
 [5.0.0-alpha.48]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.48
 [5.0.0-alpha.47]: https://github.com/folkloreinc/laravel-panneau/releases/tag/v5.0.0-alpha.47
