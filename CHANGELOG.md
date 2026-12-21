@@ -6,12 +6,17 @@ All notable changes to `folklore/laravel-panneau` 5.x are documented in this fil
 
 ## [Unreleased]
 
-Goes with `@panneau/*` with panneau-js decision 0145 (folkloreinc/panneau-js#788) for the review step of the parameters dialog. An earlier one ignores `review` in the definition, and runs the action without a review.
+Goes with `@panneau/*` `5.0.0-alpha.88` or later (panneau-js decision 0145) for the review step of the parameters dialog. An earlier one ignores `review` in the definition, and runs the action without a review.
 
 ### Added
 
 - Actions answer reviews ([#471](https://github.com/folkloreinc/laravel-panneau/issues/471), panneau-js decision 0145): an action whose `supportsReview()` is true declares `"review": true`, and a request with `"review": true` validates its parameters and calls `review(Collection $items, ActionValues $values, ActionReview $review)` instead of `handle()`. `ActionReview` holds the columns and the rows of the table (`row()`, `failed()`, `skipped()`), the first `ActionReview::ROW_LIMIT` (500) and the rows to fix past them, with all of them counted in `total`, `blocked()` and `message()`. A review of an action that doesn't answer them, or with `dryRun`, is a `400`.
 - `ActionValues::file($key)` gives the file of an action parameter as an `ActionFile` (`name`, `mime`, `size`, `readStream()`, `contents()`), whether it came as a direct upload or in a `multipart/form-data` request: an import works without direct uploads, and so without S3 storage ([#471](https://github.com/folkloreinc/laravel-panneau/issues/471)).
+- `FlowStep::cancelled(FlowRun $run)` ([#467](https://github.com/folkloreinc/laravel-panneau/issues/467)), called whenever a run ends without finishing: cancelled by the user, keeping what it saved or deleting it (after `discard()`), expired (in `panneau:expire-flow-runs`, or when an expired open run is read), or cancelled by starting again a flow that can't be resumed. A step removes there what it keeps outside the database for the run, such as a file it staged. It is called once per run, on every step that declares it, the last first, after the run is saved as cancelled (and after `discard()`): the run is cancelled only while it is still open, so two requests, or a request and the command, never both cancel it, and a run that finished is never cancelled. An exception is reported and the run stays cancelled. `panneau:expire-flow-runs` cancels the runs of the flows whose steps declare it one by one, in chunks of 100, without a user (`$run->user()` is null); the others still in one update.
+
+### Fixed
+
+- An action whose `scope()` has `item` but not `selection` refuses a selection by query, or of more than one id, with a `422` on `selection` (`This action takes one item.`), before any item is read or the action runs ([#468](https://github.com/folkloreinc/laravel-panneau/issues/468)). It used to run on up to `actions.sync_limit` items when a request asked for them.
 
 ## [5.0.0-alpha.49] - 2026-12-18
 

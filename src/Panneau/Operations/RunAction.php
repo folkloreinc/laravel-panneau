@@ -11,6 +11,7 @@ use Panneau\Actions\Action;
 use Panneau\Actions\ActionContext;
 use Panneau\Actions\ActionResult;
 use Panneau\Actions\ActionReview;
+use Panneau\Actions\ActionScope;
 use Panneau\Actions\ActionValues;
 use Panneau\Actions\RelatedItems;
 use Panneau\Agents\AgentCaller;
@@ -523,12 +524,25 @@ final class RunAction
                 $validator->errors()->add('selection', __('This action does not take a selection.'));
             } elseif (is_array($selection) && ! array_key_exists('ids', $selection) && ! array_key_exists('query', $selection)) {
                 $validator->errors()->add('selection', __('The selection needs ids or a query.'));
+            } elseif (is_array($selection) && $this->takesOneItem($action) && (array_key_exists('query', $selection) || (is_array($selection['ids'] ?? null) && count($selection['ids']) > 1))) {
+                // An action on one item never runs on a selection, whatever the request asks
+                $validator->errors()->add('selection', __('This action takes one item.'));
             }
         });
 
         // Not validated(): it would add empty keys for the wildcard rules of a missing
         // selection.ids
         $validator->validate();
+    }
+
+    /**
+     * Whether the action runs on one item only: its scope has `item`, without `selection`.
+     */
+    private function takesOneItem(Action $action): bool
+    {
+        $scope = $action->scope();
+
+        return in_array(ActionScope::Item, $scope, true) && ! in_array(ActionScope::Selection, $scope, true);
     }
 
     /**
