@@ -48,3 +48,4 @@ A decision is proposed in its pull request, and `accepted` when that pull reques
 | [0040](0040-install-passkeys.md) | `panneau:install --passkeys` turns passkeys on in one command | Accepted |
 | [0041](0041-users-that-are-not-eloquent-models.md) | The users of an admin can be anything a user provider returns, with a `UserStore` for what a provider can't do | Accepted |
 | [0042](0042-guided-flows.md) | Guided flows store their runs in a table of Panneau, and each step saves through its resource | Proposed |
+| [0043](0043-actions-answer-reviews.md) | Actions answer reviews from `review()`, and read their files with `ActionValues::file()` | Proposed |

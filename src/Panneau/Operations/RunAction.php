@@ -10,6 +10,7 @@ use Illuminate\Validation\ValidationException;
 use Panneau\Actions\Action;
 use Panneau\Actions\ActionContext;
 use Panneau\Actions\ActionResult;
+use Panneau\Actions\ActionReview;
 use Panneau\Actions\ActionScope;
 use Panneau\Actions\ActionValues;
 use Panneau\Actions\RelatedItems;
@@ -34,7 +35,8 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  * Runs a server action, as `POST /resources/{resource}/actions/{action}` does: on a selection
  * of items, or on the whole resource. The user must be able to list the resource (`viewAny`)
  * and to run the action; items they can't run it on are skipped. With `dryRun`, counts the
- * items it would run on and those it would skip, without running it.
+ * items it would run on and those it would skip, without running it. With `review`, answers what
+ * it will do with the values, as rows in a table, without running it (panneau-js decision 0145).
  *
  * The built-in `delete` and `restore` are reached as any other action, through
  * `ResourceRegistry::action()`. On a resource with `deletesWith()` (panneau-js decision 0137), the
@@ -58,19 +60,20 @@ final class RunAction
 
     /**
      * @param  array<string, mixed>  $payload  As the body of the request: `selection`, `values`,
-     *                                         `dryRun` and `related`.
+     *                                         `dryRun`, `review` and `related`.
      * @param  Request  $request  For the scope of the resource, the media of the values, and
      *                            the context of the action.
      * @param  AgentCaller|null  $agent  The connection of the agent, for a run through a tool:
      *                                   the action reads it in its context.
-     * @return array<string, mixed> The result of the action, or the counts of a dry run, as
-     *                              the body of the response.
+     * @return array<string, mixed> The result of the action, the counts of a dry run, or the
+     *                              rows of a review, as the body of the response.
      *
      * @throws NotFoundHttpException When the resource or the action doesn't exist, or a
      *                               selection of a single id isn't found.
      * @throws AuthorizationException When the user can't list the resource or run the action,
      *                                or can't run it on a selection of a single id.
-     * @throws BadRequestHttpException On a dry run of an action that doesn't answer dry runs.
+     * @throws BadRequestHttpException On a dry run of an action that doesn't answer dry runs,
+     *                                 a review of one that doesn't answer reviews, or both.
      * @throws ValidationException When the payload or the values aren't valid, or the
      *                             selection is over `panneau.actions.sync_limit`.
      */
@@ -99,6 +102,14 @@ final class RunAction
         $answersDryRun = $action->supportsDryRun() || ($action->id() === 'delete' && $this->related->offers($resource));
         if ($dryRun && ! $answersDryRun) {
             throw new BadRequestHttpException(__('This action does not answer dry runs.'));
+        }
+        // A review answers what the action will do with the values (panneau-js decision 0145)
+        $review = filter_var($payload['review'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        if ($review && ! $action->supportsReview()) {
+            throw new BadRequestHttpException(__('This action does not answer reviews.'));
+        }
+        if ($review && $dryRun) {
+            throw new BadRequestHttpException(__('A review is not a dry run.'));
         }
 
         $this->validatePayload($payload, $action);
@@ -135,6 +146,14 @@ final class RunAction
             }
 
             return ['result' => $result->toArray($ids), 'items' => []];
+        }
+
+        if ($review) {
+            // Nothing runs: the action says what it will do with these values.
+            $action->setContext($context);
+            $answer = $action->review(collect($items), new ActionValues($values, $uploads), new ActionReview);
+
+            return ['result' => $answer->toArray(), 'items' => []];
         }
 
         $chosen = $this->chosenRelated($payload);
@@ -471,6 +490,7 @@ final class RunAction
             'selection' => [$action->appliesToResource() ? 'nullable' : 'required', 'array'],
             'values' => ['sometimes', 'array'],
             'dryRun' => ['sometimes', 'boolean'],
+            'review' => ['sometimes', 'boolean'],
             'related' => ['sometimes', 'array'],
             'related.*' => ['array', 'max:'.Action::UNDO_LIMIT],
             'related.*.*' => [function (string $attribute, mixed $value, \Closure $fail): void {

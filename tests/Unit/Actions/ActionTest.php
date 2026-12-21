@@ -2,12 +2,15 @@
 
 namespace Panneau\Tests\Unit\Actions;
 
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
+use InvalidArgumentException;
 use LogicException;
 use Panneau\Actions\Action;
 use Panneau\Actions\ActionPlacement;
 use Panneau\Actions\ActionRefresh;
 use Panneau\Actions\ActionResult;
+use Panneau\Actions\ActionReview;
 use Panneau\Actions\ActionScope;
 use Panneau\Actions\ActionValues;
 use Panneau\Actions\ClientAction;
@@ -19,6 +22,8 @@ use Panneau\Actions\ShowAction;
 use Panneau\Uploads\Upload;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
+use TestApp\Models\PostStatus;
+use TestApp\Panneau\Actions\ImportPosts;
 use TestApp\Panneau\Actions\PublishPosts;
 
 class ActionTest extends TestCase
@@ -133,7 +138,7 @@ class ActionTest extends TestCase
 
     public function test_a_tone_is_a_tone_name(): void
     {
-        $this->expectException(\InvalidArgumentException::class);
+        $this->expectException(InvalidArgumentException::class);
 
         LinkAction::make('site')->url('/site')->tone('Brand Blue');
     }
@@ -214,6 +219,141 @@ class ActionTest extends TestCase
         $this->assertSame($upload, $values->upload('file'));
         $this->assertNull($values->upload('note'));
         $this->assertNull((new ActionValues(['file' => ['upload' => 'upl_1']]))->upload('file'));
+    }
+
+    public function test_the_file_of_a_parameter_sent_in_the_request(): void
+    {
+        $values = new ActionValues([
+            'file' => UploadedFile::fake()->createWithContent('posts.csv', "title\nHome\n"),
+            'note' => 'Hi',
+        ]);
+
+        $file = $values->file('file');
+        $this->assertNotNull($file);
+        $this->assertSame(['posts.csv', 11], [$file->name, $file->size]);
+        $this->assertSame("title\nHome\n", $file->contents());
+        $stream = $file->readStream();
+        $this->assertSame('title', fgets($stream, 6));
+        fclose($stream);
+        $this->assertNull($values->file('note'));
+        $this->assertNull($values->file('missing'));
+        $failed = new UploadedFile(__FILE__, 'partial.csv', 'text/csv', UPLOAD_ERR_PARTIAL, true);
+        $this->assertNull((new ActionValues(['file' => $failed]))->file('file'));
+    }
+
+    public function test_an_action_that_answers_reviews_says_so(): void
+    {
+        $this->assertTrue((new ImportPosts)->toDefinition()['review']);
+        $this->assertArrayNotHasKey('review', (new PublishPosts)->toDefinition());
+    }
+
+    public function test_an_action_that_answers_reviews_needs_a_review(): void
+    {
+        $this->expectException(LogicException::class);
+
+        (new ReviewedWithoutReview)->review(collect(), new ActionValues, new ActionReview);
+    }
+
+    public function test_a_review_counts_its_rows_and_keeps_its_columns(): void
+    {
+        $review = (new ActionReview)
+            ->columns(['line' => 'Line', 'title' => 'Title', 'status' => 'Status'])
+            ->row(['line' => 2, 'title' => 'Home', 'status' => PostStatus::Draft, 'secret' => 'Left out'])
+            ->failed(['line' => 3, 'title' => null], 'The title is required.')
+            ->skipped(['line' => 4, 'title' => 'Contact'])
+            ->message('3 lines read.');
+
+        $this->assertSame([
+            'message' => '3 lines read.',
+            'summary' => ['succeeded' => 1, 'failed' => 1, 'skipped' => 1],
+            'review' => [
+                'columns' => [
+                    ['id' => 'line', 'label' => 'Line'],
+                    ['id' => 'title', 'label' => 'Title'],
+                    ['id' => 'status', 'label' => 'Status'],
+                ],
+                'rows' => [
+                    ['values' => ['line' => 2, 'title' => 'Home', 'status' => 'draft']],
+                    ['values' => ['line' => 3, 'title' => null], 'status' => 'failed', 'message' => 'The title is required.'],
+                    ['values' => ['line' => 4, 'title' => 'Contact'], 'status' => 'skipped'],
+                ],
+            ],
+        ], $review->toArray());
+    }
+
+    public function test_a_review_sends_its_first_rows_and_counts_them_all(): void
+    {
+        $review = (new ActionReview)->columns(['line' => 'Line'])->blocked();
+        for ($line = 1; $line <= ActionReview::ROW_LIMIT + 10; $line++) {
+            $review->row(['line' => $line]);
+        }
+        $review->failed(['line' => 0], 'Too late.');
+
+        $answer = $review->toArray();
+        // The ready rows past the limit are left out, not the failed one
+        $this->assertCount(ActionReview::ROW_LIMIT + 1, $answer['review']['rows']);
+        $this->assertSame('failed', $answer['review']['rows'][ActionReview::ROW_LIMIT]['status']);
+        $this->assertSame(ActionReview::ROW_LIMIT + 11, $answer['review']['total']);
+        $this->assertTrue($answer['review']['blocked']);
+        $this->assertSame(['succeeded' => ActionReview::ROW_LIMIT + 10, 'failed' => 1, 'skipped' => 0], $answer['summary']);
+        $this->assertArrayNotHasKey('message', $answer);
+    }
+
+    public function test_a_row_without_cells_is_an_object(): void
+    {
+        $answer = (new ActionReview)->columns(['title' => 'Title'])->row(['other' => 'Left out'])->toArray();
+
+        $this->assertSame('{"values":{}}', json_encode($answer['review']['rows'][0]));
+    }
+
+    public function test_a_review_sends_the_rows_to_fix_after_its_limit(): void
+    {
+        $review = (new ActionReview)->columns(['line' => 'Line']);
+        for ($line = 1; $line <= ActionReview::ROW_LIMIT; $line++) {
+            $review->row(['line' => $line]);
+        }
+        $review->row(['line' => 501])->failed(['line' => 502], 'Unknown.')->skipped(['line' => 503]);
+
+        $rows = $review->toArray()['review']['rows'];
+        $this->assertCount(ActionReview::ROW_LIMIT + 2, $rows);
+        $this->assertSame([502, 503], array_map(fn (array $row): int => $row['values']['line'], array_slice($rows, -2)));
+    }
+
+    public function test_a_review_checks_every_value_and_needs_columns(): void
+    {
+        $review = (new ActionReview)->columns(['line' => 'Line']);
+        for ($line = 1; $line <= ActionReview::ROW_LIMIT; $line++) {
+            $review->row(['line' => $line]);
+        }
+        try {
+            $review->row(['line' => ['not', 'a', 'cell']]);
+            $this->fail('A value past the limit is checked too.');
+        } catch (InvalidArgumentException) {
+        }
+
+        $this->expectException(LogicException::class);
+        (new ActionReview)->row(['line' => 1])->toArray();
+    }
+
+    public function test_a_review_refuses_a_value_that_is_not_a_cell(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('The value of the column "tags" must be a string, a number, a boolean or null.');
+
+        (new ActionReview)->row(['tags' => ['a', 'b']]);
+    }
+}
+
+class ReviewedWithoutReview extends Action
+{
+    public function supportsReview(): bool
+    {
+        return true;
+    }
+
+    public function handle(Collection $items, ActionValues $values, ActionResult $result): ActionResult
+    {
+        return $result;
     }
 }
 

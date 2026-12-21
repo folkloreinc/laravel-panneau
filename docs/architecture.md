@@ -696,7 +696,7 @@ File::make('attachments')->multiple()->max(5),
 - **Items** give the protocol's `StoredFile`, `{ "name", "url", "mime", "size" }`. A public file gets the disk's `url()`, a private file a `temporaryUrl()` that lives `panneau.files.url_ttl` seconds (3600 by default), and `url` is null when the disk gives neither.
 - **Model.** With `EloquentRepository`, the attribute needs a JSON column (`$table->json('terms')->nullable()`) with the `array` cast. In a `Group` or a `Repeater`, the file's stored value is part of the group's or the blocks' JSON.
 - **Not localized.** A file field can't be `localized()`.
-- **In an action**, a `File` parameter is validated the same way, but nothing is stored: `$values->upload('file')` gives the upload.
+- **In an action**, a `File` parameter is validated the same way, but nothing is stored: `$values->file('file')` gives its file (`ActionFile`: `name`, `mime`, `size`, `readStream()` and `contents()`), whether it came as a direct upload or in a `multipart/form-data` request, which is how the app sends it without direct uploads. Nothing keeps it after the request. `$values->upload('file')` gives the upload, for a direct upload only.
 
 ### Slug
 
@@ -839,6 +839,38 @@ final class PublishPages extends Action
 - **Dry runs.** An action that returns `true` from `supportsDryRun()` declares `dryRun` in the definition. A request with `"dryRun": true` then resolves the selection and checks each item like a run, and answers the summary of the items it would run on and those it would skip, without calling `handle()` and without validating the parameters. Lists use it to say how many items of a query selection will be skipped ([panneau-js#44](https://github.com/folkloreinc/panneau-js/issues/44)).
   - It is opt-in, since a dry run only checks abilities: opt in when `handle()` doesn't skip or fail items for other reasons. `DeleteAction` does, though its dry run can't tell the items in use, which a run skips.
   - A dry run of an action that doesn't support them is a `400`, and nothing runs.
+- **Reviews** ([panneau-js decision 0145](https://github.com/folkloreinc/panneau-js/blob/v5.x/docs/decisions/0145-reviewing-an-action-before-it-runs.md), [decisions/0043](decisions/0043-actions-answer-reviews.md)). An action that returns `true` from `supportsReview()` declares `review` in the definition, and its parameters dialog shows what it will do before it runs: an import says what it read. A request with `"review": true` validates the parameters as a run does, resolves the selection, and calls `review()` instead of `handle()`, with an `ActionReview` to fill; the answer is a `200` action result with its rows. Nothing must change in `review()`.
+
+    ```php
+    class ImportPages extends Action
+    {
+        public function supportsReview(): bool
+        {
+            return true;
+        }
+
+        public function review(Collection $items, ActionValues $values, ActionReview $review): ActionReview
+        {
+            $review->columns(['line' => 'Line', 'title' => 'Title']);
+            foreach ($this->rows($values->file('file')) as $line => $title) {
+                match (true) {
+                    $title === '' => $review->failed(['line' => $line, 'title' => $title], 'The title is required.'),
+                    $this->exists($title) => $review->skipped(['line' => $line, 'title' => $title], 'Already there.'),
+                    default => $review->row(['line' => $line, 'title' => $title]),
+                };
+            }
+
+            return $review->message('…');
+        }
+    }
+    ```
+
+  - **Rows.** `row()` for a row that will succeed, `failed($values, $message)` and `skipped($values, $message)` for the others, which the summary counts. Values are given by column id: a string, a number, a boolean or null; an enum, a date or a stringable object is written as a string, and anything else throws an `InvalidArgumentException`. Keys that aren't columns are left out.
+  - **Limit.** A review sends the first `ActionReview::ROW_LIMIT` rows (500), and counts the others in `total` and the summary. Past them, it still sends the rows that will fail or be skipped, up to as many again, so that what to fix shows wherever it is in the file. Every value is checked, sent or not.
+  - **Columns first.** Rows keep only the values of the columns set before them, and a review with rows and no columns throws a `LogicException`.
+  - **`blocked()`**: the action won't run as reviewed, such as an import that a failed row stops. The app disables its button and shows `message()` next to it. `handle()` must refuse the same values: the app doesn't send the review again before the run.
+  - **Refusing what a parameter holds.** `review()` and `handle()` throw a `ValidationException` keyed by the parameter (`file`), shown on its field, for a file that can't be read.
+  - A review of an action that doesn't answer them, or a request with both `review` and `dryRun`, is a `400`, and nothing runs.
 - **Validation.** Parameters are validated like resource fields, with portable rules and server-only rules. `handle()` receives only validated values.
 - **Results.** `ActionResult` collects:
   - succeeded, failed and skipped items;
@@ -872,7 +904,7 @@ final class PublishPages extends Action
   - An action that can't be queued refuses selections above the limit with a `422`.
 - **Built-in actions:** the item actions above (`delete`, which answers dry runs, and `duplicate`, for the resources that opt in), and `restore` (`RestoreAction`), the undo of `delete` on repositories that are `Restorable`; the others are **not built yet**.
   - `ExportAction`: CSV, or XLSX with an optional dependency; queued.
-  - `ImportAction`: file field and column mapping; validates each row with the resource's rules; queued.
+  - `ImportAction`: file field and column mapping; validates each row with the resource's rules; reviewed before it runs; queued. Until then, a project writes its import as an action with a `File` parameter and a `review()` (see Reviews, above).
 
   Resources enable them in `actions()`, and can extend them.
 
@@ -1338,7 +1370,7 @@ Schedule::command('panneau:prune-uploads')->hourly();
 - **Routes.** `POST uploads/sign` signs the requests of Uppy 6, and `POST uploads/{upload}/complete` checks the file on the disk and answers the upload. The definition announces `"uploads": { "mode": "presigned" }`. Without `enabled`, neither exists.
 - **Signing.** The first request of a file starts an upload, with a key Panneau chooses (`{path}/upl_…`). Later requests are signed only for the user's open uploads, by key, and for the multipart upload recorded first.
 - **Authorization.** The `uploadPanneauFiles` gate. Without it, uploads are denied, unless the project calls `Panneau::allowWithoutPolicies()`.
-- **Values.** A [`File` field](#file) takes `{ "upload": "upl_…" }` and copies the upload's file to its own disk when the item is saved. A [library on the mediatheque](#on-laravel-mediatheque) ingests it instead. In an action, `$values->upload('file')` gives the completed upload that the parameter references, for the same user, or null. `$upload->readStream()` reads its file, and `$upload->disk` and `$upload->path` locate it.
+- **Values.** A [`File` field](#file) takes `{ "upload": "upl_…" }` and copies the upload's file to its own disk when the item is saved. A [library on the mediatheque](#on-laravel-mediatheque) ingests it instead. In an action, `$values->file('file')` reads the file of a parameter, from a completed upload of the same user or from the request, and `$values->upload('file')` gives the completed upload that the parameter references, or null. `$upload->readStream()` reads its file, and `$upload->disk` and `$upload->path` locate it.
 - **Lifetime.** Uploads are temporary. `panneau:prune-uploads` deletes the expired ones, completed or not, with their files, and aborts their multipart uploads. Copy or move a file you keep: file fields copy it.
 - **Table.** `panneau_uploads`. The package loads its migration when uploads are enabled; `vendor:publish --tag=panneau-migrations` copies it into the project instead.
 - **Storage.** The `UploadStorage` contract signs, stats and deletes. `S3UploadStorage` is bound by default; bind another implementation for a different storage.
