@@ -3,6 +3,7 @@
 namespace Panneau\Actions;
 
 use Closure;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Panneau\Uploads\Upload;
 
@@ -49,6 +50,22 @@ final readonly class ActionValues
     public function upload(string $key): ?Upload
     {
         return $this->uploads !== null ? ($this->uploads)($this->get($key)) : null;
+    }
+
+    /**
+     * The file of a parameter, such as the file of an import, or null: a direct upload that the
+     * parameter references, or a file sent in the request (`multipart/form-data`, without direct
+     * uploads). Read it with `readStream()` or `contents()`.
+     */
+    public function file(string $key): ?ActionFile
+    {
+        $value = $this->get($key);
+        if ($value instanceof UploadedFile) {
+            return $value->isValid() ? ActionFile::fromRequest($value) : null;
+        }
+        $upload = $this->upload($key);
+
+        return $upload !== null ? ActionFile::fromUpload($upload) : null;
     }
 
     /**

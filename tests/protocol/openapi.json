@@ -6116,6 +6116,10 @@
                         "description": "The backend answers dry runs of this action (`dryRun` in the request): lists ask it how many items of a query selection will be skipped. Without it, the UI never sends `dryRun`, since a backend that ignores it would run the action.",
                         "type": "boolean"
                     },
+                    "review": {
+                        "description": "The backend answers reviews of this action (`review` in the request, decision 0144): with the values of its parameters, what it will do, as rows in a table, without running it. The parameters dialog shows them between its parameters and its run. Without it, the UI never sends `review`, since a backend that ignores it would run the action.",
+                        "type": "boolean"
+                    },
                     "undoable": {
                         "description": "Its runs can be undone: the client runs it without a confirmation (unless it sets `confirm`), and shows \"Undo\" when its result has an `undo`. Above `UNDO_LIMIT` items (100), and for queued runs, the client confirms it first (decision 0063). The `delete` of a resource with a trash declares it, undone by `restore`.",
                         "type": "boolean"
@@ -6506,7 +6510,7 @@
                         "type": "string"
                     },
                     "itemSubtitle": {
-                        "description": "The field shown under the title of an item, in search results, cards and pickers.",
+                        "description": "The field shown under the title of an item, on one line, in lists, search results, cards and pickers (decision 0140): who or what the item is for, when its title is a number or a code.",
                         "type": "string"
                     },
                     "itemImage": {
@@ -8715,6 +8719,10 @@
                         "description": "Answer what the action would do without running it: a `200` action result whose `summary` counts the items that would succeed and those that would be skipped. Only for actions with `dryRun: true`.",
                         "type": "boolean"
                     },
+                    "review": {
+                        "description": "Answer what the action will do with these values, without running it (decision 0144): a `200` action result with `review`, the rows it read. The values are validated as for a run. Only for actions with `review: true`, and not with `dryRun`.",
+                        "type": "boolean"
+                    },
                     "related": {
                         "description": "For an action with `related` (decision 0137): the items that go with the selection to run it on too, by group, among those of its dry run. The backend leaves alone those that no longer go with the selection or that the user can not run it on.",
                         "$ref": "#/components/schemas/RelatedItems"
@@ -8918,6 +8926,10 @@
                             }
                         ]
                     },
+                    "review": {
+                        "description": "The answer to a review (`review` in the request, decision 0144): what the action will do, as rows in a table. `summary` counts its rows.",
+                        "$ref": "#/components/schemas/ActionReview"
+                    },
                     "related": {
                         "description": "For an action with `related` (decision 0137): in a dry run, the groups of items that go with the selection, which the client offers; in a run, the items it also ran on, and those it could not run on (`results`). A group without any is left out.",
                         "type": "array",
@@ -8963,6 +8975,87 @@
                         "additionalProperties": {}
                     }
                 },
+                "additionalProperties": {}
+            },
+            "ActionReview": {
+                "type": "object",
+                "properties": {
+                    "columns": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "string",
+                                    "minLength": 1
+                                },
+                                "label": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "label"
+                            ],
+                            "additionalProperties": {}
+                        },
+                        "description": "The columns of the table, in order."
+                    },
+                    "rows": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "values": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                        "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                        "type": [
+                                            "string",
+                                            "number",
+                                            "boolean",
+                                            "null"
+                                        ]
+                                    },
+                                    "description": "The value of each column, by its id. A missing one is empty."
+                                },
+                                "status": {
+                                    "description": "A row that will not succeed. Without it, the row will succeed.",
+                                    "type": "string",
+                                    "enum": [
+                                        "failed",
+                                        "skipped"
+                                    ]
+                                },
+                                "message": {
+                                    "description": "Why the row will fail or be skipped.",
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "values"
+                            ],
+                            "additionalProperties": {}
+                        },
+                        "description": "What the action read, one row per line, in order."
+                    },
+                    "total": {
+                        "description": "How many rows the action read, when `rows` holds fewer: the client says that only the first ones are shown.",
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                    },
+                    "blocked": {
+                        "description": "The action will not run as reviewed, such as an import that a failed row stops: the client disables its button, and the `message` of the result says why.",
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "columns",
+                    "rows"
+                ],
                 "additionalProperties": {}
             },
             "ActionRun": {

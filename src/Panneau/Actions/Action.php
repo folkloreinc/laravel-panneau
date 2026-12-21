@@ -130,6 +130,30 @@ abstract class Action implements ActionDeclaration
     }
 
     /**
+     * Whether the action answers reviews (panneau-js decision 0144): with the values of its
+     * parameters, `review()` says what it will do, as rows in a table, and the app shows them
+     * before it runs. An import says what it read. Opt in with `review()`.
+     */
+    public function supportsReview(): bool
+    {
+        return false;
+    }
+
+    /**
+     * What the action will do with these values, without doing it: fill `$review` with a row per
+     * line read, and the rows that will fail or be skipped. Nothing must change. Throw a
+     * `ValidationException` on a parameter to refuse what it holds (a file that can't be read).
+     * Called for the actions whose `supportsReview()` is true, with the items the user may run it
+     * on, as `handle()`.
+     *
+     * @param  Collection<int, object>  $items
+     */
+    public function review(Collection $items, ActionValues $values, ActionReview $review): ActionReview
+    {
+        throw new LogicException(sprintf('The action %s answers reviews (supportsReview()), but has no review().', static::class));
+    }
+
+    /**
      * Parameters, shown in a modal and validated like resource fields.
      *
      * @return list<Field>
@@ -278,6 +302,9 @@ abstract class Action implements ActionDeclaration
         );
         if ($this->supportsDryRun()) {
             $definition['dryRun'] = true;
+        }
+        if ($this->supportsReview()) {
+            $definition['review'] = true;
         }
         if ($this->inverse() !== null) {
             $definition['undoable'] = true;

@@ -1435,6 +1435,9 @@
                 "dryRun": {
                     "type": "boolean"
                 },
+                "review": {
+                    "type": "boolean"
+                },
                 "undoable": {
                     "type": "boolean"
                 },
