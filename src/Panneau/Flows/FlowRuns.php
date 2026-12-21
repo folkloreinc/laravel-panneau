@@ -8,6 +8,8 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Contracts\Validation\Factory as ValidationFactory;
 use Illuminate\Database\DatabaseManager;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
@@ -23,6 +25,7 @@ use Panneau\Operations\Concerns\ValidatesValues;
 use Panneau\Operations\CreateItem;
 use Panneau\Operations\DeleteItem;
 use Panneau\Operations\UpdateItem;
+use Panneau\Panels\Panel;
 use Panneau\Panels\Panels;
 use Panneau\Resources\ItemReference;
 use Panneau\Resources\ItemSerializer;
@@ -46,6 +49,11 @@ final class FlowRuns
 {
     use ResolvesItems;
     use ValidatesValues;
+
+    /**
+     * The expired runs cancelled at once, when their steps declare `cancelled()`.
+     */
+    private const EXPIRE_CHUNK = 100;
 
     public function __construct(
         private readonly FlowRegistry $flows,
@@ -85,7 +93,7 @@ final class FlowRuns
             if ($flow->resumable()) {
                 return ['run' => $this->serialize($this->runOf($open, $flow, $user, $request)), 'created' => false];
             }
-            $this->close($open, FlowRunStatus::Cancelled);
+            $this->cancelRun($this->runOf($open, $flow, $user, $request));
         }
 
         $stored = new StoredFlowRun([
@@ -188,13 +196,26 @@ final class FlowRuns
         if (! $stored->isOpen()) {
             throw new ConflictHttpException(__('This run is over.'));
         }
-        if ($discard) {
-            if (! $this->discardable($run)) {
-                throw new ConflictHttpException(__('What this run saved can\'t be deleted.'));
-            }
-            $this->db->transaction(fn () => $this->discard($run, $user, $request));
+        if ($discard && ! $this->discardable($run)) {
+            throw new ConflictHttpException(__('What this run saved can\'t be deleted.'));
         }
-        $this->close($stored, FlowRunStatus::Cancelled);
+        // The run is cancelled, then what it saved deleted, in one transaction: a run that
+        // another request finished or cancelled in the meantime is left as it is
+        $cancelled = $this->db->transaction(function () use ($run, $discard, $user, $request): bool {
+            if (! $this->markCancelled($run->stored())) {
+                return false;
+            }
+            if ($discard) {
+                $this->discard($run, $user, $request);
+                $run->stored()->save();
+            }
+
+            return true;
+        });
+        if (! $cancelled) {
+            throw new ConflictHttpException(__('This run is over.'));
+        }
+        $this->callCancelled($run);
 
         return $this->serialize($run);
     }
@@ -254,7 +275,8 @@ final class FlowRuns
 
     /**
      * Cancels the open runs that expired, keeping what they saved, and removes the finished and
-     * cancelled runs that expired.
+     * cancelled runs that expired. The runs of the flows whose steps declare `cancelled()` are
+     * cancelled one by one, in chunks, to call it; the others in one update.
      *
      * @return array{cancelled: int, removed: int}
      */
@@ -265,12 +287,57 @@ final class FlowRuns
             ->where('status', '!=', FlowRunStatus::Open->value)
             ->where('expires_at', '<=', $now)
             ->delete();
-        $cancelled = StoredFlowRun::query()
+        $expired = fn (): Builder => StoredFlowRun::query()
             ->where('status', FlowRunStatus::Open->value)
-            ->where('expires_at', '<=', $now)
-            ->update(['status' => FlowRunStatus::Cancelled->value, 'step' => null, 'finished_at' => $now, 'expires_at' => $this->expiry()]);
+            ->where('expires_at', '<=', $now);
+
+        $cancelled = 0;
+        foreach ($expired()->distinct()->pluck('panel') as $panel) {
+            if (! is_string($panel) || ! $this->panels->has($panel)) {
+                continue;
+            }
+            $cancelled += $this->panels->using($panel, fn (Panel $current): int => $this->expireWithHooks($current, $expired()->where('panel', $panel)));
+        }
+        $cancelled += $expired()->update([
+            'status' => FlowRunStatus::Cancelled->value,
+            'step' => null,
+            'finished_at' => $now,
+            'expires_at' => $this->expiry(),
+        ]);
 
         return ['cancelled' => $cancelled, 'removed' => (int) $removed];
+    }
+
+    /**
+     * Cancels the expired open runs of a panel, current, whose flow has a step that declares
+     * `cancelled()`, and calls it, without a user.
+     *
+     * @param  Builder<StoredFlowRun>  $query
+     */
+    private function expireWithHooks(Panel $panel, Builder $query): int
+    {
+        $flows = $this->panels->resolve($panel, FlowRegistry::class);
+        $resources = $this->panels->resolve($panel, ResourceRegistry::class);
+        $hooked = array_filter($flows->all(), fn (Flow $flow): bool => $this->cancelledSteps($flows->steps($flow)) !== []);
+        if ($hooked === []) {
+            return 0;
+        }
+
+        $cancelled = 0;
+        $request = Request::create('/');
+        $query->whereIn('flow', array_keys($hooked))->chunkById(
+            self::EXPIRE_CHUNK,
+            function (Collection $runs) use ($hooked, $flows, $resources, $request, &$cancelled): void {
+                foreach ($runs as $stored) {
+                    $flow = $hooked[$stored->flow];
+                    if ($this->cancelRun(new FlowRun($stored, $flow, $flows->steps($flow), null, $request, $resources), $flows)) {
+                        $cancelled++;
+                    }
+                }
+            },
+        );
+
+        return $cancelled;
     }
 
     /**
@@ -626,21 +693,79 @@ final class FlowRuns
 
     private function runOf(StoredFlowRun $stored, Flow $flow, ?Authenticatable $user, Request $request): FlowRun
     {
+        $run = new FlowRun($stored, $flow, $this->flows->steps($flow), $user, $request, $this->resources);
         // An open run that expired is cancelled when it is read, keeping what it saved
         if ($stored->exists && $stored->isOpen() && $stored->expires_at->isPast()) {
-            $this->close($stored, FlowRunStatus::Cancelled);
+            $this->cancelRun($run);
         }
 
-        return new FlowRun($stored, $flow, $this->flows->steps($flow), $user, $request, $this->resources);
+        return $run;
     }
 
-    private function close(StoredFlowRun $stored, FlowRunStatus $status): void
+    /**
+     * Cancels a run that is still open, then calls `cancelled()` on its steps. Whether it
+     * cancelled it: false when another request or the expiry finished or cancelled it first.
+     */
+    private function cancelRun(FlowRun $run, ?FlowRegistry $flows = null): bool
     {
-        $stored->status = $status;
-        $stored->step = null;
-        $stored->finished_at = Carbon::now();
-        $stored->expires_at = $this->expiry();
-        $stored->save();
+        if (! $this->markCancelled($run->stored())) {
+            return false;
+        }
+        $this->callCancelled($run, $flows);
+
+        return true;
+    }
+
+    /**
+     * Saves a run as cancelled, only while it is open in the database: an update on its status,
+     * so that two requests, or a request and the expiry, never both cancel it, and a run that
+     * finished stays finished. Otherwise, the run is read again, as it is now.
+     */
+    private function markCancelled(StoredFlowRun $stored): bool
+    {
+        $now = Carbon::now();
+        $attributes = [
+            'status' => FlowRunStatus::Cancelled,
+            'step' => null,
+            'finished_at' => $now,
+            'expires_at' => $this->expiry(),
+            'updated_at' => $now,
+        ];
+        $updated = StoredFlowRun::query()
+            ->whereKey($stored->getKey())
+            ->where('status', FlowRunStatus::Open->value)
+            ->toBase()
+            ->update([...$attributes, 'status' => FlowRunStatus::Cancelled->value]);
+        if ($updated === 0) {
+            $stored->refresh();
+
+            return false;
+        }
+        $stored->forceFill($attributes)->syncOriginalAttributes(array_keys($attributes));
+
+        return true;
+    }
+
+    /**
+     * Calls `cancelled()` on the steps of a run that declare it, the last first. An exception of
+     * one is reported: the run stays cancelled, and the others are called.
+     */
+    private function callCancelled(FlowRun $run, ?FlowRegistry $flows = null): void
+    {
+        foreach (array_reverse($this->cancelledSteps(($flows ?? $this->flows)->steps($run->flow()))) as $step) {
+            rescue(fn () => $step->cancelled($run));
+        }
+    }
+
+    /**
+     * The steps that declare `cancelled()`.
+     *
+     * @param  list<Step>  $steps
+     * @return list<FlowStep>
+     */
+    private function cancelledSteps(array $steps): array
+    {
+        return array_values(array_filter($steps, fn (Step $step): bool => $step instanceof FlowStep && $step->hasCancelled()));
     }
 
     private function openStored(string $userId, string $flow): ?StoredFlowRun

@@ -893,7 +893,7 @@ php artisan vendor:publish --tag=panneau-flows-migrations && php artisan migrate
 
 ```php
 // routes/console.php
-Schedule::command('panneau:expire-flow-runs')->daily();
+Schedule::command('panneau:expire-flow-runs')->daily()->withoutOverlapping()->onOneServer();
 ```
 
 A flow lists its steps. Its id comes from its class (`SetUpFestivalFlow` is `set-up-festival`):
@@ -948,13 +948,13 @@ Panneau::flows([SetUpFestivalFlow::class]);
   - `update()` updates the item that an earlier step put in the run under its key.
   - `collect()` validates its fields and keeps their values, without saving: the `create()` of the same item saves them with its own. Fill one long item a question at a time with `collect()` steps and a `create()` last.
   - `values()` gives the starting values of its form, from the run; once saved, the item's values come over them. `skipWhen()` passes over a step that has nothing to do.
-- **`FlowStep`** is a step of the site's own: `fields()`, `layout()`, `values()`, and `handle(FlowValues $values, FlowRun $run)`, which saves what it wants and puts the items in the run with `$run->put('films', $films, FilmsResource::class)`. A `ValidationException` is a `422`, keyed by its fields. `skip()` passes over the step, `authorize()` says whether the user can do it, and `discard()` deletes what it saved, when the run is cancelled with "Delete them". `component()` names a step drawn by a JS plugin instead of a form.
+- **`FlowStep`** is a step of the site's own: `fields()`, `layout()`, `values()`, and `handle(FlowValues $values, FlowRun $run)`, which saves what it wants and puts the items in the run with `$run->put('films', $films, FilmsResource::class)`. A `ValidationException` is a `422`, keyed by its fields. `skip()` passes over the step, `authorize()` says whether the user can do it, and `discard()` deletes what it saved, when the run is cancelled with "Delete them". `cancelled()` removes what it keeps outside the database for the run, such as a file it staged, whichever way the run ends without finishing: cancelled by the user, keeping or deleting what it saved, expired, or replaced by a new run of a flow that can't be resumed. It is called on every step that declares it, the last first, done or not, after the run is saved as cancelled; an exception is reported and the run stays cancelled. `component()` names a step drawn by a JS plugin instead of a form.
 - **`FlowRun`** is what the steps read: `item()`, `items()` and `itemId()` give what earlier steps put in it, read again through their resource; `values()` the values a step was submitted with, and `remember()` keeps values for a later step without saving them.
 - **Steps** have a `label()`, a `description()`, a `submitLabel()`, and can be `optional()`: the user can skip them. An optional step the user can't do is passed over; a required one keeps them from starting the flow (`abilities.start`).
 - **`next()`** on the flow picks the step after a submitted one: the next one in order by default.
 - **`resumable()`**, true by default: the user comes back to their open run. With false, starting again cancels it, keeping what it saved.
 - **Where a flow starts:** a dashboard widget, `Widget::flow('festival', SetUpFestivalFlow::class)`, whose data is the user's open run; a menu entry, `MenuItem::flow(SetUpFestivalFlow::class)`; the create button of a resource, `createFlows()` on the resource; and an action in the header of a list, `FlowAction::make('set-up')->flow(SetUpFestivalFlow::class)`.
-- **Runs** belong to their user: another user's run is a `404`. Each submission runs in a database transaction. A run expires after `panneau.flows.lifetime` from its last submission: an open run is then cancelled, keeping what it saved. The routes are under `/flows`: `POST /flows/{flow}/runs`, `GET /flows/{flow}/runs/{run}`, `POST /flows/{flow}/runs/{run}/steps/{step}`, `DELETE /flows/{flow}/runs/{run}` (`?discard=1`) and `GET /flows/runs?status=open&flow=`.
+- **Runs** belong to their user: another user's run is a `404`. Each submission runs in a database transaction. A run expires after `panneau.flows.lifetime` from its last submission: an open run is then cancelled, keeping what it saved, when it is read or by `panneau:expire-flow-runs`. The command cancels the runs of the flows whose steps declare `cancelled()` one by one, in chunks, to call it (without a user: `$run->user()` is null), and the others in one update. The routes are under `/flows`: `POST /flows/{flow}/runs`, `GET /flows/{flow}/runs/{run}`, `POST /flows/{flow}/runs/{run}/steps/{step}`, `DELETE /flows/{flow}/runs/{run}` (`?discard=1`) and `GET /flows/runs?status=open&flow=`.
 
 ## Theme
 
