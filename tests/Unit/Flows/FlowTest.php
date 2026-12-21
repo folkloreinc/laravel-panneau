@@ -34,7 +34,7 @@ class FlowTest extends TestCase
         $this->assertTrue(AddFilmsStep::make('films')->discards());
         $this->assertFalse(AddFilmsStep::make('films')->hasCancelled());
         $this->assertTrue(StageFileStep::make('file')->hasCancelled());
-        $this->assertFalse(StageFileStep::make('file')->discards());
+        $this->assertTrue(StageFileStep::make('file')->discards());
 
         $this->expectException(InvalidArgumentException::class);
         ResourceStep::create('', 'editions');

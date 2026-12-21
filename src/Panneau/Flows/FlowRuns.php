@@ -196,13 +196,26 @@ final class FlowRuns
         if (! $stored->isOpen()) {
             throw new ConflictHttpException(__('This run is over.'));
         }
-        if ($discard) {
-            if (! $this->discardable($run)) {
-                throw new ConflictHttpException(__('What this run saved can\'t be deleted.'));
-            }
-            $this->db->transaction(fn () => $this->discard($run, $user, $request));
+        if ($discard && ! $this->discardable($run)) {
+            throw new ConflictHttpException(__('What this run saved can\'t be deleted.'));
         }
-        $this->cancelRun($run);
+        // The run is cancelled, then what it saved deleted, in one transaction: a run that
+        // another request finished or cancelled in the meantime is left as it is
+        $cancelled = $this->db->transaction(function () use ($run, $discard, $user, $request): bool {
+            if (! $this->markCancelled($run->stored())) {
+                return false;
+            }
+            if ($discard) {
+                $this->discard($run, $user, $request);
+                $run->stored()->save();
+            }
+
+            return true;
+        });
+        if (! $cancelled) {
+            throw new ConflictHttpException(__('This run is over.'));
+        }
+        $this->callCancelled($run);
 
         return $this->serialize($run);
     }
@@ -317,8 +330,9 @@ final class FlowRuns
             function (Collection $runs) use ($hooked, $flows, $resources, $request, &$cancelled): void {
                 foreach ($runs as $stored) {
                     $flow = $hooked[$stored->flow];
-                    $this->cancelRun(new FlowRun($stored, $flow, $flows->steps($flow), null, $request, $resources), $flows);
-                    $cancelled++;
+                    if ($this->cancelRun(new FlowRun($stored, $flow, $flows->steps($flow), null, $request, $resources), $flows)) {
+                        $cancelled++;
+                    }
                 }
             },
         );
@@ -689,18 +703,55 @@ final class FlowRuns
     }
 
     /**
-     * Saves a run as cancelled, then calls `cancelled()` on its steps that declare it, the last
-     * first. An exception of one is reported: the run stays cancelled, and the others are called.
+     * Cancels a run that is still open, then calls `cancelled()` on its steps. Whether it
+     * cancelled it: false when another request or the expiry finished or cancelled it first.
      */
-    private function cancelRun(FlowRun $run, ?FlowRegistry $flows = null): void
+    private function cancelRun(FlowRun $run, ?FlowRegistry $flows = null): bool
     {
-        $stored = $run->stored();
-        $stored->status = FlowRunStatus::Cancelled;
-        $stored->step = null;
-        $stored->finished_at = Carbon::now();
-        $stored->expires_at = $this->expiry();
-        $stored->save();
+        if (! $this->markCancelled($run->stored())) {
+            return false;
+        }
+        $this->callCancelled($run, $flows);
 
+        return true;
+    }
+
+    /**
+     * Saves a run as cancelled, only while it is open in the database: an update on its status,
+     * so that two requests, or a request and the expiry, never both cancel it, and a run that
+     * finished stays finished. Otherwise, the run is read again, as it is now.
+     */
+    private function markCancelled(StoredFlowRun $stored): bool
+    {
+        $now = Carbon::now();
+        $attributes = [
+            'status' => FlowRunStatus::Cancelled,
+            'step' => null,
+            'finished_at' => $now,
+            'expires_at' => $this->expiry(),
+            'updated_at' => $now,
+        ];
+        $updated = StoredFlowRun::query()
+            ->whereKey($stored->getKey())
+            ->where('status', FlowRunStatus::Open->value)
+            ->toBase()
+            ->update([...$attributes, 'status' => FlowRunStatus::Cancelled->value]);
+        if ($updated === 0) {
+            $stored->refresh();
+
+            return false;
+        }
+        $stored->forceFill($attributes)->syncOriginalAttributes(array_keys($attributes));
+
+        return true;
+    }
+
+    /**
+     * Calls `cancelled()` on the steps of a run that declare it, the last first. An exception of
+     * one is reported: the run stays cancelled, and the others are called.
+     */
+    private function callCancelled(FlowRun $run, ?FlowRegistry $flows = null): void
+    {
         foreach (array_reverse($this->cancelledSteps(($flows ?? $this->flows)->steps($run->flow()))) as $step) {
             rescue(fn () => $step->cancelled($run));
         }

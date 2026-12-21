@@ -42,6 +42,7 @@ class FlowRunsCancelledTest extends HttpTestCase
 
         Storage::fake('local');
         StageFileStep::$cancelled = [];
+        StageFileStep::$calls = [];
         ConfirmImportStep::$fails = false;
         FestivalPolicy::$denied = [];
         foreach ([Edition::class, Selection::class, Film::class] as $model) {
@@ -59,7 +60,9 @@ class FlowRunsCancelledTest extends HttpTestCase
     protected function tearDown(): void
     {
         StageFileStep::$cancelled = [];
+        StageFileStep::$calls = [];
         ConfirmImportStep::$fails = false;
+        StoredFlowRun::flushEventListeners();
         Carbon::setTestNow();
 
         parent::tearDown();
@@ -109,6 +112,8 @@ class FlowRunsCancelledTest extends HttpTestCase
             ->assertJsonPath('run.status', 'cancelled');
         Storage::disk('local')->assertMissing(StageFileStep::path($run));
         $this->assertSame([[$run, 1]], StageFileStep::$cancelled);
+        // What the run saved is deleted first
+        $this->assertSame(['discard', 'cancelled'], StageFileStep::$calls);
     }
 
     public function test_starting_a_flow_that_cant_be_resumed_again_calls_it(): void
@@ -212,6 +217,70 @@ class FlowRunsCancelledTest extends HttpTestCase
             ->assertJsonPath('run.status', 'cancelled');
         Storage::disk('local')->assertMissing(StageFileStep::path($run));
         Exceptions::assertReported(RuntimeException::class);
+    }
+
+    public function test_a_run_cancelled_by_two_requests_at_once_calls_it_once(): void
+    {
+        $this->withImport();
+        $run = $this->stage();
+        Carbon::setTestNow(Carbon::now()->addDays(31));
+
+        // While a request reads the expired run, the expiry cancels it
+        $this->whileRead($run, function (): void {
+            $this->artisan('panneau:expire-flow-runs')->assertSuccessful();
+        });
+        $this->getJson(self::API.'/flows/import-films/runs/'.$run)
+            ->assertOk()
+            ->assertJsonPath('run.status', 'cancelled');
+
+        $this->assertSame([[$run, null]], StageFileStep::$cancelled);
+        $this->assertSame(FlowRunStatus::Cancelled, StoredFlowRun::query()->where('uid', $run)->sole()->status);
+    }
+
+    public function test_a_cancel_while_the_run_finishes_leaves_it_finished(): void
+    {
+        $this->withImport();
+        $run = $this->stage();
+
+        // While the cancel reads the open run, the last step finishes it
+        $this->whileRead($run, function () use ($run): void {
+            StoredFlowRun::query()->where('uid', $run)->update(['status' => FlowRunStatus::Finished->value, 'step' => null]);
+        });
+        $this->deleteJson(self::API.'/flows/import-films/runs/'.$run.'?discard=1')->assertConflict();
+
+        $this->assertSame(FlowRunStatus::Finished, StoredFlowRun::query()->where('uid', $run)->sole()->status);
+        $this->assertSame([], StageFileStep::$calls);
+    }
+
+    public function test_a_flow_started_again_while_its_run_expires_calls_it_once(): void
+    {
+        $this->withImport();
+        $run = $this->stage();
+
+        // The open run is found, then the expiry cancels it before it is replaced
+        $this->whileRead($run, function (): void {
+            Carbon::setTestNow(Carbon::now()->addDays(31));
+            $this->artisan('panneau:expire-flow-runs')->assertSuccessful();
+        });
+        $this->postJson(self::API.'/flows/import-films/runs')->assertCreated();
+
+        $this->assertSame([[$run, null]], StageFileStep::$cancelled);
+    }
+
+    /**
+     * Runs a callback once, as another request would, right after the run is first read from
+     * the database.
+     */
+    private function whileRead(string $run, \Closure $callback): void
+    {
+        $done = false;
+        StoredFlowRun::retrieved(function (StoredFlowRun $stored) use ($run, $callback, &$done): void {
+            if ($done || $stored->uid !== $run) {
+                return;
+            }
+            $done = true;
+            $callback();
+        });
     }
 
     public function test_a_finished_run_doesnt_call_it(): void

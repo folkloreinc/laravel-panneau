@@ -893,7 +893,7 @@ php artisan vendor:publish --tag=panneau-flows-migrations && php artisan migrate
 
 ```php
 // routes/console.php
-Schedule::command('panneau:expire-flow-runs')->daily();
+Schedule::command('panneau:expire-flow-runs')->daily()->withoutOverlapping()->onOneServer();
 ```
 
 A flow lists its steps. Its id comes from its class (`SetUpFestivalFlow` is `set-up-festival`):

@@ -20,6 +20,13 @@ class StageFileStep extends FlowStep
      */
     public static array $cancelled = [];
 
+    /**
+     * The hooks called, in order: `discard` and `cancelled`.
+     *
+     * @var list<string>
+     */
+    public static array $calls = [];
+
     public static function path(string $run): string
     {
         return 'staged/'.$run.'.txt';
@@ -36,8 +43,14 @@ class StageFileStep extends FlowStep
         $run->remember(['path' => self::path($run->id())]);
     }
 
+    public function discard(FlowRun $run): void
+    {
+        self::$calls[] = 'discard';
+    }
+
     public function cancelled(FlowRun $run): void
     {
+        self::$calls[] = 'cancelled';
         self::$cancelled[] = [$run->id(), $run->user()?->getAuthIdentifier()];
         $path = $run->remembered($this->id())['path'] ?? null;
         if (is_string($path)) {

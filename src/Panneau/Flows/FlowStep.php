@@ -87,10 +87,10 @@ abstract class FlowStep extends Step
      * the step keeps outside the database for the run, such as a file it staged: find it in the
      * run (`$run->remembered($this->id())`, `$run->values($this->id())`).
      *
-     * It is called on every step that declares it, the last first, whether the step was done or
-     * not, after the run is saved as cancelled: an exception is reported and the run stays
-     * cancelled. `$run->user()` is null when the run expires in `panneau:expire-flow-runs`. A run
-     * that finishes doesn't call it: clean up in the last step, or in `Flow::finished()`.
+     * It is called once per run, on every step that declares it, the last first, whether the step
+     * was done or not, after the run is saved as cancelled: an exception is reported and the run
+     * stays cancelled. `$run->user()` is null when the run expires in `panneau:expire-flow-runs`.
+     * A run that finishes doesn't call it: clean up in the last step, or in `Flow::finished()`.
      */
     public function cancelled(FlowRun $run): void {}
 
